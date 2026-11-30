@@ -30,3 +30,4 @@ __pycache__/
 docs/superpowers/
 .superpowers/
 .claude/
+coverage.out
