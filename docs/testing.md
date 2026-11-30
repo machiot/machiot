@@ -41,6 +41,8 @@ cd server
 go test ./...                                   # unit + integration (needs Docker)
 ```
 
+CI runs the Go suite with `-race -coverprofile` and uploads the profile to [Codecov](https://codecov.io/gh/machiot/machiot).
+
 ## Device simulator: `machiotsim`
 
 A Go program that behaves like a real device on any transport, using the same board profiles.

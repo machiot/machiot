@@ -1,10 +1,55 @@
-# Machiot
+<h1 align="center">Machiot</h1>
 
-A toolkit and complete solution for orchestrating IoT devices: control and monitor microcontroller I/O from a web dashboard.
+<p align="center">
+  Self-hosted IoT orchestration: control and monitor microcontroller I/O from a web dashboard.
+</p>
+
+<p align="center">
+  <a href="https://github.com/machiot/machiot/actions/workflows/go.yml"><img alt="go" src="https://github.com/machiot/machiot/actions/workflows/go.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/machiot/machiot/actions/workflows/firmware.yml"><img alt="firmware" src="https://github.com/machiot/machiot/actions/workflows/firmware.yml/badge.svg?branch=main"></a>
+  <a href="https://codecov.io/gh/machiot/machiot"><img alt="coverage" src="https://codecov.io/gh/machiot/machiot/branch/main/graph/badge.svg"></a>
+  <a href="https://github.com/machiot/machiot/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/machiot/machiot?sort=semver&filter=v*"></a>
+  <img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/machiot/machiot">
+  <a href="LICENSE"><img alt="licence" src="https://img.shields.io/badge/licence-AGPL--3.0%20%7C%20Apache--2.0-blue"></a>
+</p>
 
 > **Status:** pre-1.0 (v0.x). The web extension registry may change before 1.0, and the Go extension API is not published yet. See the [roadmap](docs/roadmap.md).
 
-## Try it
+## What you get
+
+- **Server and dashboard.** One Go binary, `machiotd`, with an embedded React dashboard. It needs only PostgreSQL.
+- **Firmware.** Ready-made firmware for ESP32 and ESP8266, also usable as the `IotCore` library. It gives you:
+  - digital I/O, ADC and PWM
+  - I²C devices: SSD1306 and HD44780 displays, ADS1115, DS3231 and AT24C32
+  - event push and telemetry
+  - remote configuration
+  - a device task manager (CPU, cycle time, latency, memory)
+  - signed OTA updates
+- **Three transports.** MQTT, WebSocket and HTTP polling, with one protocol over all of them ([spec](docs/protocol.md)).
+- **Simulator.** `machiotsim` acts as one device or a fleet of thousands, for development, load and chaos tests.
+- **Operations.** Prometheus metrics, Grafana dashboards, an audit log, roles and 2FA.
+
+```
+ ESP32 / ESP8266 ──MQTT · WebSocket · HTTP──▶ machiotd ──▶ PostgreSQL
+   (IotCore)                                     │
+                                                 └──▶ dashboard · REST API · /metrics
+```
+
+## Install
+
+**Docker image** (`linux/amd64`, `linux/arm64`):
+
+```sh
+docker pull ghcr.io/machiot/machiotd:0.1.0
+```
+
+**Binaries** for Linux, macOS and Windows are on the [releases page](https://github.com/machiot/machiot/releases/latest).
+
+**Production:** [`deploy/compose.yaml`](deploy/compose.yaml) runs `machiotd` with PostgreSQL and TLS. See [Deployment](docs/server/deployment.md) and [Configuration](docs/server/configuration.md).
+
+**Firmware:** each [firmware release](https://github.com/machiot/machiot/releases?q=firmware) has signed images for every board. To build your own firmware on the library, see [Porting a board](docs/firmware/porting-a-board.md).
+
+## Quick start (from source)
 
 Requires Go 1.26 and Docker.
 
@@ -31,40 +76,45 @@ Add `--transport ws` or `--transport http` to connect over WebSocket or HTTP pol
 
 Restart `machiotsim` without `--token` and it reconnects as the same device from `machiotsim.json` (keep that file private: it holds the device secret). Ctrl+C stops any command; `serve` shuts down gracefully. Without `machiotsim`, a device can provision by hand with `curl -s -X POST http://localhost:8443/v1/device/provision -d '{"token":"<token>","board":"esp32-devkit","fw":"1.0.0"}'`.
 
-Create the owner account and sign in:
+Create the owner account, then sign in to the dashboard at http://localhost:8443:
 
 ```sh
 go run ./server/cmd/machiotd user add --email you@example.com --role owner   # asks for a password (12+ characters)
 # user 01J... added: you@example.com (owner)
-
-curl -s -c cookies.txt -H 'Content-Type: application/json' \
-  -d '{"email":"you@example.com","password":"<password>"}' http://localhost:8443/api/v1/auth/login
-# {"user":{...,"role":"owner"},"csrf_token":"...","expires_at":"..."}
-curl -s -b cookies.txt http://localhost:8443/api/v1/auth/me
 ```
 
 In a script, pipe the password instead: `printf '%s\n' "$PW" | machiotd user add --email you@example.com --role owner`.
 
-## What it is
+The same login works from the REST API:
 
-- **Server + dashboard.** A self-hostable Go server with an embedded React dashboard.
-- **Firmware.** Ready-made firmware, also usable as a library, that connects devices to the server and exposes:
-  - digital I/O, ADC and PWM,
-  - event push and telemetry,
-  - remote configuration,
-  - a device task manager (CPU, cycle time, latency, memory),
-  - signed OTA updates.
+```sh
+curl -s -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"email":"you@example.com","password":"<password>"}' http://localhost:8443/api/v1/auth/login
+curl -s -b cookies.txt http://localhost:8443/api/v1/auth/me
+```
 
-**Transports:** MQTT, WebSocket and HTTP polling.
+## Supported hardware
 
-**Boards (v1):** ten firmware envs on the ESP32 DevKit and ESP8266 NodeMCU.
+| Board | Firmware envs |
+|---|---|
+| ESP32 DevKit | `esp32-minimal`, `esp32-standard`, `esp32-loop` and variants |
+| ESP8266 NodeMCU | `esp8266-minimal`, `esp8266-standard`, `esp8266-loop` and variants |
 
-## Editions
+There are ten envs in all; [`firmware/platformio.ini`](firmware/platformio.ini) lists them. To add a board, see [Porting a board](docs/firmware/porting-a-board.md).
 
-- **Community:** open source (this repository), self-hosted.
-- **Enterprise:** multi-tenant, with enterprise features (Machiot Enterprise, see [editions](docs/editions.md)).
+## Repository layout
 
-See [editions](docs/editions.md).
+| Path | What |
+|---|---|
+| [`server/`](server) | `machiotd` server, `machiotsim` simulator, `machiotsign` OTA signer |
+| [`web/`](web) | React dashboard, embedded in the server binary |
+| [`firmware/`](firmware) | `IotCore` library and board firmware (PlatformIO) |
+| [`spec/`](spec) | Protocol specification and test vectors |
+| [`loopfmt/`](loopfmt) | Device logic ("loops") format and C++ generator |
+| [`profiles/`](profiles) | Board profiles shared by server and firmware |
+| [`fwbuild/`](fwbuild) | Firmware build service |
+| [`deploy/`](deploy) · [`grafana/`](grafana) | Production Compose stack and dashboards |
+| [`docs/`](docs) | Documentation and decision records |
 
 ## Documentation
 
@@ -74,17 +124,22 @@ See [editions](docs/editions.md).
 | [Protocol](docs/protocol.md) | Device ↔ server protocol (normative) |
 | [Security](docs/security.md) | Threat model and controls |
 | [Roadmap](docs/roadmap.md) | v1 and v2 scope |
-| [Server configuration](docs/server/configuration.md) · [Deployment](docs/server/deployment.md) | Running the server |
+| [Server configuration](docs/server/configuration.md) · [Deployment](docs/server/deployment.md) · [API](docs/server/api.md) | Running the server |
 | [Frontend](docs/frontend.md) | Dashboard |
-| [I²C](docs/i2c.md) | Wiring, the I2C tab, adding a chip driver |
+| [I²C](docs/i2c.md) | Wiring, the I²C tab, adding a chip driver |
 | [Firmware coding standard](docs/firmware/coding-standard.md) · [Size and performance](docs/firmware/size-and-performance.md) · [Task manager](docs/firmware/task-manager.md) · [Porting a board](docs/firmware/porting-a-board.md) · [Deviations](docs/firmware/deviations.md) | Firmware |
 | [Adding a transport](docs/extending/adding-a-transport.md) | Extending |
 | [Testing](docs/testing.md) | Test strategy |
 | [Decision records](docs/adr/) | Why things are the way they are |
 
+## Editions
+
+- **Community:** open source (this repository), self-hosted.
+- **Enterprise:** multi-tenant, with enterprise features. See [editions](docs/editions.md).
+
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; every commit needs a DCO sign-off (`git commit -s`). To report a vulnerability, see [SECURITY.md](SECURITY.md); don't open a public issue.
 
 ## Licence
 
