@@ -276,6 +276,18 @@ Values outside bounds MUST be rejected with `out_of_range`.
 
 - The server is the authority for **desired** state; the device is the authority for **reported** state.
 - On every connection: device `hello` → server `hello` (with `desired`) → device `state` → device applies `desired` → subsequent `event`/`state` messages report the result.
+
+```mermaid
+sequenceDiagram
+  participant D as Device
+  participant S as Server
+  D->>S: hello (identity, capabilities)
+  S->>D: hello (server time, accepted version, desired)
+  D->>S: state (full snapshot)
+  D->>D: apply desired
+  D->>S: event / state (the result)
+```
+
 - On link loss in direct mode, the device MUST drive every output to its fail-safe value. It MUST NOT restore desired values until it has received a server `hello`. A running loop keeps its outputs, and only its `REMOTE` inputs go stale. A stopped or faulted loop stays in fail-safe.
 
 ### 6.2 Delivery and execution
@@ -284,6 +296,23 @@ Values outside bounds MUST be rejected with `out_of_range`.
 - The device MUST keep a ring buffer of at least the last **32** command IDs it has executed. A command whose `id` is in the buffer MUST NOT be executed again; the device MUST resend the original `ack`.
 - A command received after `exp` MUST be acked `expired` and MUST NOT be executed.
 - **Device → server:** the server MUST deduplicate envelopes by `id` within a window of at least 10 minutes.
+
+```mermaid
+sequenceDiagram
+  participant S as Server
+  participant D as Device
+  S->>D: cmd (id, exp)
+  Note over S,D: no ack received
+  S->>D: cmd (same id), retried until ack or exp
+  alt id already in the last-32 ring buffer
+    D->>S: original ack, not executed again
+  else received after exp
+    D->>S: ack expired, not executed
+  else new
+    D->>D: execute
+    D->>S: ack (result)
+  end
+```
 
 ### 6.3 Time
 

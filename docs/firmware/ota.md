@@ -39,6 +39,37 @@ The server records each device's result from its next `hello`. The verdict count
 - the old version with `reset: "ota"` after an `ok` ack: `rolled_back`;
 - a refused or expired `ota.start`, or no check-in within 10 minutes plus `ota.rollback_window`: `failed`. A job failed by an expired `ota.start` becomes `succeeded` if the device later boots the new version.
 
+```mermaid
+sequenceDiagram
+  participant Op as Operator
+  participant S as machiotd
+  participant D as Device
+  Op->>S: POST /api/v1/rollouts
+  S->>D: ota.start (url, ver, size, sha256, sig), at most ota.max_concurrent at a time
+  D->>S: ack ok
+  D->>D: save job, restart
+  D->>S: GET /v1/device/firmware/{id}
+  D->>D: check size, SHA-256, signature, then boot new image as a trial
+  alt reaches Ready within the window
+    D->>S: hello (new version)
+    Note over S: succeeded
+  else not Ready, or two unconfirmed boots
+    D->>D: revert to previous image
+    D->>S: hello (old version, reset "ota")
+    Note over S: rolled_back
+  end
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> sent: ota.start sent
+  sent --> sent: reconnect without reboot
+  sent --> succeeded: boots new version
+  sent --> rolled_back: old version, reset "ota", after ok ack
+  sent --> failed: refused or expired ota.start, or no check-in in time
+  failed --> succeeded: expired ota.start, later boots new version
+```
+
 To see a rollback without hardware, run `machiotsim --count 10 --ota-rollback 1 …` and roll an image out to the fleet. The first device reverts.
 
 ## On the device
