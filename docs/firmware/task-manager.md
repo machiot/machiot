@@ -30,6 +30,7 @@ device.scheduler().addTask("sample_inputs", 10, 500, &Sampler::task, &sampler);
 | `loop` | 50 ms (`task.loop.period`, 10–1000) | 5000 µs; an overrun faults the loop | Latch inputs, scan the loop, write changed outputs (only with the `loop` cap) |
 | `telemetry` | 30 s (`task.telemetry.period`) | none (sends through the transport) | Send `telem`: a fresh reading of each `adc` pin (none: nothing sent), plus the loop's `EMIT_TELEM` values while a loop runs (only with the `loop` cap) |
 | `ota` | every tick (fixed) | none (a flash or NVS commit can exceed 500 µs) | Advance the OTA state machine |
+| `i2c_jobs` | every tick | none (busy-waits up to 50 ms for a Wait op) | Run I2C jobs (only with the `i2c` cap) |
 
 `ota`: period 0, budget 0 (a flash or NVS commit can exceed 500 µs), registered by `main.cpp`. It saves an accepted `ota.start` and restarts into the download; in a trial boot it confirms once the link is `Ready`, or rolls back after `IOT_OTA_WINDOW_MS`.
 
@@ -71,7 +72,7 @@ Measured with `micros()`. The overhead is a few microseconds per task run.
 - `rtt` is always 0: the server times `ping` itself. `q` is always 0: every transport drains its inbox on each poll. `rc` counts reconnections since boot as the runtime sees them.
 - `asr` is 1 in the reports of a boot that follows an assertion restart, else 0.
 - On ESP8266, `mem.min` is the lowest of the samples taken at each report.
-- `stats` is encoded into a 2048-byte buffer on ESP8266. `encodeStats` returns `NoSpace` above about 14 registered tasks (3 are registered today).
+- `stats` is encoded into a 2048-byte buffer on ESP8266. `encodeStats` returns `NoSpace` above about 14 registered tasks (up to 7 are registered today).
 
 Window metrics (`avg`, `max`, `ovr`, `jit`, loop times, `cpu`) reset after each `stats` report.
 
@@ -120,6 +121,4 @@ Alerts are listed at `GET /api/v1/alerts` (see the server API).
 
 ## Compiling it out
 
-The task manager is not compile-time optional. Turn measurement and `stats` reporting off at run time with `taskman.enabled`.
-
-Not built yet: the `minimal` preset waits on caps masking.
+Build with `-DIOT_FEATURE_TASKMAN=0` to compile the task manager out; the `minimal` preset does. At run time, turn measurement and `stats` reporting off with `taskman.enabled`.

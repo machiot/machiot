@@ -15,7 +15,7 @@ Pins in other modes have no chart. The charts read the same telemetry that the T
 
 ## Health
 
-A health row shows `sys.mem.free` (free memory) and `sys.health.up` (uptime). The server stores them from the device's stats under `sys.` keys, so they need no configuration.
+A health row shows five panels: CPU load (`sys.loop.cpu`), memory (`sys.mem.free` and `sys.mem.min`), network latency, Wi-Fi signal (`sys.net.rssi`) and uptime (`sys.health.up`). The server stores them from the device's stats under `sys.` keys, so they need no configuration.
 
 ## Where charts appear
 

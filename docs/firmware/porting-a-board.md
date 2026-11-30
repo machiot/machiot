@@ -13,7 +13,7 @@ Create `profiles/<board-id>.json`. The ID is lowercase with hyphens, for example
   "mcu": "esp32",
   "hal": "esp32",
   "ram": 327680,
-  "caps": ["gpio", "adc", "pwm", "ota", "taskman", "i2c"],
+  "caps": ["gpio", "adc", "pwm", "ota", "taskman", "i2c", "loop"],
   "network": ["wifi"],
   "adc": { "bits": 12, "max": 4095 },
   "pwm": { "freq_min": 1, "freq_max": 40000 },
@@ -28,7 +28,8 @@ Create `profiles/<board-id>.json`. The ID is lowercase with hyphens, for example
     "tasks": {
       "sample_inputs": { "min_ms": 5, "max_ms": 1000 },
       "telemetry": { "min_ms": 1000, "max_ms": 3600000 },
-      "taskman": { "min_ms": 5000, "max_ms": 3600000 }
+      "taskman": { "min_ms": 5000, "max_ms": 3600000 },
+      "loop": { "min_ms": 10, "max_ms": 1000 }
     }
   }
 }
@@ -64,7 +65,7 @@ IotCore needs three structs of function pointers. Fill each one once and pass it
 | Interface | Header | Functions |
 |---|---|---|
 | `PinHal` | `iot_device.h` | `setMode(ctx, pin, PinMode)`, `write(ctx, pin, level)`, `read(ctx, pin, PinMode)` (digital level or raw ADC), `pwm(ctx, pin, dutyPerMille, freqHz)` (`freqHz` 0 keeps the frequency) |
-| `SysHal` | `iot_runtime.h` | `millis(ctx)`, `feedWatchdog(ctx)`, `restart(ctx)`, `randomBytes(ctx, out, n)` (hardware RNG), and `lock(ctx)`/`unlock(ctx)`: both null for one scheduler, or a mutex plus a real-time `Scheduler` passed to `Device` and a task that calls `Runtime::rtTick()` (see `src/esp32/main.cpp`, [ADR 0022](../adr/0022-rt-task-esp32.md)) |
+| `SysHal` | `iot_runtime.h` | `millis(ctx)`, `feedWatchdog(ctx)`, `restart(ctx)`, `randomBytes(ctx, out, n)` (hardware RNG), `rssi(ctx)` (Wi-Fi signal in dBm, 0 when not on Wi-Fi), and `lock(ctx)`/`unlock(ctx)`: both null for one scheduler, or a mutex plus a real-time `Scheduler` passed to `Device` and a task that calls `Runtime::rtTick()` (see `src/esp32/main.cpp`, [ADR 0022](../adr/0022-rt-task-esp32.md)) |
 | `Link` | `iot_runtime.h` | `connected(ctx)`, `send(ctx, data, len)` (one encoded envelope; true once the transport accepted it) |
 
 - `micros` → `micros()` (32-bit, wraps; only differences are used).
@@ -159,7 +160,7 @@ Before the board is listed as supported, run the per-board release checklist in 
 
 ## 6. Document
 
-Add the board to the capability matrix in the [roadmap](../roadmap.md) and the main README.
+Add the board to the Boards list in the [roadmap](../roadmap.md) and the main README.
 
 For the board diagram on the dashboard's Pins tab, add the header layout (each side top to bottom, antenna up)
 to `web/src/features/pins/layouts.ts`; a board can list several variants (ESP32: 38 and 30 pins). Without one

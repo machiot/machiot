@@ -293,7 +293,7 @@ Values outside bounds MUST be rejected with `out_of_range`.
 ### 6.4 Rate limits
 
 - Devices MUST NOT send more than `events.max_rate` events per second per pin.
-- Servers MUST enforce per-device message rate limits and payload size limits on every transport. Messages beyond the limit are dropped and the device is flagged unhealthy.
+- Servers MUST enforce per-device message rate limits and payload size limits on every transport. Messages beyond the limit are dropped. The server logs this and counts it in its `machiotd_device_messages_dropped_total` metric.
 - I²C jobs are capped at 10 runs/s per board and their samples are batched ([§3.9](#39-i2c-device--server)), so a streaming board sends about one `i2c` message per second, well under the per-device message rate.
 
 ### 6.5 Versioning

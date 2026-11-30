@@ -13,7 +13,7 @@ Thanks for helping. This guide covers how to propose changes.
 ```
 server/      Go server        → go test ./...
 web/         React dashboard  → npm test
-firmware/    PlatformIO       → pio test -e native && pio run
+firmware/    PlatformIO       → pio test -e native && pio run -e esp32-standard
 profiles/    Board profiles
 spec/        Conformance vectors
 docs/        Documentation and ADRs
@@ -40,7 +40,7 @@ git tag -a v1.2.3 -m "v1.2.3"
 git push origin v1.2.3
 ```
 
-- The `release` workflow builds the binaries with GoReleaser (`.goreleaser.yaml`), publishes the GitHub release with the changelog generated from Conventional Commits, and pushes `ghcr.io/<owner>/machiotd:1.2.3` for amd64 and arm64.
+- The `release` workflow builds the binaries with GoReleaser (`.goreleaser.yaml`), publishes the GitHub release with the changelog generated from Conventional Commits, and pushes `ghcr.io/<owner>/machiotd:1.2.3` for amd64 and arm64, and `ghcr.io/<owner>/fwbuild` (amd64 only).
 - A suffix such as `v1.2.3-rc.1` makes a pre-release and does not move `latest`.
 - Firmware releases use their own tags, `firmware/vX.Y.Z`, and do not trigger the server jobs.
 - GoReleaser takes the GitHub repository from the git remote `origin`. Before the first tag, check that `origin` points at the real repository.

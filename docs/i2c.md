@@ -1,6 +1,6 @@
 # I²C
 
-A board with the `i2c` capability (ESP32 DevKit, ESP8266 NodeMCU) runs one I²C bus. From the dashboard's **I2C** tab you turn the bus on, scan it, send raw transfers, and write text to an SSD1306 OLED. The tab has cards for SSD1306 and HD44780 displays and the ADS1115 ADC; other chips are reachable through the raw console.
+A board with the `i2c` capability (ESP32 DevKit, ESP8266 NodeMCU) runs one I²C bus. From the dashboard's **I2C** tab you turn the bus on, scan it, send raw transfers, and write text to an SSD1306 OLED. The tab has cards for SSD1306 and HD44780 displays, the ADS1115 ADC, the DS3231 clock and the AT24C32 EEPROM; other chips are reachable through the raw console.
 
 The wire format is in [the protocol](protocol.md) (`desired.i2c`, `i2c.scan`, `i2c.xfer`, the `nack` and `bus_error` reasons). The REST routes are in [the API reference](server/api.md) (`## I²C bus`, `## I²C devices`).
 
