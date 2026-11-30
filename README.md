@@ -2,7 +2,7 @@
 
 A toolkit and complete solution for orchestrating IoT devices: control and monitor microcontroller I/O from a web dashboard.
 
-> **Status:** pre-1.0 (v0.x). Interfaces in server/pkg and the web extension registry may change before 1.0. See the [roadmap](docs/roadmap.md).
+> **Status:** pre-1.0 (v0.x). The web extension registry may change before 1.0, and the Go extension API is not published yet. See the [roadmap](docs/roadmap.md).
 
 ## Try it
 
@@ -57,7 +57,7 @@ In a script, pipe the password instead: `printf '%s\n' "$PW" | machiotd user add
 
 **Transports:** MQTT, WebSocket and HTTP polling.
 
-**Boards (v1):** six firmware envs on the ESP32 DevKit and ESP8266 NodeMCU.
+**Boards (v1):** ten firmware envs on the ESP32 DevKit and ESP8266 NodeMCU.
 
 ## Editions
 

@@ -9,7 +9,7 @@ The SaaS edition's code must not be published, while the core stays fully open.
 
 ## Decision
 
-The core lives in this public repository. The SaaS edition lives in a private repository that imports the core Go module and `web/` package and adds its own Fx modules and frontend extensions. The core contains no edition conditionals; `server/pkg` and the frontend extension registry are public, versioned extension APIs.
+The core lives in this public repository. The SaaS edition lives in a private repository that imports the core Go module and `web/` package and adds its own Fx modules and frontend extensions. The core contains no edition conditionals; the frontend extension registry is the public extension API today, and a public Go package for the server side is planned (it does not exist yet).
 
 ## Consequences
 

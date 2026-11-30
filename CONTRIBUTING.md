@@ -83,7 +83,7 @@ To release:
 
 When the server and the firmware ship together, both tags go on the same commit, and the hardware checks sit between the candidate and the release:
 
-1. On `main`: the `go`, `web` and `firmware` workflows are green, and `python firmware/scripts/release.py check` prints `ok`. The one-time setup in [Firmware releases](#firmware-releases) is done, including the registry PR and `library-manager: update`.
+1. On `main`: the `go` (including its `web` job) and `firmware` workflows are green, and `python firmware/scripts/release.py check` prints `ok`. The one-time setup in [Firmware releases](#firmware-releases) is done, including the registry PR and `library-manager: update`.
 2. Tag both candidates on the same commit, server first:
    ```sh
    git tag -a v1.0.0-rc.1 -m "v1.0.0-rc.1" && git push origin v1.0.0-rc.1

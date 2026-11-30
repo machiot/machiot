@@ -139,7 +139,7 @@ Add `custom_profile = <profile id>` to the board section: the profile's file nam
 signature when its profile has the `ota` cap. `python scripts/release.py check` fails in CI until the option
 is set and `ENVS` in `firmware.yml` lists the env.
 
-Only `standard` is built today; `minimal` and `full` come later.
+CI builds all ten envs and checks each against its size budget.
 
 ## 4. Add to CI
 

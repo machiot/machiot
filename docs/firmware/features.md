@@ -18,7 +18,8 @@ The `sample_inputs` task is built when `PINS` or `LOOP` is. `task.<name>.period`
 
 | Preset | Features | Envs |
 |---|---|---|
-| `standard` | all | `esp32-standard[-ws\|-http]`, `esp8266-standard[-ws\|-http]` |
-| `minimal` | `PINS`, no logs | `esp32-minimal`, `esp8266-minimal` |
+| `standard` | all except `LOOP` | `esp32-standard[-ws\|-http]`, `esp8266-standard[-ws\|-http]` |
+| `loop` | all except `PINS` | `esp32-loop`, `esp8266-loop` |
+| `minimal` | `PINS` only; no mDNS, no logs | `esp32-minimal`, `esp8266-minimal` |
 
 Any other combination is a recipe built by the `fwbuild` service.

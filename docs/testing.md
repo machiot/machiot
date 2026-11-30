@@ -8,15 +8,12 @@
 | Server unit | Go `testing`, table-driven | Every PR |
 | Server integration | testcontainers-go + PostgreSQL | Every PR |
 | Tenant isolation | Go integration suite | Every PR, blocks merge |
-| Fuzzing | Go native fuzzing | Every PR (short), nightly (long) |
 | Firmware unit | PlatformIO native env + Unity | Every PR |
 | Firmware static analysis | cppcheck, clang-tidy | Every PR, blocks merge |
 | Firmware build + size | PlatformIO matrix, size gate | Every PR, blocks merge |
 | Frontend unit | Vitest + Testing Library | Every PR |
-| End-to-end | Playwright + Docker Compose + `machiotsim` | Every PR |
 | Load and chaos | `machiotsim` | Nightly and before releases |
 | Hardware-in-the-loop | Per-board checklist | Before each firmware release |
-| Supply chain | govulncheck, gosec, npm audit, Dependabot | Every PR and weekly |
 
 ## Protocol conformance vectors
 
@@ -38,12 +35,10 @@ Required coverage: every message type (valid and invalid), every command, every 
   - `TestTenantIsolationHTTP` (`server/internal/app/isolation_test.go`): every `/api/v1` route in the router is called by the other organisation's owner, by cookie and by token, with the first organisation's IDs. ID routes answer 404, no reply mentions the first organisation, and its rows are unchanged. A route without an entry in `isoCases` fails the test, so add the case in the commit that adds the route.
   - `TestTenantIsolationMQTT`: the other organisation's device cannot connect with the first one's ID, subscribe to its topics or publish into them.
   - Run it alone with `go test -race -run 'TestTenantIsolation|TestRLSCrossOrg|TestTenantTablesHaveRLS' ./server/internal/app/ ./server/internal/store/`.
-- **Fuzzing:** Go native fuzz targets for the envelope decoder and for each transport's parsing. Seed corpora come from the conformance vectors.
 
 ```sh
 cd server
 go test ./...                                   # unit + integration (needs Docker)
-go test ./internal/msg -fuzz=FuzzDecode -fuzztime=60s
 ```
 
 ## Device simulator: `machiotsim`

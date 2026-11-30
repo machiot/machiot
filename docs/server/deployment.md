@@ -70,20 +70,21 @@ TLS is required for every transport in production. Devices **pin the CA** that s
 - Use a certificate from a public CA (for example Let's Encrypt) or from your own CA.
 - Build the firmware with that CA's root certificate (`firmware/certs/ca.pem`).
 - Renewing the leaf certificate does not affect devices. **Changing CA** requires an OTA update that includes the new CA, delivered while the old one is still valid.
-- `machiotd` reloads the certificate files on `SIGHUP`, so renewals need no restart: `docker compose kill -s HUP machiotd`.
+- `machiotd` reads the certificate at startup. Restart it after a renewal (for example from the certbot deploy hook).
 
 ## Firmware signing key
 
 OTA needs an ECDSA P-256 key pair.
 
 ```sh
-openssl ecparam -name prime256v1 -genkey -noout -out ota-signing.key.pem
-openssl ec -in ota-signing.key.pem -pubout -out ota-signing.pub.pem
+go run ./server/cmd/machiotsign keygen -out ota-signing
 ```
 
-- Keep `ota-signing.key.pem` **offline** (or in a KMS). It never goes on the server.
+This writes `ota-signing.pem` (private, PKCS#8) and `ota-signing.pub.pem` (public).
+
+- Keep `ota-signing.pem` **offline** (or in a KMS). It never goes on the server.
 - Give the server only the public key (`ota.public_key_file`), and compile the same public key into the firmware.
-- Sign images before uploading: `firmware/scripts/sign <image.bin> <key>`.
+- Sign images before uploading: `go run ./server/cmd/machiotsign sign -key ota-signing.pem <image.bin>`, which writes `<image.bin>.sig`.
 
 ## Backups
 
@@ -102,7 +103,7 @@ The server supports protocol versions N and N−1, so devices can be upgraded af
 ## Health and monitoring
 
 - `GET /healthz`: `200` when the server and database are reachable.
-- `/metrics` on `metrics.addr` (default `127.0.0.1:9090`): Prometheus metrics. Besides the Go runtime and process metrics (`process_cpu_seconds_total`, `process_resident_memory_bytes`), `machiotd_devices_connected`, `machiotd_device_messages_total{type}` (`hello`, `state`, `event`, `ack`, `telem`, `stats`, `other`) and `machiotd_device_messages_dropped_total{reason}` (`rate_limited`, `duplicate`), `machiotd_alerts_raised_total{kind}` (`task_overrun`, `low_memory`, `watchdog`, `assertion`). No label names a device or an organisation.
+- `/metrics` on `metrics.addr` (default `127.0.0.1:9090`): Prometheus metrics. Besides the Go runtime and process metrics (`process_cpu_seconds_total`, `process_resident_memory_bytes`), `machiotd_devices_connected`, `machiotd_device_messages_total{type}` (`hello`, `state`, `event`, `ack`, `telem`, `stats`, `i2c`, `other`) and `machiotd_device_messages_dropped_total{reason}` (`rate_limited`, `duplicate`), `machiotd_i2c_samples_dropped_total{reason}`, `machiotd_telemetry_rows_total`, `machiotd_alerts_raised_total{kind}` (`task_overrun`, `low_memory`, `watchdog`, `assertion`). No label names a device or an organisation.
 
 ## Running without Docker
 
