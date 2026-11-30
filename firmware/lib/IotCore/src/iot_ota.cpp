@@ -7,7 +7,7 @@ int8_t b64(char c) {
     if (c >= 'A' && c <= 'Z') { return static_cast<int8_t>(c - 'A'); }
     if (c >= 'a' && c <= 'z') { return static_cast<int8_t>(c - 'a' + 26); }
     if (c >= '0' && c <= '9') { return static_cast<int8_t>(c - '0' + 52); }
-    return c == '+' ? 62 : (c == '/' ? 63 : -1);
+    return static_cast<int8_t>(c == '+' ? 62 : (c == '/' ? 63 : -1));
 }
 // d (32 bytes) against 64 hex characters of either case; '| 0x20' lowercases A-F and keeps digits.
 bool sameHex(const uint8_t* d, const char* hex) {

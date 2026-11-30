@@ -91,7 +91,7 @@ private:
     static size_t readSize(const uint8_t* block) {
         uint32_t s = 0;
         memcpy(&s, block, sizeof s);
-        return s;
+        return static_cast<size_t>(s);
     }
 
     alignas(8) uint8_t buf_[N];
