@@ -61,6 +61,7 @@ Runtime::Runtime(Device& device, const SysHal& sys, const Link& link, const Hell
     IOT_ASSERT(info.fw != nullptr);
 }
 
+// NOLINTNEXTLINE(readability-function-size): start-up steps in order; splitting hides the sequence
 Result Runtime::begin() {
     IOT_ASSERT(!begun_);
     IOT_ASSERT(halOk(sys_, link_));

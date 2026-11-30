@@ -102,6 +102,7 @@ int64_t intOrNeg(ArduinoJson::JsonVariantConst v) {
 
 // One job, in protocol §3.2's order: j and a, every, op count, each op, total waits, total reads.
 // Writes are decoded into pool at used, which grows by their size.
+// NOLINTNEXTLINE(readability-function-size): one linear pass over the job's fields, in wire order
 AckReason parseJob(ArduinoJson::JsonVariantConst v, uint8_t maxXfer, I2cJob& job, uint8_t* pool, size_t& used) {
     const int64_t j = intOrNeg(v["j"]);
     const int64_t a = intOrNeg(v["a"]);

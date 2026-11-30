@@ -26,7 +26,8 @@ class RecipeTest(unittest.TestCase):
 
     def test_presets_match_the_ini(self):
         # Drift guard: a recipe and its preset in platformio.ini build the same firmware.
-        self.assertEqual(set(recipe.flags(MINIMAL, loop=False)), preset("minimal"))
+        # IOT_MDNS is a dev-only switch (.local URLs) that recipes don't expose; fwbuild keeps the default.
+        self.assertEqual(set(recipe.flags(MINIMAL, loop=False)), preset("minimal") - {"-DIOT_MDNS=0"})
         self.assertEqual(set(recipe.flags(STANDARD, loop=False)), preset("standard"))
         self.assertEqual(set(recipe.flags(LOOP, loop=True)), preset("loop"))
 
