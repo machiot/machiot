@@ -7,6 +7,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Codecov OIDC upload, no token secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -15,7 +18,13 @@ jobs:
       - run: go vet ./...
       - name: tenant isolation
         run: go test -race -count=1 -run 'TestTenantIsolation|TestRLSCrossOrg|TestTenantTablesHaveRLS' ./server/internal/app/ ./server/internal/store/
-      - run: go test -race ./...
+      - run: go test -race -coverprofile=coverage.out ./...
+      - uses: codecov/codecov-action@v5
+        if: github.repository == 'machiot/machiot'
+        with:
+          files: coverage.out
+          use_oidc: true
+          fail_ci_if_error: false
 
   web:
     runs-on: ubuntu-latest
