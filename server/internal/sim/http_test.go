@@ -15,10 +15,10 @@ import (
 )
 
 // startFake starts a sim on a fake HTTP polling server. Hello POSTs are
-// counted and answered; other POSTs go to post, GETs /commands go to get.
-func startFake(t *testing.T, post, get http.HandlerFunc) (*Sim, *atomic.Int32) {
+// counted in hellos (caller-owned, so handlers may read it before startFake
+// returns) and answered; other POSTs go to post, GETs /commands go to get.
+func startFake(t *testing.T, hellos *atomic.Int32, post, get http.HandlerFunc) *Sim {
 	t.Helper()
-	var hellos atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			get(w, r)
@@ -45,7 +45,7 @@ func startFake(t *testing.T, post, get http.HandlerFunc) (*Sim, *atomic.Int32) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	return s, &hellos
+	return s
 }
 
 func answer(w http.ResponseWriter, code int, body string) {
@@ -67,9 +67,8 @@ func pauseThenEmpty(w http.ResponseWriter, r *http.Request) {
 // another hello: the sender already started the new session.
 func TestPollDoesNotRehelloAfterOwnHello(t *testing.T) {
 	var sent, pollAnswered atomic.Bool
-	var hellos *atomic.Int32
-	var s *Sim
-	s, hellos = startFake(t,
+	var hellos atomic.Int32
+	s := startFake(t, &hellos,
 		func(w http.ResponseWriter, _ *http.Request) { // the first uplink gets 409: start a new session
 			if sent.CompareAndSwap(false, true) {
 				answer(w, http.StatusConflict, `{"code":"hello_required","message":"start the session with a hello","details":{}}`)
@@ -101,7 +100,8 @@ func TestPollDoesNotRehelloAfterOwnHello(t *testing.T) {
 // closed the session: send one hello.
 func TestPollRehellosOnceOnUnexplained409(t *testing.T) {
 	var polled atomic.Bool
-	_, hellos := startFake(t,
+	var hellos atomic.Int32
+	startFake(t, &hellos,
 		func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("[]")) },
 		func(w http.ResponseWriter, r *http.Request) {
 			if polled.CompareAndSwap(false, true) {
@@ -124,7 +124,7 @@ func TestPollRehellosOnceOnUnexplained409(t *testing.T) {
 // the wait until the server accepts it, and keeps the reduced value.
 func TestPollHalvesWaitOnInvalidWait(t *testing.T) {
 	gets := make(chan string, 16)
-	startFake(t,
+	startFake(t, new(atomic.Int32),
 		func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("[]")) },
 		func(w http.ResponseWriter, r *http.Request) {
 			wait := r.URL.Query().Get("wait")
