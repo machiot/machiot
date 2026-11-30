@@ -1,0 +1,9 @@
+# Dashboards shipped with machiotd. Read-only in the UI; users can save copies.
+apiVersion: 1
+providers:
+  - name: machiotd
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards

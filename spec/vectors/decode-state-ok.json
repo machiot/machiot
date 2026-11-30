@@ -1,0 +1,7 @@
+{
+  "name": "a valid state envelope decodes",
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"state","ts":1731052800,"seq":2,"b":{"pins":[{"p":4,"m":"output","v":1}],"config":{"task.telemetry.period":30000}}}
+  ],
+  "expect": { "decode": "ok" }
+}

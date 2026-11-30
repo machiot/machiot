@@ -1,0 +1,7 @@
+{
+  "name": "a valid ack envelope decodes",
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C02","t":"ack","ts":1731052800,"seq":6,"b":{"ref":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","s":"rejected","r":"reserved_pin"}}
+  ],
+  "expect": { "decode": "ok" }
+}

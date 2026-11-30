@@ -1,0 +1,17 @@
+{
+  "name": "REMOTE hold and fallback, loop.in with ok 0, and link loss",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "REMOTE", "p": [7] },
+    { "op": "REMOTE", "flags": 1, "p": [-1] },
+    { "op": "REMOTE_OK", "in": [0] },
+    { "op": "REMOTE_OK", "in": [1] }
+  ],
+  "scans": [
+    { "t": 0, "expect": { "slots": { "0": 7, "1": -1, "2": 0, "3": 0 } } },
+    { "t": 10, "remote": [[0, 42, 1], [1, 5, 1]], "expect": { "slots": { "0": 42, "1": 5, "2": 1, "3": 1 } } },
+    { "t": 20, "remote": [[0, 0, 0]], "expect": { "slots": { "0": 42, "1": 5, "2": 0, "3": 1 } } },
+    { "t": 30, "unlink": true, "expect": { "slots": { "0": 42, "1": -1, "2": 0, "3": 0 } } },
+    { "t": 40, "remote": [[1, 9, 1]], "expect": { "slots": { "0": 42, "1": 9, "2": 0, "3": 1 } } }
+  ]
+}

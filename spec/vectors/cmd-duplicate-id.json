@@ -1,0 +1,12 @@
+{
+  "name": "a repeated command ID returns the original ack and is not executed again",
+  "board": "esp32-devkit",
+  "given": { "pins": [{"p":2,"m":"output","v":0,"fs":0}] },
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"pin.write","a":{"p":2,"v":1}}},
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C02","t":"cmd","ts":1731052800,"seq":2,"exp":1731052830,"b":{"n":"pin.write","a":{"p":2,"v":0}}},
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":3,"exp":1731052830,"b":{"n":"pin.write","a":{"p":2,"v":1}}}
+  ],
+  "expect": { "ack": {"s":"ok","d":{"v":1}}, "pins": [{"p":2,"m":"output","v":0,"fs":0}] }
+}

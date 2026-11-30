@@ -1,0 +1,70 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  load-and-chaos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # 10,000 devices need about 10,000 sockets on the server side and as many
+      # on the client side, so raise the open-file limit to the hard limit.
+      # The ephemeral port range (ip_local_port_range, about 28,000 ports on
+      # ubuntu-latest) must also hold 10,000 outgoing sockets: a smaller range
+      # makes dials fail before the server is ever stressed.
+      - name: load test (10,000 devices, server and fleet in one process)
+        run: |
+          ulimit -n "$(ulimit -Hn)"
+          go test ./server/internal/app/ -run '^TestLoad$' -count=1 -v -timeout 60m
+        env:
+          MACHIOT_LOAD_DEVICES: "10000"
+          MACHIOT_LOAD_DURATION: 10m
+          MACHIOT_LOAD_RATE: "50"
+          MACHIOT_LOAD_TELEMETRY: 30s
+          MACHIOT_LOAD_REPORT: ${{ github.workspace }}/load-report.md
+      # No -race here: at 10,000 devices the race detector's memory cost would
+      # measure the detector, not the server.
+      - name: report
+        if: always()
+        run: |
+          echo "Server and 10,000 simulated devices share one process; CPU and memory are an upper bound for the server." >> "$GITHUB_STEP_SUMMARY"
+          cat load-report.md >> "$GITHUB_STEP_SUMMARY" || echo "no report" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-report
+          path: load-report.md
+          if-no-files-found: ignore
+      - name: chaos, five times under the race detector
+        run: go test -race ./server/internal/app/ -run '^TestChaos' -count=5 -v
+
+  fwbuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -f fwbuild/Dockerfile --build-arg VERSION=0.0.0-nightly -t fwbuild:nightly .
+      - name: Throwaway token and OTA key
+        run: |
+          mkdir -p "$RUNNER_TEMP/s"
+          openssl rand -hex 32 > "$RUNNER_TEMP/s/token"
+          openssl ecparam -name prime256v1 -genkey -noout -out "$RUNNER_TEMP/s/ota.pem"
+          openssl ec -in "$RUNNER_TEMP/s/ota.pem" -pubout -out "$RUNNER_TEMP/s/ota.pub.pem"
+          chmod a+r "$RUNNER_TEMP/s/"*
+      # --network none: a deploy must not download anything.
+      - name: One ESP32 and one ESP8266 build through the API
+        run: |
+          docker run -d --name fwbuild --network none -v "$RUNNER_TEMP/s:/run/secrets:ro" \
+            -e FWBUILD_TOKEN_FILE=/run/secrets/token -e IOT_OTA_PUBKEY=/run/secrets/ota.pub.pem fwbuild:nightly
+          docker exec fwbuild python fwbuild/smoke.py
+      - name: Server log
+        if: always()
+        run: docker logs fwbuild || true

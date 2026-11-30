@@ -1,0 +1,10 @@
+{
+  "name": "ota.start while an update is running is busy",
+  "board": "esp32-devkit",
+  "given": { "ota_active": true },
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"ota.start","a":{"url":"https://example.com/fw.bin","ver":"1.1.0","size":123456,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","sig":"MEUCIQ"}}}
+  ],
+  "expect": { "ack": {"s":"rejected","r":"busy"} }
+}

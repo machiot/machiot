@@ -1,0 +1,84 @@
+# Production stack for machiotd. Guide: docs/server/deployment.md.
+#
+# The project directory (this directory, or --project-directory) must hold:
+#   machiot.yaml                     copied from machiot.example.yaml and edited
+#   tls/fullchain.pem, tls/privkey.pem
+#   secrets/db_password           the PostgreSQL password, no newline
+#   secrets/db_url                postgres://machiotd:<password>@db:5432/machiotd
+#   secrets/fwbuild_token         a random token (openssl rand -hex 32), readable by uid 10001
+#   secrets/ota.pub.pem           the release OTA public key (machiotsign keygen), readable by uid 10001
+# MACHIOT_IMAGE (for example ghcr.io/<owner>/machiotd), FWBUILD_IMAGE (for example ghcr.io/<owner>/fwbuild)
+# and MACHIOT_VERSION (for example 1.0.0)
+# must be set, in the shell or in .env.
+# The machiotd role here is the database owner and a superuser, which bypasses RLS for
+# the owner. For production, connect as a non-superuser owner: docs/server/deployment.md#database-roles.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: machiotd
+      POSTGRES_USER: machiotd
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    secrets: [db_password]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "machiotd", "-d", "machiotd"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  machiotd:
+    image: ${MACHIOT_IMAGE:?set MACHIOT_IMAGE to ghcr.io/<owner>/machiotd}:${MACHIOT_VERSION:?set MACHIOT_VERSION, for example 1.0.0}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8443:8443"
+      - "8883:8883"
+      # Metrics stay on the host's loopback. Scrape them from the host or a private network.
+      - "127.0.0.1:9090:9090"
+    environment:
+      MACHIOT_DB_URL_FILE: /run/secrets/db_url
+      MACHIOT_FWBUILD_URL: http://fwbuild:8080
+      MACHIOT_FWBUILD_TOKEN_FILE: /run/secrets/fwbuild_token
+    volumes:
+      - ./machiot.yaml:/etc/machiotd/machiot.yaml:ro
+      - ./tls:/etc/machiotd/tls:ro
+      - firmware:/data/firmware
+    secrets: [db_url, fwbuild_token]
+    networks: [default, build]
+    restart: unless-stopped
+
+  # Builds firmware for loop deploys. No ports and no internet:
+  # only machiotd reaches it, over the internal build network.
+  fwbuild:
+    image: ${FWBUILD_IMAGE:?set FWBUILD_IMAGE to ghcr.io/<owner>/fwbuild}:${MACHIOT_VERSION:?set MACHIOT_VERSION, for example 1.0.0}
+    environment:
+      FWBUILD_TOKEN_FILE: /run/secrets/fwbuild_token
+      IOT_OTA_PUBKEY: /run/secrets/ota_pub
+    volumes:
+      - fwbuild-cache:/app/firmware/.pio
+    secrets: [fwbuild_token, ota_pub]
+    networks: [build]
+    restart: unless-stopped
+
+secrets:
+  db_password:
+    file: ./secrets/db_password
+  db_url:
+    file: ./secrets/db_url
+  fwbuild_token:
+    file: ./secrets/fwbuild_token
+  ota_pub:
+    file: ./secrets/ota.pub.pem
+
+volumes:
+  db-data:
+  firmware:
+  fwbuild-cache:
+
+networks:
+  build:
+    internal: true

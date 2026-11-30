@@ -1,0 +1,127 @@
+name: firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ["firmware/**", "profiles/**", "spec/**", "fwbuild/**", ".github/workflows/firmware.yml"]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths: ["firmware/**", "profiles/**", "spec/**", "fwbuild/**", ".github/workflows/firmware.yml"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+defaults:
+  run:
+    shell: bash
+    working-directory: firmware
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio==6.1.19
+      - run: pio test -e native
+      - run: bash scripts/check_banned.sh
+      - run: pio check -e native --fail-on-defect=low
+      - run: python -m unittest discover -s scripts -p "test_*.py"
+      - run: python -m unittest discover -s ../fwbuild -p "test_*.py"
+      - run: python scripts/release.py check
+      - name: Stage the library
+        run: |
+          python scripts/release.py stage firmware/v0.0.0-ci "$RUNNER_TEMP/lib"
+          pio pkg pack "$RUNNER_TEMP/lib/platformio/IotCore" -o "$RUNNER_TEMP"
+      - uses: arduino/arduino-lint-action@v1
+        with:
+          path: ${{ runner.temp }}/lib/arduino/IotCore
+          library-manager: submit
+
+  boards:
+    runs-on: ubuntu-24.04
+    env:
+      ENVS: esp32-standard esp32-standard-ws esp32-standard-http esp32-minimal esp32-loop esp8266-standard esp8266-standard-ws esp8266-standard-http esp8266-minimal esp8266-loop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-boards-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio==6.1.19
+      - name: Throwaway OTA key
+        run: |
+          openssl ecparam -name prime256v1 -genkey -noout -out "$RUNNER_TEMP/ota.pem"
+          openssl ec -in "$RUNNER_TEMP/ota.pem" -pubout -out "$RUNNER_TEMP/ota.pub.pem"
+          echo "IOT_OTA_PUBKEY=$RUNNER_TEMP/ota.pub.pem" >> "$GITHUB_ENV"
+      - name: Build
+        run: for e in $ENVS; do pio run -e "$e"; done | tee head.log
+      - name: Static analysis
+        run: for e in $ENVS; do pio check -e "$e" --fail-on-defect=low; done
+      - name: Build main as the baseline
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add "$RUNNER_TEMP/base" origin/main
+          (cd "$RUNNER_TEMP/base/firmware" && for e in $ENVS; do pio run -e "$e"; done) > base.log 2>&1 \
+            || echo "no baseline: main does not build these envs yet"
+      - name: Size gate
+        id: gate
+        env:
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'size-increase-approved') }}
+        run: |
+          flag=""
+          if [ "$APPROVED" = "true" ]; then flag="--approved"; fi
+          set +e
+          python scripts/size_gate.py head.log base.log $flag > size.md
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          set -e
+          { echo; echo '```'; for e in $ENVS; do bash scripts/size-report "$e"; done; echo '```'; } >> size.md
+          cat size.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Comment on the PR
+        if: github.event_name == 'pull_request'
+        continue-on-error: true  # fork PRs get a read-only token; the job summary still has the table
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment "${{ github.event.pull_request.number }}" --body-file size.md --edit-last --create-if-none
+      - name: Fail on the size gate
+        if: steps.gate.outputs.code != '0'
+        run: |
+          echo "size gate failed (exit ${{ steps.gate.outputs.code }}); see the job summary"
+          exit 1
+
+  feature-off:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-feature-off-${{ hashFiles('firmware/platformio.ini') }}
+      - run: pip install platformio==6.1.19
+      - name: Throwaway OTA key
+        run: |
+          openssl ecparam -name prime256v1 -genkey -noout -out "$RUNNER_TEMP/ota.pem"
+          openssl ec -in "$RUNNER_TEMP/ota.pem" -pubout -out "$RUNNER_TEMP/ota.pub.pem"
+          echo "IOT_OTA_PUBKEY=$RUNNER_TEMP/ota.pub.pem" >> "$GITHUB_ENV"
+      # Each feature off alone on the ESP32 DevKitC env (esp32-standard): the code and RAM it leaves out must still link.
+      - name: Build with one feature off
+        run: |
+          for f in PINS TELEM TASKMAN I2C LOOP; do
+            echo "== IOT_FEATURE_$f=0"
+            PLATFORMIO_BUILD_FLAGS="-DIOT_FEATURE_$f=0" pio run -e esp32-standard
+          done

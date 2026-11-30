@@ -1,0 +1,6 @@
+Checks: '-*,bugprone-*,-bugprone-easily-swappable-parameters,cert-dcl50-cpp,cppcoreguidelines-no-malloc,misc-no-recursion,performance-*,readability-function-size'
+CheckOptions:
+  - key: readability-function-size.LineThreshold
+    value: 60
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'lib/IotCore/include/.*'

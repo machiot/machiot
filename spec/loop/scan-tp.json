@@ -1,0 +1,17 @@
+{
+  "name": "TP gives a 100 ms pulse from a rising edge and ignores edges while running",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "p": [4] },
+    { "op": "TP", "in": [0], "p": [100] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "4": 0 }, "expect": { "slots": { "1": 0 } } },
+    { "t": 10, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 20, "levels": { "4": 0 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 30, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 110, "expect": { "slots": { "1": 0 } } },
+    { "t": 120, "levels": { "4": 0 }, "expect": { "slots": { "1": 0 } } },
+    { "t": 130, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 } } }
+  ]
+}

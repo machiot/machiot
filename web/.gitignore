@@ -1,0 +1,5 @@
+node_modules/
+# The build is embedded by web/embed.go. .gitkeep stays so go build works
+# before any npm build; public/.gitkeep puts it back after each build.
+dist/*
+!dist/.gitkeep

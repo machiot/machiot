@@ -1,0 +1,19 @@
+{
+  "name": "T_TICK fires once per period; T_BOOT is 1 on the first scan only",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "T_TICK", "p": [100] },
+    { "op": "T_BOOT" },
+    { "op": "CTU", "in": [0], "p": [1000] },
+    { "op": "CTU", "in": [1], "p": [10] }
+  ],
+  "scans": [
+    { "t": 0, "expect": { "slots": { "0": 0, "1": 1, "2": 0, "3": 1 } } },
+    { "t": 50, "expect": { "slots": { "0": 0, "1": 0, "2": 0, "3": 1 } } },
+    { "t": 100, "expect": { "slots": { "0": 1, "1": 0, "2": 1 } } },
+    { "t": 150, "expect": { "slots": { "0": 0, "2": 1 } } },
+    { "t": 250, "expect": { "slots": { "0": 1, "2": 2 } } },
+    { "t": 349, "expect": { "slots": { "0": 0, "2": 2 } } },
+    { "t": 350, "expect": { "slots": { "0": 1, "2": 3, "3": 1 } } }
+  ]
+}

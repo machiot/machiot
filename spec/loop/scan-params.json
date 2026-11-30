@@ -1,0 +1,16 @@
+{
+  "name": "PARAM starts at its default and follows loop.param",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "PARAM", "p": [30, [0, 100]] },
+    { "op": "PARAM", "p": [-5, [-10, 10]] },
+    { "op": "AIN", "p": [34] },
+    { "op": "GT", "in": [2, 0] },
+    { "op": "DOUT", "in": [3], "p": [2] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "34": 20 }, "expect": { "slots": { "0": 30, "1": -5, "3": 0 }, "writes": [[2, 0]] } },
+    { "t": 10, "params": [[0, 10]], "expect": { "slots": { "0": 10, "3": 1 }, "writes": [[2, 1]] } },
+    { "t": 20, "params": [[1, 10]], "expect": { "slots": { "0": 10, "1": 10, "3": 1 } } }
+  ]
+}

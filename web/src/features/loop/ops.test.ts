@@ -1,0 +1,33 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { expect, it } from 'vitest'
+import { groups, opByName, ops, pinMode } from './ops'
+
+type SpecOp = { name: string; in: number; opt: number; pin: string }
+// import.meta.url is not a file: URL under the jsdom test environment, so resolve from the web/ cwd (npm test runs there).
+const spec = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'spec/loop/opcodes.json'), 'utf8')) as { ops: SpecOp[] }
+
+it('has one entry per opcode of spec/loop/opcodes.json, with its inputs and pin', () => {
+  expect(ops.map((o) => o.name).sort()).toEqual(spec.ops.map((o) => o.name).sort())
+  for (const s of spec.ops) {
+    const o = opByName[s.name]
+    expect(o.ins.length, s.name).toBe(s.in + s.opt)
+    expect(o.ins.filter((p) => p.optional).length, s.name).toBe(s.opt)
+    expect(o.fields.some((f) => f.kind === 'pin'), s.name).toBe(s.pin !== '')
+  }
+})
+
+it('fills every palette group', () => {
+  expect(groups.filter((g) => !ops.some((o) => o.group === g))).toEqual([])
+  expect(ops.filter((o) => o.group === 'Logic').map((o) => o.name)).toEqual(['AND', 'OR', 'XOR', 'NOT'])
+})
+
+it('names the pin mode each pin node needs', () => {
+  expect(pinMode('DIN', {})).toBe('input')
+  expect(pinMode('DIN', { pull: 'up' })).toBe('input_pullup')
+  expect(pinMode('T_EDGE', { pull: 'down' })).toBe('input_pulldown')
+  expect(pinMode('AIN', {})).toBe('adc')
+  expect(pinMode('T_THRESH', {})).toBe('adc')
+  expect(pinMode('DOUT', {})).toBe('output')
+  expect(pinMode('PWM', {})).toBe('pwm')
+})

@@ -1,0 +1,18 @@
+# The machiotd database as iotd_reader, bound to one organisation.
+apiVersion: 1
+datasources:
+  - name: machiotd
+    uid: machiotd
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: db:5432
+    user: iotd_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: machiotd
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+    secureJsonData:
+      password: $MACHIOT_GRAFANA_DB_PASSWORD

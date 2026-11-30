@@ -1,0 +1,7 @@
+{
+  "name": "envelope keys are case-sensitive; uppercase keys are not envelope fields",
+  "steps": [
+    {"V":1,"ID":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","T":"telem","TS":1731052800,"SEQ":1,"B":{}}
+  ],
+  "expect": { "decode": "malformed" }
+}

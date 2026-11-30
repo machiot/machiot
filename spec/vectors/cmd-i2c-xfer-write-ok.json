@@ -1,0 +1,10 @@
+{
+  "name": "i2c.xfer write only returns no reads",
+  "board": "esp8266-nodemcu",
+  "given": { "i2c": {"sda":4,"scl":5,"hz":100000,"chips":{"60":""}} },
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"i2c.xfer","a":{"a":60,"ops":[{"w":"00AE"}]}}}
+  ],
+  "expect": { "ack": {"s":"ok","d":{"r":[]}} }
+}

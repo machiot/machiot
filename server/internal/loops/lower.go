@@ -1,0 +1,188 @@
+package loops
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/machiot/machiot/loopfmt"
+)
+
+const (
+	nameMsg   = "param name must be 1 to 32 of a-z, 0-9 and _, starting with a letter"
+	sourceMsg = "param source needs a device and exactly one of pin or emit"
+)
+
+var paramName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+
+// lowered is one graph node as a record, plus what the record cannot hold.
+type lowered struct {
+	node loopfmt.Node
+	name string  // PARAM
+	src  *Source // REMOTE
+}
+
+// lower turns a graph node's named params into its record (docs/loop.md,
+// "Graph"). Inputs stay Unused; Compile wires them. Ranges are Validate's.
+func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
+	r := &reader{node: gn.ID, raw: gn.Params, used: map[string]bool{}}
+	nd := loopfmt.Node{Op: info.Code, In: [3]uint8{loopfmt.Unused, loopfmt.Unused, loopfmt.Unused}}
+	var l lowered
+	switch info.Code {
+	case loopfmt.OpConst:
+		nd.P[0] = r.num("value", true)
+	case loopfmt.OpDin:
+		nd.P[0] = r.num("pin", true)
+		nd.Flags = r.pull()
+	case loopfmt.OpAin:
+		nd.P[0] = r.num("pin", true)
+	case loopfmt.OpDout:
+		nd.P[0], nd.P[1] = r.num("pin", true), r.num("fail_safe", false)
+	case loopfmt.OpPwm:
+		nd.P[0], nd.P[1] = r.num("pin", true), r.num("freq", false)
+	case loopfmt.OpClamp, loopfmt.OpHyst:
+		nd.P[0], nd.P[1] = r.num("lo", true), r.num("hi", true)
+	case loopfmt.OpMap:
+		nd.P[0], nd.P[1] = r.pair("in_lo", "in_hi"), r.pair("out_lo", "out_hi")
+	case loopfmt.OpTon, loopfmt.OpTof, loopfmt.OpTp, loopfmt.OpTTick:
+		nd.P[0] = r.num("ms", true)
+	case loopfmt.OpCtu:
+		nd.P[0] = r.num("limit", true)
+	case loopfmt.OpTEdge:
+		nd.P[0] = r.num("pin", true)
+		nd.Flags = r.edge() | r.pull()
+	case loopfmt.OpTThresh:
+		nd.P[0], nd.P[1] = r.num("pin", true), r.num("level", true)
+		nd.Flags = r.edge()
+	case loopfmt.OpParam:
+		l.name = r.name()
+		nd.P[0], nd.P[1] = r.num("default", true), r.pair("min", "max")
+	case loopfmt.OpRemote:
+		l.src = r.source()
+		nd.P[0] = r.num("fallback", false)
+		nd.Flags = []uint8{0, loopfmt.FlagFallback}[r.word("on_stale", "hold", "hold", "fallback")]
+	}
+	r.leftover(gn.Type)
+	l.node = nd
+	return l, r.errs
+}
+
+// reader takes named params off one node, recording errors and used keys.
+type reader struct {
+	node string
+	raw  map[string]json.RawMessage
+	used map[string]bool
+	errs Errors
+}
+
+func (r *reader) fail(reason, format string, a ...any) {
+	r.errs = append(r.errs, Error{Node: r.node, Reason: reason, Msg: fmt.Sprintf(format, a...)})
+}
+
+func (r *reader) take(key string, required bool) (json.RawMessage, bool) {
+	r.used[key] = true
+	v, ok := r.raw[key]
+	if !ok && required {
+		r.fail("invalid", "param %s is missing", key)
+	}
+	return v, ok
+}
+
+func (r *reader) num(key string, required bool) int32 {
+	raw, ok := r.take(key, required)
+	if !ok {
+		return 0
+	}
+	var v int32
+	if string(raw) == "null" || json.Unmarshal(raw, &v) != nil { // null would decode to 0
+		r.fail("invalid", "param %s must be a 32-bit integer", key)
+	}
+	return v
+}
+
+// pair packs two int16 params, as MAP ranges and PARAM min and max.
+func (r *reader) pair(lo, hi string) int32 {
+	a, b := r.num(lo, true), r.num(hi, true)
+	for _, kv := range []struct {
+		key string
+		v   int32
+	}{{lo, a}, {hi, b}} {
+		if kv.v < math.MinInt16 || kv.v > math.MaxInt16 {
+			r.fail("out_of_range", "param %s must be within %d..%d", kv.key, math.MinInt16, math.MaxInt16)
+		}
+	}
+	return loopfmt.Pack16(int16(a), int16(b))
+}
+
+// word returns the index in words of an enumerated param, or of def.
+func (r *reader) word(key, def string, words ...string) int {
+	raw, ok := r.take(key, false)
+	if !ok {
+		return slices.Index(words, def)
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil || !slices.Contains(words, s) {
+		r.fail("invalid", "param %s must be one of %s", key, strings.Join(words, ", "))
+		return slices.Index(words, def)
+	}
+	return slices.Index(words, s)
+}
+
+func (r *reader) pull() uint8 {
+	return []uint8{0, loopfmt.FlagPullUp, loopfmt.FlagPullDown}[r.word("pull", "none", "none", "up", "down")]
+}
+
+func (r *reader) edge() uint8 {
+	return []uint8{loopfmt.FlagUp, loopfmt.FlagDown, loopfmt.FlagUp | loopfmt.FlagDown}[r.word("edge", "both", "rise", "fall", "both")]
+}
+
+func (r *reader) name() string {
+	raw, ok := r.take("name", true)
+	if !ok {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		r.fail("invalid", "param name must be a string")
+		return ""
+	}
+	if !paramName.MatchString(s) {
+		r.fail("invalid", nameMsg)
+	}
+	return s
+}
+
+func (r *reader) source() *Source {
+	raw, ok := r.take("source", true)
+	if !ok {
+		return nil
+	}
+	var s Source
+	if err := json.Unmarshal(raw, &s); err != nil {
+		r.fail("invalid", "param source: %v", err)
+		return nil
+	}
+	if s.Device == "" || (s.Pin == nil) == (s.Emit == "") {
+		r.fail("invalid", sourceMsg)
+		return nil
+	}
+	return &s
+}
+
+// leftover reports keys the type does not take.
+func (r *reader) leftover(typ string) {
+	var extra []string
+	for k := range r.raw {
+		if !r.used[k] {
+			extra = append(extra, k)
+		}
+	}
+	sort.Strings(extra)
+	for _, k := range extra {
+		r.fail("invalid", "unknown param %q for %s", k, typ)
+	}
+}

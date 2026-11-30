@@ -1,0 +1,7 @@
+{
+  "name": "an envelope without id is malformed",
+  "steps": [
+    {"v":1,"t":"telem","ts":1731052800,"seq":1,"b":{}}
+  ],
+  "expect": { "decode": "malformed" }
+}

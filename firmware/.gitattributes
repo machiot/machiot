@@ -1,0 +1,3 @@
+*.sh text eol=lf
+certs/*.pem text eol=lf
+scripts/size-report text eol=lf

@@ -1,0 +1,9 @@
+.git
+.github
+.claude
+dist
+deploy/secrets
+deploy/tls
+firmware
+**/node_modules
+web/dist

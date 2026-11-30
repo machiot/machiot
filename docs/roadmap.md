@@ -1,0 +1,65 @@
+# Roadmap
+
+## v1
+
+**Device capabilities**
+- Digital I/O: read inputs, set outputs, pull-up and pull-down
+- Analog input (ADC)
+- PWM output
+- I²C bus (ESP32, ESP8266): scan, raw transfers, SSD1306 text display
+- Event push for pin changes and threshold crossings
+- Telemetry and health (RSSI, heap, uptime)
+- Remote pin and device configuration without reflashing
+- OTA firmware updates: ESP32 and ESP8266
+- Device task manager: per-task timing, CPU load, memory, latency; remotely configurable
+- On-device loops: a node graph drawn on the dashboard, compiled by the server and run by the device online or offline, with parameters, remote sources across devices and fail-safe outputs ([Loops](loop.md))
+
+**Transports**: MQTT, WebSocket, HTTP polling
+
+**Boards** (natively networked only)
+- Six envs on the ESP32 DevKit and ESP8266 NodeMCU
+
+**Platform**
+- Community edition: self-hosted single binary + PostgreSQL, Docker Compose
+- Dashboard: fleet, pins, I2C, loops, telemetry, task manager, commands, provisioning, OTA, users and tokens
+- Device simulator `machiotsim` for testing and demos
+
+## Known limitations of 1.0
+
+- `config.set` is a command with a TTL. If the device stays offline until it expires, the change is lost: send it again. A stored desired configuration, like desired pin state, is planned.
+- An oversize command for a device (over its hello `max`) is not refused when it is sent; it stays pending and expires, and the server logs why.
+- ESP32 over WebSocket: a server that accepts TCP but stalls the TLS handshake blocks the client until the 30 s watchdog restarts the board. The WebSocket library has no handshake timeout (D-003).
+- No confirmation for critical outputs: profiles do not mark pins as critical yet. Reboot and revoke ask for confirmation.
+- The dashboard has no device settings page (rename, rotate the secret) and no organisation settings page. Use `machiotd` for these; the 2FA requirement is the `auth.require_2fa` key.
+- Forgotten passwords are reset by an administrator on the server; there is no e-mail reset.
+- The command history shows the newest 50 commands per device.
+- Loops: outputs a loop drives show on the dashboard when the device next reports its pins, not on every scan. A fault's reason shows only to a Loop tab that is open when the fault happens. A device rejection of a loop shows while it is among the newest 50 commands.
+- No `IotDevice` facade: a sketch implements the HAL interfaces itself (`docs/firmware/porting-a-board.md`). A one-object facade with published per-board HALs is post-1.0.
+
+## v2
+
+- Sensor drivers (I²C, SPI, 1-Wire: DHT22, DS18B20, BME280, …) through a plugin interface
+- Server-side automations across devices
+- Gateway transport for boards without networking (Arduino Uno/Mega, plain STM32) over serial, RS485 or CAN
+- OTA for Arduino and STM32 (needs dual-bank flash or a custom bootloader)
+- Optional TimescaleDB for telemetry
+- MQTT broker clustering (external broker behind the existing `Broker` interface)
+
+## Later
+
+- QUIC transport
+- CBOR codec
+- Automated hardware-in-the-loop test rig
+- Dashboard internationalisation
+
+## Designed for now, built later
+
+These v2 items have extension points in the v1 design so they can be added without breaking v1 devices:
+
+| Item | v1 provision |
+|---|---|
+| Sensor drivers | Capability list in `hello`; readings already use generic key/value `telem` |
+| Gateway transport | Protocol is transport-agnostic; gateway is one more adapter |
+| TimescaleDB | Telemetry tables use a Timescale-compatible layout |
+| Broker clustering | `Broker` interface |
+| CBOR | Codec interface |

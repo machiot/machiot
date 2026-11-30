@@ -1,0 +1,5 @@
+.pio/
+# OTA keys stay out of git (docs/firmware/ota.md).
+certs/ota*.pem
+# Wi-Fi password and API token for scripts/setup_device.py.
+device.env

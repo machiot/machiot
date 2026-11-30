@@ -1,0 +1,18 @@
+{
+  "name": "RISE and FALL last one scan; HYST switches above hi and below lo and holds between",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "p": [4] },
+    { "op": "RISE", "in": [0] },
+    { "op": "FALL", "in": [0] },
+    { "op": "AIN", "p": [34] },
+    { "op": "HYST", "in": [3], "p": [1000, 3000] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "4": 1, "34": 2000 }, "expect": { "slots": { "1": 1, "2": 0, "4": 0 } } },
+    { "t": 10, "levels": { "34": 3001 }, "expect": { "slots": { "1": 0, "2": 0, "4": 1 } } },
+    { "t": 20, "levels": { "4": 0, "34": 2000 }, "expect": { "slots": { "1": 0, "2": 1, "4": 1 } } },
+    { "t": 30, "levels": { "34": 999 }, "expect": { "slots": { "1": 0, "2": 0, "4": 0 } } },
+    { "t": 40, "levels": { "4": 1, "34": 3000 }, "expect": { "slots": { "1": 1, "2": 0, "4": 0 } } }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "config.set with an unknown key is unsupported",
+  "board": "esp32-devkit",
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"config.set","a":{"k":"foo","v":1}}}
+  ],
+  "expect": { "ack": {"s":"rejected","r":"unsupported"} }
+}

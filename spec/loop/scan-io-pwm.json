@@ -1,0 +1,15 @@
+{
+  "name": "PWM clamps the duty to 0..1000 and writes only when the clamped duty changes",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "AIN", "p": [34] },
+    { "op": "PWM", "in": [0], "p": [4, 0] },
+    { "op": "CONST", "p": [-5] },
+    { "op": "PWM", "in": [2], "p": [5, 1000] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "34": 500 }, "expect": { "slots": { "0": 500, "1": 500, "3": 0 }, "writes": [[4, 500], [5, 0]] } },
+    { "t": 50, "levels": { "34": 4000 }, "expect": { "slots": { "1": 1000 }, "writes": [[4, 1000]] } },
+    { "t": 100, "levels": { "34": 1200 }, "expect": { "slots": { "0": 1200, "1": 1000 }, "writes": [] } }
+  ]
+}

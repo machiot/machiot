@@ -1,0 +1,471 @@
+package loops
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/machiot/machiot/loopfmt"
+	"github.com/machiot/machiot/profiles"
+	"github.com/machiot/machiot/server/internal/alerts"
+	"github.com/machiot/machiot/server/internal/audit"
+	"github.com/machiot/machiot/server/internal/commands"
+	"github.com/machiot/machiot/server/internal/live"
+	"github.com/machiot/machiot/server/internal/msg"
+	"github.com/machiot/machiot/server/internal/pins"
+	"github.com/machiot/machiot/server/internal/store"
+)
+
+var (
+	ErrNotFound     = errors.New("device or loop not found")
+	ErrUnknownParam = errors.New("no such loop parameter")
+	ErrOutOfRange   = errors.New("value is outside the parameter's range")
+)
+
+// StateLegacy is the reported state of a device that runs VM firmware: redeploy needed.
+const StateLegacy = "legacy" // hello came from VM firmware: redeploy needed
+
+// Value is one PARAM node's bounds and current value. A loop's Values are in
+// PARAM order, so a Value's index is its loop.param index.
+type Value struct {
+	Name    string `json:"name"`
+	Value   int32  `json:"value"`
+	Default int32  `json:"default"`
+	Min     int32  `json:"min"`
+	Max     int32  `json:"max"`
+}
+
+// Loop is a device's saved loop. Run is the desired state; Reported* is what
+// the device said in its last hello or ack.
+type Loop struct {
+	DeviceID      string
+	Graph         json.RawMessage
+	Run           bool // desired: run or stop
+	Params        []Value
+	Slots         map[string]int // graph id → slot: telemetry loop.<slot>
+	SourceID      string         // %08x of the generated source, as hello.loop.id
+	FirmwareID    *string        // the image last deployed from this graph; nil: edited since
+	ReportedID    string
+	ReportedState string // run, stop, fault, legacy; "" before the first hello
+	ReportedR     string // the fault reason
+	UpdatedBy     string
+	UpdatedAt     time.Time
+	Warnings      Errors // from the save that returned it; not stored
+}
+
+const loopCols = `device_id, graph::text, desired_run, params::text, slots::text, source_id, firmware_id,
+	reported_id, reported_state, reported_r, updated_by, updated_at`
+
+func scanLoop(row pgx.Row) (Loop, error) {
+	var l Loop
+	var graph, params, slots string
+	if err := row.Scan(&l.DeviceID, &graph, &l.Run, &params, &slots, &l.SourceID, &l.FirmwareID,
+		&l.ReportedID, &l.ReportedState, &l.ReportedR, &l.UpdatedBy, &l.UpdatedAt); err != nil {
+		return Loop{}, err
+	}
+	var b bytes.Buffer
+	if json.Compact(&b, []byte(graph)) == nil { // jsonb text output has spaces
+		graph = b.String()
+	}
+	l.Graph = json.RawMessage(graph)
+	l.Params = []Value{}
+	l.Slots = map[string]int{}
+	if err := json.Unmarshal([]byte(params), &l.Params); err != nil {
+		return Loop{}, err
+	}
+	return l, json.Unmarshal([]byte(slots), &l.Slots)
+}
+
+// Service stores each device's loop and queues the loop.* commands that carry
+// it to the device.
+type Service struct {
+	pool *pgxpool.Pool
+	cmds *commands.Service
+	// Audit receives every write; nil records nothing.
+	Audit *audit.Log
+	Live  *live.Hub // set by the app; nil publishes nothing
+	// Alerts receives loop faults; nil raises nothing.
+	Alerts *alerts.Service // set by the app; nil raises nothing
+}
+
+func NewService(pool *pgxpool.Pool, cmds *commands.Service) *Service {
+	s := &Service{pool: pool, cmds: cmds}
+	cmds.OnAck = s.onAck
+	return s
+}
+
+// Get returns the device's loop, ErrNotFound when it has none.
+func (s *Service) Get(ctx context.Context, orgID, deviceID string) (Loop, error) {
+	var l Loop
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		var err error
+		l, err = scanLoop(tx.QueryRow(ctx, `SELECT `+loopCols+` FROM loops WHERE device_id = $1 AND org_id = $2`, deviceID, orgID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	})
+	if err != nil {
+		return Loop{}, fmt.Errorf("loops: get: %w", err)
+	}
+	return l, nil
+}
+
+// Check compiles g for the device without storing anything (?dry_run=1).
+func (s *Service) Check(ctx context.Context, orgID, deviceID string, g Graph) (Compiled, error) {
+	var c Compiled
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		var err error
+		c, err = compileFor(ctx, tx, orgID, deviceID, g)
+		return err
+	})
+	if err != nil {
+		return Compiled{}, fmt.Errorf("loops: check: %w", err)
+	}
+	return c, nil
+}
+
+// Save compiles g for the device's board and stores it with its links. Nothing is sent: the graph
+// reaches the device in firmware. A bad graph returns Errors and stores
+// nothing. firmware_id is kept only when the source is unchanged.
+func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by string) (Loop, error) {
+	graph, err := json.Marshal(g)
+	if err != nil {
+		return Loop{}, fmt.Errorf("loops: save: %w", err)
+	}
+	var l Loop
+	err = store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		c, err := compileFor(ctx, tx, orgID, deviceID, g)
+		if err != nil {
+			return err
+		}
+		old, err := storedParams(ctx, tx, deviceID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		vals := keep(c.Params, old)
+		params, err := json.Marshal(vals)
+		if err != nil {
+			return err
+		}
+		slots, err := json.Marshal(c.Slots)
+		if err != nil {
+			return err
+		}
+		l, err = scanLoop(tx.QueryRow(ctx, `INSERT INTO loops (device_id, org_id, graph, params, slots, source_id, pins, updated_by)
+			VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8)
+			ON CONFLICT (device_id) DO UPDATE SET graph = excluded.graph, params = excluded.params, slots = excluded.slots,
+				firmware_id = CASE WHEN loops.source_id = excluded.source_id THEN loops.firmware_id END,
+				emitted = CASE WHEN loops.source_id = excluded.source_id THEN loops.emitted ELSE '{}' END,
+				source_id = excluded.source_id, pins = excluded.pins, updated_by = excluded.updated_by, updated_at = now()
+			RETURNING `+loopCols, deviceID, orgID, string(graph), string(params), string(slots),
+			fmt.Sprintf("%08x", c.SourceID), PinsOf(c.Nodes), by))
+		if err != nil {
+			return err
+		}
+		l.Warnings = c.Warnings
+		return link(ctx, tx, orgID, deviceID, c.Remotes)
+	})
+	if err != nil {
+		return Loop{}, fmt.Errorf("loops: save: %w", err)
+	}
+	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopSaved, SubjectID: deviceID, Detail: l.SourceID})
+	return l, nil
+}
+
+// PinsOf lists the pins the loop's pin nodes use, ascending.
+func PinsOf(nodes []loopfmt.Node) []int32 {
+	var out []int32
+	for _, nd := range nodes {
+		if loopfmt.PinMode(nd) != "" && !slices.Contains(out, int32(nd.P[0])) {
+			out = append(out, int32(nd.P[0]))
+		}
+	}
+	slices.Sort(out)
+	if out == nil {
+		out = []int32{}
+	}
+	return out
+}
+
+// compileFor compiles g for an active device of orgID, then checks every
+// REMOTE source is a device of orgID. Under RLS a device of another
+// organisation is invisible, so it reads as missing.
+func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph) (Compiled, error) {
+	var board string
+	err := tx.QueryRow(ctx, `SELECT board_profile FROM devices WHERE id = $1 AND org_id = $2 AND status = 'active'`,
+		deviceID, orgID).Scan(&board)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Compiled{}, ErrNotFound
+	}
+	if err != nil {
+		return Compiled{}, err
+	}
+	prof, err := profiles.Load(board)
+	if err != nil {
+		return Compiled{}, err
+	}
+	c, err := Compile(g, prof)
+	if err != nil {
+		return Compiled{}, err
+	}
+	var errs Errors
+	for _, r := range c.Remotes {
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM devices WHERE id = $1 AND org_id = $2)`,
+			r.Source.Device, orgID).Scan(&ok); err != nil {
+			return Compiled{}, err
+		}
+		if !ok {
+			errs = append(errs, Error{Node: r.Node, Reason: "invalid", Msg: fmt.Sprintf("source device %q not found", r.Source.Device)})
+		}
+	}
+	bus, err := pins.GetBus(ctx, tx, orgID, deviceID)
+	if err != nil {
+		return Compiled{}, err
+	}
+	if b := bus.Desired; b != nil { // the bus owns its pins (protocol §3.2)
+		ids := make(map[int]string, len(c.Slots))
+		for id, i := range c.Slots {
+			ids[i] = id
+		}
+		on := pins.OnBus(c.Nodes, *b)
+		for _, i := range slices.Sorted(maps.Keys(on)) { // node order, so the errors are stable
+			errs = append(errs, Error{Node: ids[i], Reason: string(msg.ReasonReservedPin),
+				Msg: fmt.Sprintf("pin %d is on the I2C bus; turn the bus off or pick another pin", on[i])})
+		}
+	}
+	if len(c.Remotes) > 0 {
+		// Devices that already read deviceID, directly or through others. Its
+		// own links are about to be rebuilt, so they do not count.
+		rows, err := tx.Query(ctx, `WITH RECURSIVE reach(dev) AS (
+				SELECT dst_device FROM loop_links WHERE src_device = $1 AND dst_device <> $1
+				UNION
+				SELECT l.dst_device FROM loop_links l JOIN reach r ON l.src_device = r.dev WHERE l.dst_device <> $1
+			) SELECT dev FROM reach`, deviceID)
+		if err != nil {
+			return Compiled{}, err
+		}
+		devs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return Compiled{}, err
+		}
+		reach := map[string]bool{deviceID: true}
+		for _, d := range devs {
+			reach[d] = true
+		}
+		for _, r := range c.Remotes {
+			if reach[r.Source.Device] {
+				c.Warnings = append(c.Warnings, Error{Node: r.Node, Reason: "cycle",
+					Msg: fmt.Sprintf("device %s already reads this device's loop: a cycle, each hop limited by events.max_rate", r.Source.Device)})
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return Compiled{}, errs
+	}
+	return c, nil
+}
+
+// StoredSource compiles the device's stored graph inside tx for a loop deploy. ErrNotFound when the
+// device has no stored loop. (Named StoredSource: Source is the REMOTE link type.)
+func StoredSource(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Compiled, error) {
+	var raw []byte
+	err := tx.QueryRow(ctx, `SELECT graph::text FROM loops WHERE device_id = $1 AND org_id = $2`, deviceID, orgID).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Compiled{}, ErrNotFound
+	}
+	if err != nil {
+		return Compiled{}, err
+	}
+	g, err := ParseGraph(raw)
+	if err != nil {
+		return Compiled{}, err
+	}
+	return compileFor(ctx, tx, orgID, deviceID, g)
+}
+
+// MarkDeployed records that the device runs the image firmwareID built from the stored graph,
+// unless the graph was saved again since (its source_id changed).
+func MarkDeployed(ctx context.Context, tx pgx.Tx, deviceID, firmwareID, sourceID string) error {
+	_, err := tx.Exec(ctx, `UPDATE loops SET firmware_id = $2 WHERE device_id = $1 AND source_id = $3`,
+		deviceID, firmwareID, sourceID)
+	return err
+}
+
+// storedParams locks the device's loop row and returns its values.
+func storedParams(ctx context.Context, tx pgx.Tx, deviceID string) ([]Value, error) {
+	var raw string
+	err := tx.QueryRow(ctx, `SELECT params::text FROM loops WHERE device_id = $1 FOR UPDATE`, deviceID).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Value
+	return out, json.Unmarshal([]byte(raw), &out)
+}
+
+// keep takes each new PARAM's value from the old loop when a PARAM of the same
+// name had one inside the new range; otherwise the new default.
+func keep(ps []Param, old []Value) []Value {
+	out := make([]Value, len(ps))
+	for i, p := range ps {
+		out[i] = Value{Name: p.Name, Value: p.Default, Default: p.Default, Min: p.Min, Max: p.Max}
+		for _, o := range old {
+			if o.Name == p.Name && o.Value >= p.Min && o.Value <= p.Max {
+				out[i].Value = o.Value
+			}
+		}
+	}
+	return out
+}
+
+// link replaces the device's loop_links with one row per REMOTE.
+func link(ctx context.Context, tx pgx.Tx, orgID, deviceID string, remotes []Remote) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM loop_links WHERE dst_device = $1`, deviceID); err != nil {
+		return err
+	}
+	for _, r := range remotes {
+		kind, ref := "emit", r.Source.Emit
+		if r.Source.Pin != nil {
+			kind, ref = "pin", strconv.Itoa(*r.Source.Pin)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO loop_links (org_id, dst_device, remote_idx, src_device, src_kind, src_ref)
+			VALUES ($1, $2, $3, $4, $5, $6)`, orgID, deviceID, r.Index, r.Source.Device, kind, ref); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// queue sends one loop.* command inside tx.
+func (s *Service) queue(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string, args any, by string) error {
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return err
+	}
+	if _, err := s.cmds.CreateLoop(ctx, tx, orgID, deviceID, name, raw, by); errors.Is(err, commands.ErrNotFound) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	return nil
+}
+
+// SetRun stores whether the loop should run and queues loop.run or loop.stop. Hello resends it in
+// desired.loop.run (protocol §3.2).
+func (s *Service) SetRun(ctx context.Context, orgID, deviceID string, run bool, by string) (Loop, error) {
+	name, detail := "loop.stop", "stop"
+	if run {
+		name, detail = "loop.run", "run"
+	}
+	var l Loop
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		var err error
+		l, err = scanLoop(tx.QueryRow(ctx, `UPDATE loops SET desired_run = $3, updated_by = $4, updated_at = now()
+			WHERE device_id = $1 AND org_id = $2 RETURNING `+loopCols, deviceID, orgID, run, by))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return s.queue(ctx, tx, orgID, deviceID, name, map[string]any{}, by)
+	})
+	if err != nil {
+		return Loop{}, fmt.Errorf("loops: set run: %w", err)
+	}
+	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopRunSet, SubjectID: deviceID, Detail: detail})
+	return l, nil
+}
+
+// SetParam stores one PARAM value and queues loop.param. The value is sent
+// again in hello.desired.loop.params on every connection.
+func (s *Service) SetParam(ctx context.Context, orgID, deviceID, name string, v int32, by string) (Loop, error) {
+	var l Loop
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		vals, err := storedParams(ctx, tx, deviceID)
+		if err != nil {
+			return err
+		}
+		i := -1
+		for j, p := range vals {
+			if p.Name == name {
+				i = j
+			}
+		}
+		if i < 0 {
+			return ErrUnknownParam
+		}
+		if v < vals[i].Min || v > vals[i].Max {
+			return fmt.Errorf("%w: %d is not in %d..%d", ErrOutOfRange, v, vals[i].Min, vals[i].Max)
+		}
+		vals[i].Value = v
+		raw, err := json.Marshal(vals)
+		if err != nil {
+			return err
+		}
+		if l, err = scanLoop(tx.QueryRow(ctx, `UPDATE loops SET params = $3::jsonb, updated_by = $4, updated_at = now()
+			WHERE device_id = $1 AND org_id = $2 RETURNING `+loopCols, deviceID, orgID, string(raw), by)); err != nil {
+			return err
+		}
+		return s.queue(ctx, tx, orgID, deviceID, "loop.param", map[string]any{"i": i, "v": v}, by)
+	})
+	if err != nil {
+		return Loop{}, fmt.Errorf("loops: set param: %w", err)
+	}
+	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopParamSet, SubjectID: deviceID, Detail: fmt.Sprintf("%s=%d", name, v)})
+	return l, nil
+}
+
+// Delete drops the stored loop and stops the running one; a direct build reflash removes it.
+// A revoked device gets no command, but its row still goes.
+func (s *Service) Delete(ctx context.Context, orgID, deviceID, by string) error {
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM loops WHERE device_id = $1 AND org_id = $2`, deviceID, orgID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		// A build without the loop feature has no loop to stop; the row still goes.
+		if err := s.queue(ctx, tx, orgID, deviceID, "loop.stop", map[string]any{}, by); err != nil &&
+			!errors.Is(err, ErrNotFound) && !errors.Is(err, commands.ErrFeatureAbsent) {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("loops: delete: %w", err)
+	}
+	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopDeleted, SubjectID: deviceID})
+	return nil
+}
+
+// Desired is hello.desired.loop: whether to run and every PARAM value in PARAM
+// order. Nil when the device has no loop or runs VM firmware, so hello leaves the key out.
+func (s *Service) Desired(ctx context.Context, orgID, deviceID string) (*msg.LoopDesired, error) {
+	l, err := s.Get(ctx, orgID, deviceID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if l.ReportedState == StateLegacy {
+		return nil, nil
+	}
+	return &msg.LoopDesired{Run: l.Run, Params: values(l.Params)}, nil
+}

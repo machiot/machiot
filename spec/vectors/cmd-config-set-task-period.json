@@ -1,0 +1,9 @@
+{
+  "name": "config.set task period within the profile bounds",
+  "board": "esp32-devkit",
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"config.set","a":{"k":"task.sample_inputs.period","v":50}}}
+  ],
+  "expect": { "ack": {"s":"ok","d":{"v":50}} }
+}

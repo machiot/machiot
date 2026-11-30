@@ -1,0 +1,20 @@
+{
+  "name": "TOF holds 1 for 100 ms after its input falls; a new 1 restarts it",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "p": [4] },
+    { "op": "TOF", "in": [0], "p": [100] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "4": 0 }, "expect": { "slots": { "1": 0 } } },
+    { "t": 10, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 20, "levels": { "4": 0 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 119, "expect": { "slots": { "1": 1 } } },
+    { "t": 120, "expect": { "slots": { "1": 0 } } },
+    { "t": 130, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 140, "levels": { "4": 0 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 150, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 300, "levels": { "4": 0 }, "expect": { "slots": { "1": 1 } } },
+    { "t": 400, "expect": { "slots": { "1": 0 } } }
+  ]
+}

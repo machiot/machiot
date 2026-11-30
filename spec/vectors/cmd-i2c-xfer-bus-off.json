@@ -1,0 +1,10 @@
+{
+  "name": "i2c.xfer with the bus off is unsupported before its arguments are read",
+  "board": "esp32-devkit",
+  "given": { "pins": [] },
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"i2c.xfer","a":{"a":7}}}
+  ],
+  "expect": { "ack": {"s":"rejected","r":"unsupported"} }
+}

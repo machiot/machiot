@@ -1,0 +1,14 @@
+{
+  "name": "TON measures across a uint32 millisecond rollover",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "p": [4] },
+    { "op": "TON", "in": [0], "p": [100] }
+  ],
+  "scans": [
+    { "t": 4294967246, "levels": { "4": 1 }, "expect": { "slots": { "1": 0 } } },
+    { "t": 4294967295, "expect": { "slots": { "1": 0 } } },
+    { "t": 49, "expect": { "slots": { "1": 0 } } },
+    { "t": 50, "expect": { "slots": { "1": 1 } } }
+  ]
+}

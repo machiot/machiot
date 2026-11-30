@@ -1,0 +1,25 @@
+{
+  "name": "CTU counts rising edges up to its limit, reset wins; SR latches, reset wins",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "p": [4] },
+    { "op": "DIN", "p": [5] },
+    { "op": "CTU", "in": [0, 1], "p": [3] },
+    { "op": "CTU", "in": [0], "p": [2] },
+    { "op": "SR", "in": [0, 1] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "4": 0, "5": 0 }, "expect": { "slots": { "2": 0, "3": 0, "4": 0 } } },
+    { "t": 10, "levels": { "4": 1 }, "expect": { "slots": { "2": 1, "3": 1, "4": 1 } } },
+    { "t": 20, "levels": { "4": 0 }, "expect": { "slots": { "2": 1, "3": 1, "4": 1 } } },
+    { "t": 30, "levels": { "4": 1 }, "expect": { "slots": { "2": 2, "3": 2 } } },
+    { "t": 40, "levels": { "4": 0 }, "expect": { "slots": { "2": 2 } } },
+    { "t": 50, "levels": { "4": 1 }, "expect": { "slots": { "2": 3, "3": 2 } } },
+    { "t": 60, "levels": { "4": 0 }, "expect": { "slots": { "2": 3 } } },
+    { "t": 70, "levels": { "4": 1 }, "expect": { "slots": { "2": 3, "3": 2 } } },
+    { "t": 80, "levels": { "4": 0, "5": 1 }, "expect": { "slots": { "2": 0, "3": 2, "4": 0 } } },
+    { "t": 90, "levels": { "4": 1 }, "expect": { "slots": { "2": 0, "4": 0 } } },
+    { "t": 100, "levels": { "4": 0, "5": 0 }, "expect": { "slots": { "2": 0, "4": 0 } } },
+    { "t": 110, "levels": { "4": 1 }, "expect": { "slots": { "2": 1, "3": 2, "4": 1 } } }
+  ]
+}

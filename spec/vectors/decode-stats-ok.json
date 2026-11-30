@@ -1,0 +1,7 @@
+{
+  "name": "a valid stats envelope decodes",
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"stats","ts":1731052800,"seq":5,"b":{"tasks":[{"n":"sample_inputs","c":36000,"avg":120,"max":410,"ovr":0,"jit":35,"per":10}],"loop":{"min":80,"avg":950,"max":4200,"cpu":23}}}
+  ],
+  "expect": { "decode": "ok" }
+}

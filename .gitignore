@@ -1,0 +1,32 @@
+# machiotsim credentials (device secrets)
+machiotsim*.json
+# server data directory (./data/firmware holds uploaded images)
+/data/
+# OTA signing private keys (machiotsign keygen); the public half is committed
+*.pem
+!*.pub.pem
+# public CA root the firmware embeds for TLS
+!/firmware/certs/ca.pem
+# binaries from go build in the repo root
+/machiotd
+/machiotd.exe
+/machiotsim
+/machiotsim.exe
+# Release build output (GoReleaser)
+/dist/
+# Production secrets and certificates (deploy/compose.yaml)
+/deploy/secrets/
+/deploy/tls/
+/deploy/machiot.yaml
+/deploy/.env
+/.env
+# Dev stack secrets (docker-compose.dev.yml: fwbuild token, build key)
+/.dev-secrets/
+
+# Python bytecode
+__pycache__/
+
+# Local planning notes, never published
+docs/superpowers/
+.superpowers/
+.claude/

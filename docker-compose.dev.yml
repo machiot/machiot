@@ -1,0 +1,154 @@
+# Development stack. Not for production: see docs/server/deployment.md.
+#   Database only (for `machiotd serve --dev` on the host):
+#     docker compose -f docker-compose.dev.yml up -d db
+#   Database and machiotd in Docker (dev mode: plain HTTP on 8443, plain MQTT on 1883):
+#     docker compose -f docker-compose.dev.yml --profile app up -d --build
+#     docker compose -f docker-compose.dev.yml logs -f machiotd
+#     docker compose -f docker-compose.dev.yml exec machiotd machiotd user add --email you@example.com
+#   Real boards on your LAN: put these in a .env next to this file (git-ignored), then up again;
+#   flash a firmware built with -DIOT_ALLOW_PLAINTEXT=1 (see "Real boards on the dev stack" in docs/firmware/porting-a-board.md).
+#     MACHIOT_PUBLIC_URL=http://<this PC's LAN IP>:8443
+#     MACHIOT_MQTT_BIND=0.0.0.0
+#   Grafana (charts) starts with the app profile; set MACHIOT_GRAFANA_DB_PASSWORD in .env to change its database password.
+#   Loop deploys and the Firmware tab (fwbuild, the "build" profile; the first image build takes several minutes):
+#     mkdir .dev-secrets && openssl rand -hex 32 > .dev-secrets/fwbuild_token
+#     go run ./server/cmd/machiotsign keygen -out .dev-secrets/ota-build
+#     cp .dev-secrets/ota-build.pub.pem firmware/certs/ota.build.pub.pem   (then USB-flash the board once)
+#   then add to .env and run: docker compose -f docker-compose.dev.yml --profile app --profile build up -d --build
+#     MACHIOT_OTA_PUBLIC_KEY_FILE=/run/certs/ota.pub.pem
+#     MACHIOT_OTA_BUILD_KEY_FILE=/run/dev-secrets/ota-build.pem
+#     MACHIOT_FWBUILD_URL=http://fwbuild:8080
+#     MACHIOT_FWBUILD_TOKEN_FILE=/run/dev-secrets/fwbuild_token
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: machiotd
+      POSTGRES_USER: machiotd
+      POSTGRES_PASSWORD: machiotd
+    ports:
+      - "5432:5432"
+    volumes:
+      - machiotd-dev-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "machiotd", "-d", "machiotd"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  machiotd:
+    profiles: [app]
+    # Deploys hash a semver base (a bare "dev" machiotd answers 409 dev_version); fwbuild must report the same.
+    build:
+      context: .
+      args:
+        VERSION: ${MACHIOT_DEV_VERSION:-0.0.0-dev}
+    image: machiotd:dev
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MACHIOT_DB_URL: postgres://machiotd:machiotd@db:5432/machiotd?sslmode=disable
+      MACHIOT_SERVER_DEV_MODE: "true"
+      MACHIOT_SERVER_PUBLIC_URL: ${MACHIOT_PUBLIC_URL:-http://localhost:8443}
+      MACHIOT_TRANSPORT_MQTT_PLAIN_ADDR: ":1883"
+      MACHIOT_LOG_FORMAT: text
+      # OTA is off until .env sets MACHIOT_OTA_PUBLIC_KEY_FILE=/run/certs/ota.pub.pem (copy the machiotsign public key
+      # to firmware/certs/ota.pub.pem first; firmware builds read the same file).
+      MACHIOT_OTA_PUBLIC_KEY_FILE: ${MACHIOT_OTA_PUBLIC_KEY_FILE:-}
+      MACHIOT_GRAFANA_URL: http://grafana:3000
+      # Deploys are off until .env sets these (see the header).
+      MACHIOT_OTA_BUILD_KEY_FILE: ${MACHIOT_OTA_BUILD_KEY_FILE:-}
+      MACHIOT_FWBUILD_URL: ${MACHIOT_FWBUILD_URL:-}
+      MACHIOT_FWBUILD_TOKEN_FILE: ${MACHIOT_FWBUILD_TOKEN_FILE:-}
+    ports:
+      - "8443:8443"
+      - "${MACHIOT_MQTT_BIND:-127.0.0.1}:1883:1883"
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - machiotd-dev-firmware:/data/firmware
+      - ./firmware/certs:/run/certs:ro
+      - ./.dev-secrets:/run/dev-secrets:ro
+    restart: unless-stopped
+
+  # Builds firmware for loop deploys and the Firmware tab. No published port.
+  fwbuild:
+    profiles: [build]
+    build:
+      context: .
+      dockerfile: fwbuild/Dockerfile
+    image: fwbuild:dev
+    environment:
+      FWBUILD_TOKEN_FILE: /run/dev-secrets/fwbuild_token
+      FWBUILD_VERSION: ${MACHIOT_DEV_VERSION:-0.0.0-dev}
+      # Deploy images accept mqtt:// and http:// like the dev stack (never set this in deploy/compose.yaml).
+      FWBUILD_ALLOW_PLAINTEXT: "1"
+      IOT_OTA_PUBKEY: /run/certs/ota.pub.pem
+    volumes:
+      - fwbuild-dev-cache:/app/firmware/.pio
+      - ./firmware/certs:/run/certs:ro
+      - ./.dev-secrets:/run/dev-secrets:ro
+    restart: unless-stopped
+
+  # Grafana for the Charts tab. No published port: only machiotd reaches it, at
+  # /grafana/, and signs users in with the X-WEBAUTH-USER and X-WEBAUTH-ROLE headers.
+  grafana:
+    profiles: [app]
+    image: grafana/grafana:12.2.0
+    depends_on:
+      grafana-db-init:
+        condition: service_completed_successfully
+    environment:
+      GF_SERVER_ROOT_URL: ${MACHIOT_PUBLIC_URL:-http://localhost:8443}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+      # Login is off and no initial admin exists; only machiotd reaches Grafana and sets the auth-proxy headers.
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_AUTH_PROXY_ENABLED: "true"
+      GF_AUTH_PROXY_HEADER_NAME: X-WEBAUTH-USER
+      GF_AUTH_PROXY_HEADER_PROPERTY: email
+      GF_AUTH_PROXY_HEADERS: Role:X-WEBAUTH-ROLE
+      GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # Readable dates: "Sun 22 Nov 2026, 7:23:03 pm" in tooltips, "7:23 pm" on the time axis.
+      GF_DATE_FORMATS_FULL_DATE: "ddd D MMM YYYY, h:mm:ss a"
+      GF_DATE_FORMATS_INTERVAL_SECOND: "h:mm:ss a"
+      GF_DATE_FORMATS_INTERVAL_MINUTE: "h:mm a"
+      GF_DATE_FORMATS_INTERVAL_HOUR: "ddd D MMM, h a"
+      GF_DATE_FORMATS_INTERVAL_DAY: "ddd D MMM"
+      GF_DATE_FORMATS_INTERVAL_MONTH: "MMM YYYY"
+      MACHIOT_GRAFANA_DB_PASSWORD: ${MACHIOT_GRAFANA_DB_PASSWORD:-machiotd-grafana-dev}
+    volumes:
+      - grafana-dev-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    restart: unless-stopped
+
+  # Binds iotd_reader to the default organisation and sets its password, then exits.
+  grafana-db-init:
+    profiles: [app]
+    image: postgres:16-alpine
+    depends_on:
+      machiotd:
+        condition: service_started
+    environment:
+      PGHOST: db
+      PGUSER: machiotd
+      PGPASSWORD: machiotd
+      PGDATABASE: machiotd
+      PGOPTIONS: -c app.system=on
+      MACHIOT_GRAFANA_DB_PASSWORD: ${MACHIOT_GRAFANA_DB_PASSWORD:-machiotd-grafana-dev}
+    volumes:
+      - ./grafana/db-init.sh:/db-init.sh:ro
+    entrypoint: ["sh", "/db-init.sh"]
+    restart: "no"
+
+volumes:
+  machiotd-dev-db:
+  machiotd-dev-firmware:
+  grafana-dev-data:
+  fwbuild-dev-cache:

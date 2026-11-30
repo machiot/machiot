@@ -1,0 +1,18 @@
+{
+  "name": "EMIT_EVT sends on the first scan and on each change; EMIT_TELEM is read after the scan",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "p": [4] },
+    { "op": "EMIT_EVT", "in": [0] },
+    { "op": "AIN", "p": [34] },
+    { "op": "EMIT_TELEM", "in": [2] },
+    { "op": "CONST", "p": [3] },
+    { "op": "EMIT_EVT", "in": [4] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "4": 0, "34": 100 }, "expect": { "events": [[1, 0], [5, 3]], "telem": [[3, 100]] } },
+    { "t": 10, "levels": { "34": 200 }, "expect": { "events": [], "telem": [[3, 200]] } },
+    { "t": 20, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 }, "events": [[1, 1]] } },
+    { "t": 30, "expect": { "events": [] } }
+  ]
+}

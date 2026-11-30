@@ -1,0 +1,41 @@
+{
+  "id": "esp8266-nodemcu",
+  "name": "NodeMCU v3 (ESP8266 ESP-12E)",
+  "mcu": "esp8266",
+  "hal": "esp8266",
+  "ram": 81920,
+  "caps": ["gpio", "adc", "pwm", "ota", "taskman", "i2c", "loop"],
+  "network": ["wifi"],
+  "adc": { "bits": 10, "max": 1023 },
+  "pwm": { "freq_min": 100, "freq_max": 40000 },
+  "pins": [
+    { "p": 0,  "label": "D3 / GPIO0 (boot strap)", "modes": ["input", "input_pullup", "output", "pwm"] },
+    { "p": 1,  "label": "TX / GPIO1", "reserved": "UART0 TX (serial console)" },
+    { "p": 2,  "label": "D4 / GPIO2 (boot strap, onboard LED)", "modes": ["input", "input_pullup", "output", "pwm"] },
+    { "p": 3,  "label": "RX / GPIO3", "reserved": "UART0 RX (serial console)" },
+    { "p": 4,  "label": "D2 / GPIO4 (SDA)", "modes": ["input", "input_pullup", "output", "pwm"] },
+    { "p": 5,  "label": "D1 / GPIO5 (SCL)", "modes": ["input", "input_pullup", "output", "pwm"] },
+    { "p": 6,  "label": "GPIO6", "reserved": "connected to SPI flash" },
+    { "p": 7,  "label": "GPIO7", "reserved": "connected to SPI flash" },
+    { "p": 8,  "label": "GPIO8", "reserved": "connected to SPI flash" },
+    { "p": 9,  "label": "GPIO9", "reserved": "connected to SPI flash" },
+    { "p": 10, "label": "GPIO10", "reserved": "connected to SPI flash" },
+    { "p": 11, "label": "GPIO11", "reserved": "connected to SPI flash" },
+    { "p": 12, "label": "D6 / GPIO12", "modes": ["input", "input_pullup", "output", "pwm"] },
+    { "p": 13, "label": "D7 / GPIO13", "modes": ["input", "input_pullup", "output", "pwm"] },
+    { "p": 14, "label": "D5 / GPIO14", "modes": ["input", "input_pullup", "output", "pwm"] },
+    { "p": 15, "label": "D8 / GPIO15 (boot strap, must be low at boot)", "modes": ["input", "output", "pwm"] },
+    { "p": 16, "label": "D0 / GPIO16 (wake)", "modes": ["input", "input_pulldown", "output"] },
+    { "p": 17, "label": "A0", "modes": ["adc"], "input_only": true }
+  ],
+  "i2c": { "pins": [{ "sda": 4, "scl": 5 }], "hz": [100000, 400000], "max_xfer": 128 },
+  "limits": {
+    "max_envelope": 2048,
+    "tasks": {
+      "sample_inputs": { "min_ms": 5, "max_ms": 1000 },
+      "telemetry": { "min_ms": 1000, "max_ms": 3600000 },
+      "taskman": { "min_ms": 5000, "max_ms": 3600000 },
+      "loop": { "min_ms": 10, "max_ms": 1000 }
+    }
+  }
+}

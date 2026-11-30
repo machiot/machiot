@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+dist
+deploy
+web
+server
+**/node_modules
+firmware/.pio
+firmware/certs/ota*.pem
+fwbuild/__pycache__

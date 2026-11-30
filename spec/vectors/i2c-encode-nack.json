@@ -1,0 +1,16 @@
+{
+  "name": "a job whose chip does not answer sends nack samples",
+  "board": "esp32-devkit",
+  "given": { "i2c": {"sda":21,"scl":22,"hz":400000,"chips":{"72":"7FF0"}} },
+  "now": 1795430400,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"hello","ts":1795430400,"seq":1,"b":{"time":1795430400,"proto":1,"desired":{"pins":[],"config":{},"i2c":{"sda":21,"scl":22,"hz":400000,"jobs":[{"j":73,"a":73,"every":1000,"ops":[{"w":"00"},{"r":2}]}]}}}}
+  ],
+  "ticks": [1795430400000, 1795430401000],
+  "expect": {
+    "i2c": {"sda":21,"scl":22,"hz":400000},
+    "i2c_sent": [
+      {"s":[{"j":73,"t":1795430400000,"e":"nack"},{"j":73,"t":1795430401000,"e":"nack"}]}
+    ]
+  }
+}

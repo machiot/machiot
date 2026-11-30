@@ -1,0 +1,10 @@
+{
+  "name": "pin.write on a pin in input mode is invalid",
+  "board": "esp32-devkit",
+  "given": { "pins": [{"p":4,"m":"input","v":0}] },
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"pin.write","a":{"p":4,"v":1}}}
+  ],
+  "expect": { "ack": {"s":"rejected","r":"invalid"} }
+}

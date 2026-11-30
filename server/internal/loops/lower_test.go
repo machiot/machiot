@@ -1,0 +1,92 @@
+package loops
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+
+	"github.com/machiot/machiot/loopfmt"
+)
+
+func rec(op loopfmt.Op, flags uint8, p0, p1 int32) loopfmt.Node {
+	return loopfmt.Node{Op: op, Flags: flags, In: [3]uint8{loopfmt.Unused, loopfmt.Unused, loopfmt.Unused}, P: [2]int32{p0, p1}}
+}
+
+func lowerJSON(t *testing.T, typ, params string) (lowered, Errors) {
+	t.Helper()
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(params), &raw); err != nil {
+		t.Fatal(err)
+	}
+	return lower(GraphNode{ID: "n", Type: typ, Params: raw}, byName[typ])
+}
+
+func TestLower(t *testing.T) {
+	cases := []struct {
+		typ, params string
+		want        loopfmt.Node
+	}{
+		{"CONST", `{"value":-5}`, rec(loopfmt.OpConst, 0, -5, 0)},
+		{"DIN", `{"pin":4,"pull":"up"}`, rec(loopfmt.OpDin, loopfmt.FlagPullUp, 4, 0)},
+		{"DIN", `{"pin":4}`, rec(loopfmt.OpDin, 0, 4, 0)},
+		{"AIN", `{"pin":34}`, rec(loopfmt.OpAin, 0, 34, 0)},
+		{"DOUT", `{"pin":2,"fail_safe":1}`, rec(loopfmt.OpDout, 0, 2, 1)},
+		{"PWM", `{"pin":4}`, rec(loopfmt.OpPwm, 0, 4, 0)},
+		{"HYST", `{"lo":10,"hi":20}`, rec(loopfmt.OpHyst, 0, 10, 20)},
+		{"MAP", `{"in_lo":0,"in_hi":4095,"out_lo":0,"out_hi":1000}`,
+			rec(loopfmt.OpMap, 0, loopfmt.Pack16(0, 4095), loopfmt.Pack16(0, 1000))},
+		{"TON", `{"ms":500}`, rec(loopfmt.OpTon, 0, 500, 0)},
+		{"CTU", `{"limit":10}`, rec(loopfmt.OpCtu, 0, 10, 0)},
+		{"T_EDGE", `{"pin":4,"edge":"fall","pull":"down"}`, rec(loopfmt.OpTEdge, loopfmt.FlagPullDown|loopfmt.FlagDown, 4, 0)},
+		{"T_EDGE", `{"pin":4}`, rec(loopfmt.OpTEdge, loopfmt.FlagUp|loopfmt.FlagDown, 4, 0)},
+		{"T_THRESH", `{"pin":34,"level":2000,"edge":"rise"}`, rec(loopfmt.OpTThresh, loopfmt.FlagUp, 34, 2000)},
+		{"PARAM", `{"name":"setpoint","default":30,"min":0,"max":100}`, rec(loopfmt.OpParam, 0, 30, loopfmt.Pack16(0, 100))},
+		{"REMOTE", `{"fallback":7,"on_stale":"fallback","source":{"device":"d","emit":"n1"}}`, rec(loopfmt.OpRemote, loopfmt.FlagFallback, 7, 0)},
+		{"REMOTE", `{"source":{"device":"d","pin":4}}`, rec(loopfmt.OpRemote, 0, 0, 0)},
+		{"AND", `{}`, rec(loopfmt.OpAnd, 0, 0, 0)},
+	}
+	for _, tc := range cases {
+		l, es := lowerJSON(t, tc.typ, tc.params)
+		if len(es) > 0 || l.node != tc.want {
+			t.Errorf("%s %s: got %+v %v, want %+v", tc.typ, tc.params, l.node, es, tc.want)
+		}
+	}
+}
+
+func TestLowerNamesAndSources(t *testing.T) {
+	l, _ := lowerJSON(t, "PARAM", `{"name":"setpoint","default":30,"min":0,"max":100}`)
+	if l.name != "setpoint" {
+		t.Fatalf("name = %q", l.name)
+	}
+	l, _ = lowerJSON(t, "REMOTE", `{"source":{"device":"d","pin":4}}`)
+	if l.src == nil || l.src.Device != "d" || l.src.Pin == nil || *l.src.Pin != 4 {
+		t.Fatalf("src = %+v", l.src)
+	}
+}
+
+func TestLowerErrors(t *testing.T) {
+	cases := []struct {
+		typ, params string
+		want        []string
+	}{
+		{"DIN", `{}`, []string{"n|invalid|param pin is missing"}},
+		{"DIN", `{"pin":4,"pul":"up"}`, []string{`n|invalid|unknown param "pul" for DIN`}},
+		{"AND", `{"value":1}`, []string{`n|invalid|unknown param "value" for AND`}},
+		{"CONST", `{"value":null}`, []string{"n|invalid|param value must be a 32-bit integer"}},
+		{"CONST", `{"value":1.5}`, []string{"n|invalid|param value must be a 32-bit integer"}},
+		{"CONST", `{"value":3000000000}`, []string{"n|invalid|param value must be a 32-bit integer"}},
+		{"DIN", `{"pin":4,"pull":"sideways"}`, []string{"n|invalid|param pull must be one of none, up, down"}},
+		{"MAP", `{"in_lo":0,"in_hi":40000,"out_lo":0,"out_hi":1}`, []string{"n|out_of_range|param in_hi must be within -32768..32767"}},
+		{"PARAM", `{"name":"Set Point","default":1,"min":0,"max":2}`, []string{"n|invalid|" + nameMsg}},
+		{"PARAM", `{"name":7,"default":1,"min":0,"max":2}`, []string{"n|invalid|param name must be a string"}},
+		{"REMOTE", `{}`, []string{"n|invalid|param source is missing"}},
+		{"REMOTE", `{"source":{"device":"d","pin":4,"emit":"x"}}`, []string{"n|invalid|" + sourceMsg}},
+		{"REMOTE", `{"source":{"pin":4}}`, []string{"n|invalid|" + sourceMsg}},
+	}
+	for _, tc := range cases {
+		_, es := lowerJSON(t, tc.typ, tc.params)
+		if got := flat(es); !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s:\n got %q\nwant %q", tc.typ, tc.params, got, tc.want)
+		}
+	}
+}

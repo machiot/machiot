@@ -1,0 +1,14 @@
+{
+  "name": "DOUT follows a DIN and writes only when the level changes",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "flags": 1, "p": [4] },
+    { "op": "DOUT", "in": [0], "p": [2, 0] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "4": 0 }, "expect": { "slots": { "0": 0, "1": 0 }, "writes": [[2, 0]] } },
+    { "t": 10, "levels": { "4": 1 }, "expect": { "slots": { "1": 1 }, "writes": [[2, 1]] } },
+    { "t": 20, "expect": { "slots": { "1": 1 }, "writes": [] } },
+    { "t": 30, "levels": { "4": 0 }, "expect": { "slots": { "1": 0 }, "writes": [[2, 0]] } }
+  ]
+}

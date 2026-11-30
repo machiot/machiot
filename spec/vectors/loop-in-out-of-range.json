@@ -1,0 +1,11 @@
+{
+  "name": "loop.in for a REMOTE index the loop does not have is rejected out_of_range",
+  "board": "esp32-devkit",
+  "given": { "pins": [], "loop": "run" },
+  "now": 1731052801,
+  "steps": [
+    { "v": 1, "id": "01JC6Z7Q8M2W3X4Y5Z6A7B8J16", "t": "cmd", "ts": 1731052800, "seq": 1, "exp": 1731052830, "b": { "n": "loop.in", "a": { "i": 0, "v": 7, "ok": 1 } } },
+    { "v": 1, "id": "01JC6Z7Q8M2W3X4Y5Z6A7B8J17", "t": "cmd", "ts": 1731052800, "seq": 2, "exp": 1731052830, "b": { "n": "loop.in", "a": { "i": 1, "v": 7, "ok": 1 } } }
+  ],
+  "expect": { "ack": { "s": "rejected", "r": "out_of_range" }, "pins": [ { "p": 2, "m": "output", "v": 0, "fs": 1 }, { "p": 4, "m": "input", "v": 0 } ] }
+}

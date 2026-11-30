@@ -1,0 +1,457 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "machiotd API",
+    "version": "1",
+    "description": "REST API of the machiotd server. Browsers authenticate with the session cookie from /api/v1/auth/login and send X-CSRF-Token (from the sign-in reply or /api/v1/auth/me) on every request but GET. Scripts send Authorization: Bearer <API token>; routes that list a token scope accept it. Every error is the Error schema. See docs/server/api.md."
+  },
+  "components": {
+    "securitySchemes": {
+      "cookie": {"type": "apiKey", "in": "cookie", "name": "machiotd_session"},
+      "token": {"type": "http", "scheme": "bearer"}
+    },
+    "parameters": {
+      "id": {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+      "addr": {"name": "addr", "in": "path", "required": true, "description": "7-bit I2C address, decimal", "schema": {"type": "integer"}}
+    },
+    "responses": {
+      "Error": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+      "NoContent": {"description": "Done"}
+    },
+    "schemas": {
+      "Error": {"type": "object", "required": ["code", "message"], "properties": {
+        "code": {"type": "string"}, "message": {"type": "string"}, "details": {}}},
+      "Role": {"type": "string", "enum": ["owner", "admin", "operator", "viewer"]},
+      "User": {"type": "object", "required": ["id", "org_id", "email", "role", "totp_enabled", "created_at"], "properties": {
+        "id": {"type": "string"}, "org_id": {"type": "string"}, "email": {"type": "string"},
+        "role": {"$ref": "#/components/schemas/Role"}, "totp_enabled": {"type": "boolean"},
+        "created_at": {"type": "string", "format": "date-time"}}},
+      "Session": {"type": "object", "required": ["user", "csrf_token", "expires_at", "totp_setup_required"], "properties": {
+        "user": {"$ref": "#/components/schemas/User"}, "csrf_token": {"type": "string"},
+        "expires_at": {"type": "string", "format": "date-time"}, "totp_setup_required": {"type": "boolean"}, "grafana": {"type": "boolean"}}},
+      "Token": {"type": "object", "required": ["id", "name", "scopes", "expires_at", "last_used_at", "created_at"], "properties": {
+        "id": {"type": "string"}, "name": {"type": "string"}, "scopes": {"type": "array", "items": {"type": "string"}},
+        "expires_at": {"type": ["string", "null"], "format": "date-time"},
+        "last_used_at": {"type": ["string", "null"], "format": "date-time"},
+        "created_at": {"type": "string", "format": "date-time"}}},
+      "Event": {"type": "object", "required": ["id", "kind", "created_at"], "properties": {
+        "id": {"type": "string"}, "kind": {"type": "string"}, "actor_id": {"type": "string"},
+        "subject_id": {"type": "string"}, "ip": {"type": "string"}, "detail": {"type": "string"},
+        "created_at": {"type": "string", "format": "date-time"}}},
+      "Device": {"type": "object", "required": ["id", "name", "board", "fw_version", "status", "online", "last_seen", "created_at"], "properties": {
+        "id": {"type": "string"}, "name": {"type": "string"}, "board": {"type": "string"},
+        "fw_version": {"type": "string"}, "status": {"type": "string", "enum": ["active", "revoked"]},
+        "online": {"type": "boolean"}, "last_seen": {"type": ["string", "null"], "format": "date-time"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "caps": {"type": ["array", "null"], "items": {"type": "string"}, "description": "hello.caps: the features the running image has; null before the first hello"}}},
+      "Pin": {"type": "object", "required": ["pin", "mode", "value", "fail_safe", "reported_mode", "reported_value", "pending", "updated_at"], "properties": {
+        "pin": {"type": "integer"}, "mode": {"type": "string"}, "value": {"type": ["integer", "null"]},
+        "fail_safe": {"type": ["integer", "null"]}, "reported_mode": {"type": "string"},
+        "reported_value": {"type": ["integer", "null"]}, "pending": {"type": "boolean"},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "reserved": {"type": "string", "description": "What holds the pin, such as I2C bus; pin commands on it answer 422 device_mismatch"}}},
+      "Loop": {"type": "object", "required": ["device_id", "graph", "run", "params", "slots", "source_id", "firmware_id", "reported_id", "reported_state", "updated_by", "updated_at"], "properties": {
+        "device_id": {"type": "string"},
+        "graph": {"type": "object", "description": "The editor graph: nodes {id, type, params, label, x, y} and wires {from, to, port} (docs/loop.md)"},
+        "run": {"type": "boolean"},
+        "source_id": {"type": "string"},
+        "firmware_id": {"type": ["string", "null"], "description": "The image last deployed from this graph; null when the graph was saved since"},
+        "params": {"type": "array", "items": {"type": "object", "required": ["name", "value", "default", "min", "max"], "properties": {
+          "name": {"type": "string"}, "value": {"type": "integer"}, "default": {"type": "integer"}, "min": {"type": "integer"}, "max": {"type": "integer"}}}},
+        "slots": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Graph id to slot. An emit node's telemetry key is loop.<slot>"},
+        "reported_id":{"type": "string"}, "reported_state": {"type": "string", "enum": ["", "run", "stop", "fault", "legacy"], "description": "legacy: the device runs VM firmware; redeploy"}, "reported_r": {"type": "string"},
+        "updated_by": {"type": "string"}, "updated_at": {"type": "string", "format": "date-time"},
+        "warnings": {"type": "array", "description": "From a deploy: REMOTE links that close a cycle between devices (allowed)", "items": {"type": "object", "required": ["node", "reason", "msg"], "properties": {"node": {"type": "string"}, "reason": {"type": "string"}, "msg": {"type": "string"}}}}}},
+      "LoopCheck": {"type": "object", "required": ["source_id", "bytes"], "description": "The reply of a dry-run PUT", "properties": {
+        "source_id": {"type": "string"}, "bytes": {"type": "integer", "description": "Size of the generated C++"},
+        "warnings": {"$ref": "#/components/schemas/Loop/properties/warnings"}}},
+      "I2CBus": {"type": "object", "required": ["sda", "scl", "hz"], "properties": {
+        "sda": {"type": "integer"}, "scl": {"type": "integer"}, "hz": {"type": "integer"},
+        "err": {"type": "string", "description": "Reported only: why the device could not start the bus"}}},
+      "Bus": {"type": "object", "description": "Empty when the device never had a bus", "properties": {
+        "desired": {"$ref": "#/components/schemas/I2CBus"}, "reported": {"$ref": "#/components/schemas/I2CBus"},
+        "pending": {"type": "boolean"}, "updated_at": {"type": "string", "format": "date-time"}}},
+      "I2CDevice": {"type": "object", "required": ["addr", "driver", "inited", "stream_ms", "range", "created_at"], "properties": {
+        "addr": {"type": "integer", "minimum": 8, "maximum": 119}, "driver": {"type": "string", "enum": ["ssd1306", "hd44780", "ads1115", "ds3231", "at24c32"]},
+        "inited": {"type": "boolean", "description": "The display acked its power-on sequence since the device last connected"},
+        "stream_ms": {"type": ["integer", "null"], "minimum": 100, "maximum": 60000, "description": "The stream period; null when the chip does not stream"},
+        "range": {"type": "integer", "minimum": 0, "maximum": 5, "description": "The ADS1115 PGA code: full scale 6.144, 4.096, 2.048, 1.024, 0.512 or 0.256 V"},
+        "created_at": {"type": "string", "format": "date-time"}}},
+      "Command": {"type": "object", "required": ["id", "device_id", "name", "status", "reason", "exp", "created_by", "created_at", "acked_at", "attempts"], "properties": {
+        "id": {"type": "string"}, "device_id": {"type": "string"}, "name": {"type": "string"}, "args": {},
+        "status": {"type": "string", "enum": ["pending", "ok", "rejected", "error", "expired"]},
+        "reason": {"type": "string"}, "result": {}, "exp": {"type": "string", "format": "date-time"},
+        "created_by": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"},
+        "acked_at": {"type": ["string", "null"], "format": "date-time"}, "attempts": {"type": "integer"}}},
+      "Alert": {"type": "object", "required": ["id", "device_id", "kind", "value", "message", "created_at"], "properties": {
+        "id": {"type": "string"}, "device_id": {"type": "string"},
+        "kind": {"type": "string", "enum": ["task_overrun", "low_memory", "watchdog", "assertion", "loop_fault", "loop_invalid", "i2c_read"]},
+        "subject": {"type": "string", "description": "The task name for task_overrun; the chip address, such as 0x48, for i2c_read"},
+        "value": {"type": "number"}, "message": {"type": "string"},
+        "created_at": {"type": "string", "format": "date-time"},
+        "acked_at": {"type": "string", "format": "date-time"}, "acked_by": {"type": "string"}}},
+      "Deploy": {"type": "object", "required": ["id", "device_id", "recipe", "loop", "version", "stage", "log_tail", "created_by", "created_at", "updated_at"], "properties": {
+        "id": {"type": "string"}, "device_id": {"type": "string"},
+        "recipe": {"$ref": "#/components/schemas/Recipe"}, "loop": {"type": "boolean"},
+        "version": {"type": "string", "description": "<base>+<8 hex>"},
+        "stage": {"type": "string", "enum": ["queued", "building", "signing", "flashing", "verifying", "done", "failed"]},
+        "log_tail": {"type": "string"}, "error": {"type": "string"}, "created_by": {"type": "string"},
+        "created_at": {"type": "string", "format": "date-time"}, "updated_at": {"type": "string", "format": "date-time"}}},
+      "Recipe": {"type": "object", "required": ["board", "transport", "features", "log"], "properties": {
+        "board": {"type": "string"}, "transport": {"type": "string", "enum": ["mqtt", "ws", "http"]},
+        "features": {"type": "array", "items": {"type": "string", "enum": ["pins", "telem", "taskman", "i2c"]}},
+        "log": {"type": "integer", "enum": [0, 1]},
+        "accept_build_key": {"type": "boolean", "description": "Embed machiotd's build key next to the release key; false locks the image to release-signed updates"}}},
+      "Firmware": {"type": "object", "required": ["id", "board", "version", "sha256", "signature", "size", "created_at"], "properties": {
+        "id": {"type": "string"}, "board": {"type": "string"}, "version": {"type": "string"},
+        "sha256": {"type": "string", "description": "Hex"},
+        "signature": {"type": "string", "format": "byte", "description": "ECDSA P-256 over SHA-256, ASN.1 DER, base64"},
+        "size": {"type": "integer"}, "created_at": {"type": "string", "format": "date-time"},
+        "recipe": {"type": "object", "description": "The recipe of an image machiotd built (deploys); absent for an upload"}}},
+      "Rollout": {"type": "object", "required": ["id", "firmware_id", "board", "version", "status", "created_by", "created_at", "jobs"], "properties": {
+        "id": {"type": "string"}, "firmware_id": {"type": "string"}, "board": {"type": "string"}, "version": {"type": "string"},
+        "status": {"type": "string", "enum": ["running", "done", "cancelled"]},
+        "created_by": {"type": "string"}, "created_at": {"type": "string", "format": "date-time"},
+        "finished_at": {"type": "string", "format": "date-time"},
+        "jobs": {"type": "object", "description": "Job count per status", "additionalProperties": {"type": "integer"}}}},
+      "OtaJob": {"type": "object", "required": ["id", "rollout_id", "device_id", "status", "from_version"], "properties": {
+        "id": {"type": "string"}, "rollout_id": {"type": "string"}, "device_id": {"type": "string"},
+        "status": {"type": "string", "enum": ["queued", "sent", "succeeded", "rolled_back", "failed", "cancelled"]},
+        "from_version": {"type": "string"}, "command_id": {"type": "string"}, "reason": {"type": "string"},
+        "started_at": {"type": "string", "format": "date-time"}, "finished_at": {"type": "string", "format": "date-time"}}}
+    }
+  },
+  "paths": {
+    "/api/v1/openapi.json": {
+      "get": {"operationId": "getOpenAPI", "summary": "This document", "security": [],
+        "responses": {"200": {"description": "OpenAPI document", "content": {"application/json": {}}}}}
+    },
+    "/api/v1/auth/login": {
+      "post": {"operationId": "login", "summary": "Sign in; sets the session cookie", "security": [],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "password"], "properties": {
+          "email": {"type": "string"}, "password": {"type": "string"}, "totp": {"type": "string", "description": "Required when the user has 2FA on"}}}}}},
+        "responses": {"200": {"description": "Signed in", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/auth/logout": {
+      "post": {"operationId": "logout", "summary": "End this session", "security": [{"cookie": []}],
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/auth/me": {
+      "get": {"operationId": "getMe", "summary": "The current session, with its CSRF token", "security": [{"cookie": []}],
+        "responses": {"200": {"description": "Session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/auth/2fa/setup": {
+      "post": {"operationId": "setupTOTP", "summary": "Start 2FA setup", "security": [{"cookie": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["password"], "properties": {"password": {"type": "string", "description": "The caller's current password"}}}}}},
+        "responses": {"200": {"description": "New secret", "content": {"application/json": {"schema": {"type": "object", "required": ["secret", "otpauth_url"], "properties": {
+          "secret": {"type": "string"}, "otpauth_url": {"type": "string"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/auth/2fa/enable": {
+      "post": {"operationId": "enableTOTP", "summary": "Turn 2FA on with a first code", "security": [{"cookie": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}}}}},
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/auth/2fa/disable": {
+      "post": {"operationId": "disableTOTP", "summary": "Turn 2FA off", "security": [{"cookie": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["password", "code"], "properties": {
+          "password": {"type": "string"}, "code": {"type": "string"}}}}}},
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/auth/password": {
+      "post": {"operationId": "changePassword", "summary": "Change your password; signs out your other sessions", "security": [{"cookie": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["current", "new"], "properties": {
+          "current": {"type": "string"}, "code": {"type": "string", "description": "A current 2FA code; required while 2FA is on"}, "new": {"type": "string", "minLength": 12}}}}}},
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/tokens": {
+      "get": {"operationId": "listTokens", "summary": "Your API tokens", "security": [{"cookie": []}],
+        "responses": {"200": {"description": "Tokens", "content": {"application/json": {"schema": {"type": "object", "required": ["tokens"], "properties": {
+          "tokens": {"type": "array", "items": {"$ref": "#/components/schemas/Token"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "createToken", "summary": "Create an API token; the secret is shown once", "security": [{"cookie": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name", "scopes", "password"], "properties": {
+          "name": {"type": "string"}, "scopes": {"type": "array", "items": {"type": "string"}}, "expires_in_days": {"type": "integer"}, "password": {"type": "string", "description": "The caller's current password"}}}}}},
+        "responses": {"201": {"description": "Created", "content": {"application/json": {"schema": {"type": "object", "required": ["token", "secret"], "properties": {
+          "token": {"$ref": "#/components/schemas/Token"}, "secret": {"type": "string"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/tokens/{id}": {
+      "delete": {"operationId": "revokeToken", "summary": "Revoke one of your API tokens", "security": [{"cookie": []}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/security-events": {
+      "get": {"operationId": "listSecurityEvents", "summary": "Security event log, newest first (admin)", "security": [{"cookie": []}],
+        "parameters": [{"name": "before", "in": "query", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+        "responses": {"200": {"description": "Events", "content": {"application/json": {"schema": {"type": "object", "required": ["events", "next"], "properties": {
+          "events": {"type": "array", "items": {"$ref": "#/components/schemas/Event"}}, "next": {"type": "string"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/users": {
+      "get": {"operationId": "listUsers", "summary": "Users of your organisation (admin)", "security": [{"cookie": []}],
+        "responses": {"200": {"description": "Users", "content": {"application/json": {"schema": {"type": "object", "required": ["users"], "properties": {
+          "users": {"type": "array", "items": {"$ref": "#/components/schemas/User"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "addUser", "summary": "Add a user (admin)", "security": [{"cookie": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "password", "role"], "properties": {
+          "email": {"type": "string"}, "password": {"type": "string"}, "role": {"$ref": "#/components/schemas/Role"}}}}}},
+        "responses": {"201": {"description": "Added", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/users/{id}": {
+      "patch": {"operationId": "setUserRole", "summary": "Change a user's role; owner transfers ownership (admin)", "security": [{"cookie": []}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["role"], "properties": {
+          "role": {"$ref": "#/components/schemas/Role"}}}}}},
+        "responses": {"200": {"description": "Changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "delete": {"operationId": "deleteUser", "summary": "Delete a user and end their sessions and tokens (admin)", "security": [{"cookie": []}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices": {
+      "get": {"operationId": "listDevices", "summary": "Devices of your organisation", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "responses": {"200": {"description": "Devices", "content": {"application/json": {"schema": {"type": "object", "required": ["devices"], "properties": {
+          "devices": {"type": "array", "items": {"$ref": "#/components/schemas/Device"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}": {
+      "get": {"operationId": "getDevice", "summary": "One device", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Device", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Device"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "delete": {"operationId": "revokeDevice", "summary": "Revoke a device for good (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/provisioning-tokens": {
+      "post": {"operationId": "createProvisioningToken", "summary": "One-time token to add a device (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["board"], "properties": {
+          "board": {"type": "string"}, "name": {"type": "string"}}}}}},
+        "responses": {"201": {"description": "Created", "content": {"application/json": {"schema": {"type": "object", "required": ["token", "expires_at"], "properties": {
+          "token": {"type": "string"}, "expires_at": {"type": "string", "format": "date-time"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/pins": {
+      "get": {"operationId": "listPins", "summary": "Desired and reported pin state", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Pins", "content": {"application/json": {"schema": {"type": "object", "required": ["pins"], "properties": {
+          "pins": {"type": "array", "items": {"$ref": "#/components/schemas/Pin"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/loop": {
+      "get": {"operationId": "getLoop", "summary": "The device's loop", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Loop", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Loop"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "put": {"operationId": "putLoop", "summary": "Compile and save a loop (operator); nothing is sent until a deploy. 422 lists node errors in details.errors", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}, {"name": "dry_run", "in": "query", "description": "Compile only; answers {source_id, bytes, warnings}", "schema": {"type": "string", "enum": ["1"]}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Loop/properties/graph"}}}},
+        "responses": {"200": {"description": "Loop, or with dry_run a LoopCheck", "content": {"application/json": {"schema": {"oneOf": [{"$ref": "#/components/schemas/Loop"}, {"$ref": "#/components/schemas/LoopCheck"}]}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "delete": {"operationId": "deleteLoop", "summary": "Stop the loop and drop it (operator); 409 feature_absent when the firmware was built without the loop feature", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/loop/run": {
+      "post": {"operationId": "runLoop", "summary": "Run the loop: stored, and sent as loop.run (operator); 409 feature_absent when the firmware was built without the loop feature", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Loop", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Loop"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/loop/stop": {
+      "post": {"operationId": "stopLoop", "summary": "Stop the loop: stored, and sent as loop.stop (operator); 409 feature_absent when the firmware was built without the loop feature", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Loop", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Loop"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/loop/params/{name}": {
+      "put": {"operationId": "putLoopParam", "summary": "Set a PARAM value (operator); 409 feature_absent when the firmware was built without the loop feature", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["value"], "properties": {"value": {"type": "integer"}}}}}},
+        "responses": {"200": {"description": "Loop", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Loop"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/deploys": {
+      "post": {"operationId": "startDeploy", "summary": "Build and flash firmware (operator): 400 invalid_recipe, 409 deploy_running, dev_version or no_loop, 422 compile_failed, 503 deploys_off", "security": [{"cookie": []}, {"token": ["ota:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["recipe"], "properties": {
+          "recipe": {"$ref": "#/components/schemas/Recipe"}, "loop": {"type": "boolean", "description": "Build the device's saved loop into the image"}}}}}},
+        "responses": {"202": {"description": "Deploy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Deploy"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/deploy": {
+      "get": {"operationId": "getDeploy", "summary": "The device's latest deploy", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Deploy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Deploy"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/i2c": {
+      "get": {"operationId": "getBus", "summary": "Desired and reported I2C bus", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Bus", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Bus"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "put": {"operationId": "putBus", "summary": "Turn the I2C bus on; the device reconnects to apply it", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["sda", "scl", "hz"], "properties": {
+          "sda": {"type": "integer"}, "scl": {"type": "integer"}, "hz": {"type": "integer"}}}}}},
+        "responses": {"200": {"description": "Bus", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Bus"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "delete": {"operationId": "deleteBus", "summary": "Turn the I2C bus off; the device reconnects to apply it", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Bus", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Bus"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/i2c/devices": {
+      "get": {"operationId": "listI2CDevices", "summary": "Devices attached to the I2C bus, by address", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Attached devices", "content": {"application/json": {"schema": {"type": "object", "required": ["devices"], "properties": {
+          "devices": {"type": "array", "items": {"$ref": "#/components/schemas/I2CDevice"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "attachI2CDevice", "summary": "Attach a device to the I2C bus; the bus need not be on", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["addr", "driver"], "properties": {
+          "addr": {"type": "integer"}, "driver": {"type": "string", "enum": ["ssd1306", "hd44780", "ads1115", "ds3231", "at24c32"]}}}}}},
+        "responses": {"201": {"description": "Attached", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/I2CDevice"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/i2c/devices/{addr}": {
+      "delete": {"operationId": "detachI2CDevice", "summary": "Detach a device; the display is left as it is", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}, {"$ref": "#/components/parameters/addr"}],
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "patch": {"operationId": "setI2CStream", "summary": "Start, stop or change an attached ADS1115's stream; a field left out keeps its value", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}, {"$ref": "#/components/parameters/addr"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {
+          "stream_ms": {"type": ["integer", "null"], "minimum": 100, "maximum": 60000, "description": "The sample period; null stops the stream"},
+          "range": {"type": "integer", "minimum": 0, "maximum": 5}}}}}},
+        "responses": {"200": {"description": "The changed device", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/I2CDevice"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/i2c/devices/{addr}/text": {
+      "post": {"operationId": "sendI2CText", "summary": "Draw text on an attached display: up to 8 lines of 21 characters on an SSD1306, 4 of 20 on an HD44780 character LCD", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}, {"$ref": "#/components/parameters/addr"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {
+          "lines": {"type": "array", "maxItems": 8, "items": {"type": "string", "maxLength": 21}},
+          "backlight": {"type": "boolean", "description": "HD44780 LCD only: the backlight while and after writing; default on"}}}}}},
+        "responses": {"201": {"description": "The i2c.xfer commands, queued in order", "content": {"application/json": {"schema": {"type": "object", "required": ["commands"], "properties": {
+          "commands": {"type": "array", "items": {"$ref": "#/components/schemas/Command"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/telemetry": {
+      "get": {"operationId": "queryTelemetry", "summary": "Telemetry series, raw or bucketed", "security": [{"cookie": []}, {"token": ["telemetry:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"},
+          {"name": "key", "in": "query", "required": true, "description": "1 to 10 keys; repeat the parameter", "schema": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 10}, "style": "form", "explode": true},
+          {"name": "from", "in": "query", "description": "RFC 3339; default one hour ago. The range from to may be at most 31 days", "schema": {"type": "string", "format": "date-time"}},
+          {"name": "to", "in": "query", "description": "RFC 3339, exclusive; default now", "schema": {"type": "string", "format": "date-time"}},
+          {"name": "step", "in": "query", "description": "Bucket width in seconds; buckets carry avg, min and max. The range divided by step may not exceed 10,000 buckets", "schema": {"type": "integer", "minimum": 1}}],
+        "responses": {"200": {"description": "One series per key, sorted by key", "content": {"application/json": {"schema": {"type": "object", "required": ["series", "truncated"], "properties": {
+          "series": {"type": "array", "items": {"type": "object", "required": ["key", "points"], "properties": {
+            "key": {"type": "string"},
+            "points": {"type": "array", "items": {"type": "object", "required": ["ts", "v"], "properties": {
+              "ts": {"type": "string", "format": "date-time"}, "v": {"type": "number"}, "min": {"type": "number"}, "max": {"type": "number"}}}}}}},
+          "truncated": {"type": "boolean", "description": "More than 10,000 points matched; narrow the range or add a step"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/telemetry/keys": {
+      "get": {"operationId": "listTelemetryKeys", "summary": "Keys the device has sent", "security": [{"cookie": []}, {"token": ["telemetry:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Sorted keys", "content": {"application/json": {"schema": {"type": "object", "properties": {
+          "keys": {"type": "array", "items": {"type": "string"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/commands": {
+      "get": {"operationId": "listCommands", "summary": "The device's newest 50 commands, newest first", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Commands", "content": {"application/json": {"schema": {"type": "object", "required": ["commands"], "properties": {
+          "commands": {"type": "array", "items": {"$ref": "#/components/schemas/Command"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "sendCommand", "summary": "Send a command (operator); 409 feature_absent when the device's firmware was built without the command's feature", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name"], "properties": {
+          "name": {"type": "string", "enum": ["pin.read", "pin.write", "pin.mode", "pwm.set", "config.set", "reboot", "ping", "i2c.scan", "i2c.xfer"]},
+          "args": {}, "ttl_seconds": {"type": "integer"}}}}}},
+        "responses": {"201": {"description": "Queued", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Command"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/commands/{id}": {
+      "get": {"operationId": "getCommand", "summary": "One command and its ack", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Command", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Command"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/alerts": {
+      "get": {"operationId": "listAlerts", "summary": "Alerts, newest first", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [
+          {"name": "device", "in": "query", "schema": {"type": "string"}},
+          {"name": "open", "in": "query", "description": "true: unacknowledged only", "schema": {"type": "boolean"}},
+          {"name": "before", "in": "query", "description": "An alert ID; list older ones", "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+        "responses": {"200": {"description": "Alerts", "content": {"application/json": {"schema": {"type": "object", "properties": {
+          "alerts": {"type": "array", "items": {"$ref": "#/components/schemas/Alert"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/alerts/{id}/ack": {
+      "post": {"operationId": "ackAlert", "summary": "Acknowledge an alert; repeating it changes nothing", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "The alert", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Alert"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/firmware": {
+      "post": {"operationId": "uploadFirmware", "summary": "Upload a signed image", "security": [{"cookie": []}, {"token": ["ota:write"]}],
+        "parameters": [
+          {"name": "board", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "version", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "X-Signature", "in": "header", "required": true, "description": "Base64 DER signature", "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary", "maxLength": 4194304}}}},
+        "responses": {"201": {"description": "Stored", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Firmware"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "get": {"operationId": "listFirmware", "summary": "Images, newest first", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"name": "board", "in": "query", "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "Images", "content": {"application/json": {"schema": {"type": "object", "required": ["firmware"], "properties": {
+          "firmware": {"type": "array", "items": {"$ref": "#/components/schemas/Firmware"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/firmware/{id}": {
+      "get": {"operationId": "getFirmware", "summary": "One image", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "The image's metadata", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Firmware"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/rollouts": {
+      "post": {"operationId": "createRollout", "summary": "Roll an image out to devices", "security": [{"cookie": []}, {"token": ["ota:write"]}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["firmware_id"], "properties": {
+          "firmware_id": {"type": "string"},
+          "devices": {"type": "array", "items": {"type": "string"}, "description": "Empty: every active device of the image's board"}}}}}},
+        "responses": {"201": {"description": "The rollout", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Rollout"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "get": {"operationId": "listRollouts", "summary": "Rollouts, newest first, at most 100", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "responses": {"200": {"description": "Rollouts", "content": {"application/json": {"schema": {"type": "object", "required": ["rollouts"], "properties": {
+          "rollouts": {"type": "array", "items": {"$ref": "#/components/schemas/Rollout"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/rollouts/{id}": {
+      "get": {"operationId": "getRollout", "summary": "One rollout", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "The rollout", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Rollout"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/rollouts/{id}/jobs": {
+      "get": {"operationId": "listRolloutJobs", "summary": "A rollout's per-device jobs", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Jobs", "content": {"application/json": {"schema": {"type": "object", "required": ["jobs"], "properties": {
+          "jobs": {"type": "array", "items": {"$ref": "#/components/schemas/OtaJob"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/rollouts/{id}/cancel": {
+      "post": {"operationId": "cancelRollout", "summary": "Cancel queued jobs; sent ones finish", "security": [{"cookie": []}, {"token": ["ota:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "The rollout", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Rollout"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/live": {
+      "get": {"operationId": "live", "summary": "WebSocket of the organisation's device events (presence, pins, command, alert, telemetry, stats, ota); see docs/server/api.md", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"name": "device", "in": "query", "description": "Also stream this device's telemetry; needs telemetry:read, else 403 insufficient_scope", "schema": {"type": "string"}}],
+        "responses": {"101": {"description": "Switching to WebSocket; one JSON event per text message"},
+          "403": {"$ref": "#/components/responses/Error"},
+          "426": {"description": "Not a WebSocket upgrade request"},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    }
+  }
+}

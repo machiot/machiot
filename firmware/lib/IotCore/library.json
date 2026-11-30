@@ -1,0 +1,17 @@
+{
+  "name": "IotCore",
+  "version": "0.1.0",
+  "description": "Envelope codec, dispatcher and dedupe ring for the IoT platform firmware. No HAL dependency.",
+  "keywords": ["iot", "mqtt", "device", "firmware"],
+  "authors": [{ "name": "Machiot contributors" }],
+  "repository": { "type": "git", "url": "https://github.com/machiot/machiot.git" },
+  "license": "Apache-2.0",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": {
+    "bblanchon/ArduinoJson": "7.2.1"
+  },
+  "build": {
+    "flags": ["-Werror", "-Wshadow", "-Wconversion", "-fno-exceptions", "-fno-rtti"]
+  }
+}

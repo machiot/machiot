@@ -1,0 +1,10 @@
+{
+  "name": "loop.param sets a PARAM within its range",
+  "board": "esp32-devkit",
+  "given": { "pins": [], "loop": "run" },
+  "now": 1731052801,
+  "steps": [
+    { "v": 1, "id": "01JC6Z7Q8M2W3X4Y5Z6A7B8J14", "t": "cmd", "ts": 1731052800, "seq": 1, "exp": 1731052830, "b": { "n": "loop.param", "a": { "i": 0, "v": 55 } } }
+  ],
+  "expect": { "ack": { "s": "ok", "d": { "v": 55 } }, "pins": [ { "p": 2, "m": "output", "v": 0, "fs": 1 }, { "p": 4, "m": "input", "v": 0 } ] }
+}

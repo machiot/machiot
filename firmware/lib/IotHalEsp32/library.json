@@ -1,0 +1,11 @@
+{
+  "name": "IotHalEsp32",
+  "version": "0.1.0",
+  "description": "ESP32 HAL: pins, system, credential store, MQTT link and provisioning",
+  "platforms": "espressif32",
+  "frameworks": "arduino",
+  "dependencies": [{ "name": "IotCore" }],
+  "build": {
+    "flags": ["-Werror", "-Wshadow", "-Wconversion", "-fno-exceptions", "-fno-rtti"]
+  }
+}

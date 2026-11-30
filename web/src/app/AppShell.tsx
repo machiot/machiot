@@ -1,0 +1,125 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
+import { Cpu, KeyRound, LogOut, type LucideIcon, Puzzle, Settings, ShieldCheck, UploadCloud, Users } from 'lucide-react'
+import { api, setCsrf, unwrap } from '@/api/client'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+} from '@/components/ui/sidebar'
+import { useLive } from '@/live/useLive'
+import { hasRole, useSession } from './session'
+import { extensionNav, type NavItem } from '@/extensions'
+
+type Item = NavItem & { icon: LucideIcon }
+
+// Admin pages are added here; extensions add theirs with registerNavItems.
+const fleet: Item[] = [
+  { to: '/devices', label: 'Devices', icon: Cpu },
+  { to: '/ota', label: 'OTA', icon: UploadCloud },
+]
+const account: Item[] = [
+  { to: '/users', label: 'Users', minRole: 'admin', icon: Users },
+  { to: '/tokens', label: 'API tokens', icon: KeyRound },
+  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/security', label: 'Security log', minRole: 'admin', icon: ShieldCheck },
+]
+
+export function AppShell() {
+  useLive()
+  const session = useSession()
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const allowed = (n: NavItem) => !n.minRole || hasRole(session, n.minRole)
+  const groups: [string, Item[]][] = [
+    ['Fleet', fleet.filter(allowed)],
+    ['Extensions', extensionNav().filter(allowed).map((n) => ({ ...n, icon: Puzzle }))],
+    ['Account', account.filter(allowed)],
+  ]
+  const current = groups.flatMap(([, items]) => items).find((n) => path.startsWith(n.to))
+  const qc = useQueryClient()
+  const router = useRouter()
+  const logout = useMutation({
+    mutationFn: async () => unwrap(await api.POST('/api/v1/auth/logout')),
+    onSettled: async () => {
+      setCsrf('')
+      await router.navigate({ to: '/login', search: {} })
+      qc.clear()
+    },
+  })
+
+  return (
+    <SidebarProvider className="isolate">
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton size="lg" render={<Link to="/devices" />}>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-semibold text-sidebar-primary-foreground text-xs">
+                  iot
+                </span>
+                <span className="font-semibold text-sidebar-accent-foreground">Machiot</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <nav aria-label="Main">
+            {groups
+              .filter(([, items]) => items.length > 0)
+              .map(([label, items]) => (
+                <SidebarGroup key={label}>
+                  <SidebarGroupLabel>{label}</SidebarGroupLabel>
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {items.map((n) => (
+                        <SidebarMenuItem key={n.to}>
+                          <SidebarMenuButton isActive={n === current} tooltip={n.label} render={<Link to={n.to as '/'} />}>
+                            <n.icon />
+                            <span>{n.label}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              ))}
+          </nav>
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton aria-label="Sign out" tooltip="Sign out" onClick={() => logout.mutate()} disabled={logout.isPending}>
+                <LogOut />
+                <span className="flex min-w-0 flex-col leading-tight">
+                  <span className="truncate text-sidebar-accent-foreground">{session.user.email}</span>
+                  <span className="text-xs">Sign out</span>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <SidebarInset>
+        <header className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur">
+          <SidebarTrigger className="-ms-1" />
+          <span className="font-medium text-sm">{current?.label ?? 'Machiot'}</span>
+        </header>
+        <main className="flex-1 p-4 md:p-6">
+          <Outlet />
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
+  )
+}

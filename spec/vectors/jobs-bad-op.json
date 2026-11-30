@@ -1,0 +1,11 @@
+{
+  "name": "an op with both w and d is refused as bad_op",
+  "board": "esp32-devkit",
+  "given": { "i2c": {"sda":21,"scl":22,"hz":400000,"chips":{"72":"7FF0"}} },
+  "now": 1795430400,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"hello","ts":1795430400,"seq":1,"b":{"time":1795430400,"proto":1,"desired":{"pins":[],"config":{},"i2c":{"sda":21,"scl":22,"hz":400000,"jobs":[{"j":72,"a":72,"every":1000,"ops":[{"w":"00","d":2},{"r":2}]}]}}}}
+  ],
+  "ticks": [1795430400000, 1795430401000],
+  "expect": { "i2c": {"sda":21,"scl":22,"hz":400000,"jobs_err":"bad_op"}, "i2c_sent": [] }
+}

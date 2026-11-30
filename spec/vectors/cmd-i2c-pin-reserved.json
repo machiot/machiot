@@ -1,0 +1,10 @@
+{
+  "name": "pin.write on a bus pin is reserved_pin while the bus runs",
+  "board": "esp32-devkit",
+  "given": { "i2c": {"sda":21,"scl":22,"hz":400000,"chips":{}} },
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"pin.write","a":{"p":21,"v":1}}}
+  ],
+  "expect": { "ack": {"s":"rejected","r":"reserved_pin"} }
+}

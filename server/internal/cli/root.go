@@ -1,0 +1,44 @@
+// Package cli implements the machiotd command line.
+package cli
+
+import (
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+
+	"github.com/machiot/machiot/server/internal/config"
+)
+
+// Version is the server version. Release builds set it at link time:
+//
+//	-ldflags "-X github.com/machiot/machiot/server/internal/cli.Version=1.2.3"
+var Version = "dev"
+
+// NewRoot returns the machiotd root command.
+func NewRoot() *cobra.Command {
+	root := &cobra.Command{
+		Use:          "machiotd",
+		Short:        "machiot server",
+		Version:      Version,
+		SilenceUsage: true,
+	}
+	root.PersistentFlags().String("config", "", "config file (default ./machiot.yaml, then /etc/machiotd/machiot.yaml)")
+	root.PersistentFlags().Bool("dev", false, "development mode: plaintext listeners (sets server.dev_mode)")
+	root.AddCommand(newConfigCmd(), newMigrateCmd(), newServeCmd(), newDeviceCmd(), newCmdCmd(), newUserCmd())
+	return root
+}
+
+// load reads the configuration for cmd. It returns the Viper instance even
+// when validation fails, so callers can still show what was loaded.
+func load(cmd *cobra.Command) (config.Config, *viper.Viper, error) {
+	v := viper.New()
+	flags := cmd.Root().PersistentFlags()
+	if err := v.BindPFlag("server.dev_mode", flags.Lookup("dev")); err != nil {
+		return config.Config{}, nil, err
+	}
+	file, err := flags.GetString("config")
+	if err != nil {
+		return config.Config{}, nil, err
+	}
+	c, err := config.Load(v, file)
+	return c, v, err
+}

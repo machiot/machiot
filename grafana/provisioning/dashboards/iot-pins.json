@@ -1,0 +1,199 @@
+{
+  "uid": "iot-pins",
+  "title": "IoT pins",
+  "tags": ["machiotd"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": { "from": "now-5m", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "device",
+        "label": "Device",
+        "type": "query",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+        "query": "SELECT id AS __value, name AS __text FROM devices ORDER BY name",
+        "definition": "SELECT id AS __value, name AS __text FROM devices ORDER BY name",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "pin",
+        "label": "Pin",
+        "type": "query",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+        "query": "SELECT pin FROM pins WHERE device_id = ${device:sqlstring} AND coalesce(reported_mode, mode) IN ('adc', 'input', 'input_pullup', 'input_pulldown') ORDER BY pin",
+        "definition": "SELECT pin FROM pins WHERE device_id = ${device:sqlstring} AND coalesce(reported_mode, mode) IN ('adc', 'input', 'input_pullup', 'input_pulldown') ORDER BY pin",
+        "refresh": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": { "text": ["All"], "value": ["$__all"] }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Pins",
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Pin ${pin}",
+      "repeat": "pin",
+      "repeatDirection": "h",
+      "maxPerRow": 2,
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 1 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH k(key, name) AS (VALUES ('pin.' || ${pin:sqlstring}, 'State'), ('adc.' || ${pin:sqlstring}, 'ADC reading')) SELECT t.ts AS time, k.name AS metric, t.value FROM telemetry t JOIN k USING (key) WHERE t.device_id = ${device:sqlstring} AND $__timeFilter(t.ts) UNION ALL SELECT $__timeFrom()::timestamptz, k.name, b.value FROM k CROSS JOIN LATERAL (SELECT value FROM telemetry WHERE device_id = ${device:sqlstring} AND key = k.key AND ts < $__timeFrom() ORDER BY ts DESC LIMIT 1) b UNION ALL SELECT least(now(), $__timeTo()::timestamptz), k.name, l.value FROM k CROSS JOIN LATERAL (SELECT value FROM telemetry WHERE device_id = ${device:sqlstring} AND key = k.key AND ts <= $__timeTo() ORDER BY ts DESC LIMIT 1) l ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "custom": { "lineInterpolation": "stepAfter", "showPoints": "auto" } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "State" },
+            "properties": [
+              { "id": "mappings", "value": [{ "type": "value", "options": { "0": { "text": "Low", "index": 0 }, "1": { "text": "High", "index": 1 } } }] },
+              { "id": "min", "value": 0 },
+              { "id": "max", "value": 1 },
+              { "id": "decimals", "value": 0 }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "ADC reading" },
+            "properties": [
+              { "id": "min", "value": 0 },
+              { "id": "custom.axisSoftMax", "value": 4095 },
+              { "id": "decimals", "value": 0 },
+              { "id": "custom.axisLabel", "value": "raw, 0 to 4095" },
+              { "id": "custom.axisPlacement", "value": "right" }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "none" }
+      }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "Health",
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "CPU load",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS time, value AS cpu FROM telemetry WHERE device_id = ${device:sqlstring} AND $__timeFilter(ts) AND key = 'sys.loop.cpu' ORDER BY ts"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "percent", "decimals": 0, "min": 0, "custom": { "axisSoftMax": 100 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": false } }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Memory",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS time, CASE key WHEN 'sys.mem.free' THEN 'Free now' ELSE 'Lowest since boot' END AS metric, value FROM telemetry WHERE device_id = ${device:sqlstring} AND $__timeFilter(ts) AND key IN ('sys.mem.free', 'sys.mem.min') ORDER BY ts"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "decbytes", "decimals": 0 }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true } }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Network latency",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS time, value AS \"command latency\" FROM telemetry WHERE device_id = ${device:sqlstring} AND $__timeFilter(ts) AND key = 'sys.net.clat' ORDER BY ts"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 0, "min": 0 }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": false } }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Wi-Fi signal",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS time, value AS signal FROM telemetry WHERE device_id = ${device:sqlstring} AND $__timeFilter(ts) AND key IN ('sys.net.rssi', 'sys.rssi') ORDER BY ts"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "suffix: dBm", "decimals": 0, "custom": { "axisSoftMin": -90, "axisSoftMax": -30 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": false } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Uptime",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 26 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "machiotd" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS time, value AS uptime FROM telemetry WHERE device_id = ${device:sqlstring} AND $__timeFilter(ts) AND key = 'sys.health.up' ORDER BY ts"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "dtdurations" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom", "showLegend": false } }
+    }
+  ]
+}

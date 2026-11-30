@@ -1,0 +1,218 @@
+package loopfmt
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/machiot/machiot/profiles"
+)
+
+// n builds a node; inputs not given are Unused.
+func n(op Op, flags uint8, p0, p1 int32, in ...uint8) Node {
+	x := Node{Op: op, Flags: flags, In: none, P: [2]int32{p0, p1}}
+	copy(x.In[:], in)
+	return x
+}
+
+func esp32(t *testing.T) profiles.Profile {
+	t.Helper()
+	p, err := profiles.Load("esp32-devkit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// messages returns each error's text, or nil for a valid program.
+func messages(t *testing.T, err error) []string {
+	t.Helper()
+	if err == nil {
+		return nil
+	}
+	var es Errors
+	if !errors.As(err, &es) {
+		t.Fatalf("error %v is not Errors", err)
+	}
+	out := make([]string, len(es))
+	for i, e := range es {
+		out[i] = e.Error()
+	}
+	return out
+}
+
+type vcase struct {
+	name string
+	prog []Node
+	want []string
+}
+
+func runCases(t *testing.T, cases []vcase) {
+	t.Helper()
+	p := esp32(t)
+	for _, tc := range cases {
+		if got := messages(t, Validate(tc.prog, p)); !slices.Equal(got, tc.want) {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestValidateOK(t *testing.T) {
+	prog := []Node{
+		n(OpDin, FlagPullUp, 4, 0),                       // 0
+		n(OpTon, 0, 50, 0, 0),                            // 1
+		n(OpParam, 0, 30, Pack16(0, 100)),                // 2
+		n(OpAin, 0, 34, 0),                               // 3
+		n(OpGt, 0, 0, 0, 3, 2),                           // 4
+		n(OpAnd, 0, 0, 0, 1, 4),                          // 5
+		n(OpDout, 0, 2, 0, 5),                            // 6
+		n(OpRemote, FlagFallback, 7, 0),                  // 7
+		n(OpRemoteOk, 0, 0, 0, 7),                        // 8
+		n(OpEmitEvt, 0, 0, 0, 8),                         // 9
+		n(OpTEdge, FlagPullUp|FlagUp, 4, 0),              // 10: pin 4 again, same mode
+		n(OpTThresh, FlagUp|FlagDown, 34, 2000),          // 11: pin 34 again, same mode
+		n(OpCtu, 0, 10, 0, 10),                           // 12: reset input left out
+		n(OpMap, 0, Pack16(0, 4095), Pack16(1000, 0), 3), // 13: reversed output range
+	}
+	if err := Validate(prog, esp32(t)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestValidateStructure(t *testing.T) {
+	c := n(OpConst, 0, 1, 0)
+	runCases(t, []vcase{
+		{"empty", nil, []string{"a loop has 1 to 64 nodes, not 0"}},
+		{"opcode 0", []Node{n(0, 0, 0, 0)}, []string{"node 0: unknown opcode 0"}},
+		{"opcode 36", []Node{n(36, 0, 0, 0)}, []string{"node 0: unknown opcode 36"}},
+		{"missing input", []Node{c, n(OpNot, 0, 0, 0)}, []string{"node 1: input 0 is not connected"}},
+		{"forward input", []Node{c, n(OpNot, 0, 0, 0, 1)},
+			[]string{"node 1: input 0 must come from an earlier node, not node 1"}},
+		{"extra input", []Node{c, n(OpNot, 0, 0, 0, 0, 0)}, []string{"node 1: input 1 must be unused (0xFF)"}},
+		{"optional third input", []Node{c, c, c, n(OpAnd, 0, 0, 0, 0, 1, 2)}, nil},
+		{"remote ok without remote", []Node{c, n(OpRemoteOk, 0, 0, 0, 0)},
+			[]string{"node 1: input 0 must be a REMOTE node"}},
+		{"flag not allowed", []Node{n(OpConst, 0x01, 1, 0)}, []string{"node 0: flags 0x01 not allowed"}},
+		{"pull up and down", []Node{n(OpDin, 0x03, 4, 0)}, []string{"node 0: pull must be none, up or down"}},
+		{"edge without direction", []Node{n(OpTEdge, 0, 4, 0)}, []string{"node 0: choose up, down or both"}},
+	})
+}
+
+func TestValidateTooManyNodes(t *testing.T) {
+	prog := make([]Node, MaxNodes+1)
+	for i := range prog {
+		prog[i] = n(OpConst, 0, 0, 0)
+	}
+	runCases(t, []vcase{{"65 nodes", prog, []string{"a loop has 1 to 64 nodes, not 65"}}})
+}
+
+func TestValidateParams(t *testing.T) {
+	c := n(OpConst, 0, 1, 0)
+	runCases(t, []vcase{
+		{"unused param", []Node{n(OpTBoot, 0, 0, 7)}, []string{"node 0: p1 must be 0"}},
+		{"dout fail-safe", []Node{c, n(OpDout, 0, 2, 2, 0)}, []string{"node 1: fail-safe level must be 0 or 1"}},
+		{"clamp range", []Node{c, n(OpClamp, 0, 10, 5, 0)}, []string{"node 1: lo 10 is above hi 5"}},
+		{"hyst range", []Node{c, n(OpHyst, 0, 3, 2, 0)}, []string{"node 1: lo 3 is above hi 2"}},
+		{"timer zero", []Node{c, n(OpTon, 0, 0, 0, 0)}, []string{"node 1: time must be at least 1 ms"}},
+		{"tick negative", []Node{n(OpTTick, 0, -5, 0)}, []string{"node 0: time must be at least 1 ms"}},
+		{"counter limit", []Node{c, n(OpCtu, 0, 0, 0, 0)}, []string{"node 1: upper limit must be at least 1"}},
+		{"param range", []Node{n(OpParam, 0, 0, Pack16(5, 1))}, []string{"node 0: min 5 is above max 1"}},
+		{"param default", []Node{n(OpParam, 0, 200, Pack16(0, 100))},
+			[]string{"node 0: default 200 is outside 0..100"}},
+	})
+}
+
+func TestValidateLimits(t *testing.T) {
+	var prog []Node
+	for range 9 {
+		prog = append(prog, n(OpParam, 0, 0, 0))
+	}
+	for range 5 {
+		prog = append(prog, n(OpEmitTelem, 0, 0, 0, 0))
+	}
+	for range 17 {
+		prog = append(prog, n(OpTEdge, FlagUp, 4, 0))
+	}
+	runCases(t, []vcase{{"limits", prog, []string{
+		"too many PARAM nodes: 9, at most 8",
+		"too many EMIT_EVT and EMIT_TELEM nodes: 5, at most 4",
+		"too many T_EDGE and T_THRESH nodes: 17, at most 16",
+	}}})
+}
+
+func TestValidatePins(t *testing.T) {
+	c := n(OpConst, 0, 1, 0)
+	runCases(t, []vcase{
+		{"no such pin", []Node{n(OpDin, 0, 99, 0)}, []string{"node 0: pin 99 does not exist on esp32-devkit"}},
+		{"reserved", []Node{n(OpDin, 0, 6, 0)}, []string{"node 0: pin 6 is reserved: connected to SPI flash"}},
+		{"input-only pin", []Node{c, n(OpDout, 0, 34, 0, 0)}, []string{"node 1: pin 34 cannot be output"}},
+		{"no adc", []Node{n(OpAin, 0, 4, 0)}, []string{"node 0: pin 4 cannot be adc"}},
+		{"read and drive", []Node{n(OpDin, 0, 4, 0), n(OpDout, 0, 4, 0, 0)},
+			[]string{"node 1: pin 4 is already input (node 0)"}},
+		{"two pulls", []Node{n(OpDin, FlagPullUp, 4, 0), n(OpTEdge, FlagUp, 4, 0)},
+			[]string{"node 1: pin 4 is already input_pullup (node 0)"}},
+		{"two drivers", []Node{c, n(OpDout, 0, 2, 0, 0), n(OpDout, 0, 2, 0, 0)},
+			[]string{"node 2: pin 2 is already driven by node 1"}},
+		{"pwm frequency", []Node{c, n(OpPwm, 0, 4, 50000, 0)},
+			[]string{"node 1: frequency 50000 Hz is outside 1..40000"}},
+		{"pwm default frequency", []Node{c, n(OpPwm, 0, 4, 0, 0)}, nil},
+	})
+}
+
+func TestPinMode(t *testing.T) {
+	for _, tc := range []struct {
+		nd   Node
+		want string
+	}{
+		{n(OpDin, 0, 4, 0), "input"},
+		{n(OpDin, FlagPullUp, 4, 0), "input_pullup"},
+		{n(OpTEdge, FlagPullDown|FlagUp, 4, 0), "input_pulldown"},
+		{n(OpAin, 0, 34, 0), "adc"},
+		{n(OpTThresh, FlagUp, 34, 1), "adc"},
+		{n(OpDout, 0, 2, 0, 0), "output"},
+		{n(OpPwm, 0, 2, 0, 0), "pwm"},
+		{n(OpConst, 0, 2, 0), ""},
+		{n(0, 0, 2, 0), ""},
+	} {
+		if got := PinMode(tc.nd); got != tc.want {
+			t.Errorf("PinMode(%+v) = %q, want %q", tc.nd, got, tc.want)
+		}
+	}
+}
+
+func TestValidateReasons(t *testing.T) {
+	c := n(OpConst, 0, 1, 0)
+	cases := []struct {
+		name  string
+		nodes []Node
+		want  string
+	}{
+		{"unknown opcode", []Node{{Op: 99, In: none}}, "unsupported"},
+		{"no such pin", []Node{n(OpDin, 0, 99, 0)}, "invalid"},
+		{"reserved", []Node{n(OpDin, 0, 6, 0)}, "reserved_pin"},
+		{"input-only pin", []Node{c, n(OpDout, 0, 34, 0, 0)}, "input_only"},
+		{"no adc on pin", []Node{n(OpAin, 0, 4, 0)}, "unsupported"},
+		{"pwm frequency", []Node{c, n(OpPwm, 0, 4, 50000, 0)}, "out_of_range"},
+		{"read and drive", []Node{n(OpDin, 0, 4, 0), n(OpDout, 0, 4, 0, 0)}, "invalid"},
+		{"forward input", []Node{n(OpNot, 0, 0, 0, 1), c}, "invalid"},
+	}
+	p := esp32(t)
+	for _, tc := range cases {
+		var es Errors
+		if !errors.As(Validate(tc.nodes, p), &es) || len(es) == 0 {
+			t.Errorf("%s: want errors", tc.name)
+			continue
+		}
+		if es[0].Reason != tc.want {
+			t.Errorf("%s: reason %q (%s), want %q", tc.name, es[0].Reason, es[0].Msg, tc.want)
+		}
+	}
+}
+
+func TestNodeErrorJSON(t *testing.T) {
+	b, _ := json.Marshal(NodeError{Node: 1, Reason: "input_only", Msg: "pin 34 cannot be output"})
+	if want := `{"node":1,"reason":"input_only","msg":"pin 34 cannot be output"}`; string(b) != want {
+		t.Fatalf("got %s, want %s", b, want)
+	}
+}

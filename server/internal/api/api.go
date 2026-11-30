@@ -1,0 +1,128 @@
+// Package api serves the REST API under /api/v1 for devices, pins, loops and
+// commands. Auth and users live in package users. The organisation of
+// every call comes from the session, never from the request.
+package api
+
+import (
+	"log/slog"
+	"net/http"
+	"time"
+
+	"go.uber.org/fx"
+
+	"github.com/machiot/machiot/server/internal/alerts"
+	"github.com/machiot/machiot/server/internal/commands"
+	"github.com/machiot/machiot/server/internal/deploys"
+	"github.com/machiot/machiot/server/internal/devices"
+	"github.com/machiot/machiot/server/internal/httpserver"
+	"github.com/machiot/machiot/server/internal/live"
+	"github.com/machiot/machiot/server/internal/loops"
+	"github.com/machiot/machiot/server/internal/ota"
+	"github.com/machiot/machiot/server/internal/pins"
+	"github.com/machiot/machiot/server/internal/telemetry"
+	"github.com/machiot/machiot/server/internal/users"
+)
+
+// Deps are the services the API serves.
+type Deps struct {
+	fx.In
+	Users     *users.Service
+	Devices   *devices.Service
+	Pins      *pins.Service
+	Commands  *commands.Service
+	Telemetry *telemetry.Service
+	Alerts    *alerts.Service
+	Firmware  *ota.Service
+	Rollouts  *ota.Rollouts
+	Loops     *loops.Service
+	Deploys   *deploys.Service
+	Hub       *live.Hub
+	Draining  httpserver.Draining
+	Log       *slog.Logger
+}
+
+// Routes returns every /api/v1 route of this package.
+func Routes(d Deps) []httpserver.Route {
+	u := d.Users
+	return []httpserver.Route{
+		{Method: http.MethodGet, Pattern: "/api/v1/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listDevices(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDevice(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/provisioning-tokens", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, createProvisioningToken(d))},
+		{Method: http.MethodDelete, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, revokeDevice(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/pins", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listPins(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/loop", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getLoop(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/devices/{id}/loop", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, putLoop(d))},
+		{Method: http.MethodDelete, Pattern: "/api/v1/devices/{id}/loop", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, deleteLoop(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/loop/run", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, setLoopRun(d, true))},
+		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/loop/stop", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, setLoopRun(d, false))},
+		{Method: http.MethodPut, Pattern: "/api/v1/devices/{id}/loop/params/{name}", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, putLoopParam(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/deploys", Handler: u.Allow(users.Operator, users.ScopeOTAWrite, startDeploy(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/deploy", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDeploy(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/i2c", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getBus(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/devices/{id}/i2c", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, putBus(d))},
+		{Method: http.MethodDelete, Pattern: "/api/v1/devices/{id}/i2c", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, deleteBus(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/i2c/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listI2CDevices(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/i2c/devices", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, attachI2CDevice(d))},
+		{Method: http.MethodDelete, Pattern: "/api/v1/devices/{id}/i2c/devices/{addr}", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, detachI2CDevice(d))},
+		{Method: http.MethodPatch, Pattern: "/api/v1/devices/{id}/i2c/devices/{addr}", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, patchI2CDevice(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/i2c/devices/{addr}/text", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, sendI2CText(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/telemetry", Handler: u.Allow(users.Viewer, users.ScopeTelemetryRead, queryTelemetry(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/telemetry/keys", Handler: u.Allow(users.Viewer, users.ScopeTelemetryRead, listTelemetryKeys(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/alerts", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listAlerts(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/alerts/{id}/ack", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, ackAlert(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/firmware", Handler: u.Allow(users.Admin, users.ScopeOTAWrite, uploadFirmware(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/firmware", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listFirmware(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/firmware/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getFirmware(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/rollouts", Handler: u.Allow(users.Operator, users.ScopeOTAWrite, createRollout(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/rollouts", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listRollouts(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/rollouts/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getRollout(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/rollouts/{id}/jobs", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, rolloutJobs(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/rollouts/{id}/cancel", Handler: u.Allow(users.Operator, users.ScopeOTAWrite, cancelRollout(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/commands", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, sendCommand(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/commands", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listCommands(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/commands/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getCommand(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/live", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, liveEvents(d))},
+	}
+}
+
+// session is the caller's session; Allow guarantees there is one.
+func session(r *http.Request) users.Session {
+	s, _ := users.FromContext(r.Context())
+	return s
+}
+
+// actor is the audit name of the caller: the token when a token made the request.
+func actor(s users.Session) string {
+	if s.TokenID != "" {
+		return "token:" + s.TokenID
+	}
+	return "user:" + s.User.ID
+}
+
+// internal logs err and answers 500.
+func internal(w http.ResponseWriter, log *slog.Logger, what string, err error) {
+	log.Error(what, "err", err)
+	httpserver.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
+}
+
+type deviceJSON struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Board     string     `json:"board"`
+	FWVersion string     `json:"fw_version"`
+	Status    string     `json:"status"`
+	Online    bool       `json:"online"`
+	LastSeen  *time.Time `json:"last_seen"`
+	CreatedAt time.Time  `json:"created_at"`
+	Caps      []string   `json:"caps"`
+}
+
+func toDevice(d devices.Device) deviceJSON {
+	return deviceJSON{ID: d.ID, Name: d.Name, Board: d.Board, FWVersion: d.FWVersion, Status: d.Status,
+		Online: d.Online, LastSeen: d.LastSeen, CreatedAt: d.CreatedAt, Caps: d.Caps}
+}
+
+// Module contributes every route of this package.
+var Module = fx.Module("api",
+	fx.Provide(fx.Annotate(Routes, fx.ResultTags(`group:"routes,flatten"`))),
+)

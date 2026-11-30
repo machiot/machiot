@@ -1,0 +1,7 @@
+{
+  "name": "an id that is not a ULID is malformed",
+  "steps": [
+    {"v":1,"id":"not-a-ulid","t":"telem","ts":1731052800,"seq":1,"b":{}}
+  ],
+  "expect": { "decode": "malformed" }
+}

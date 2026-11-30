@@ -1,0 +1,10 @@
+{
+  "name": "four jobs at 400 ms (exactly 10 runs/s) are accepted and not echoed in state",
+  "board": "esp32-devkit",
+  "given": { "i2c": {"sda":21,"scl":22,"hz":400000,"chips":{}} },
+  "now": 1795430400,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"hello","ts":1795430400,"seq":1,"b":{"time":1795430400,"proto":1,"desired":{"pins":[],"config":{},"i2c":{"sda":21,"scl":22,"hz":400000,"jobs":[{"j":72,"a":72,"every":400,"ops":[{"r":2}]},{"j":73,"a":73,"every":400,"ops":[{"r":2}]},{"j":74,"a":74,"every":400,"ops":[{"r":2}]},{"j":75,"a":75,"every":400,"ops":[{"r":2}]}]}}}}
+  ],
+  "expect": { "i2c": {"sda":21,"scl":22,"hz":400000} }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "an envelope larger than 4096 bytes is rejected",
+  "pad_bytes": 4200,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"telem","ts":1731052800,"seq":1,"b":{}}
+  ],
+  "expect": { "decode": "too_large" }
+}

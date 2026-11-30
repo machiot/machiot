@@ -1,0 +1,74 @@
+# Server release: binaries, archives, checksums and changelog.
+# The Docker image is built from ./Dockerfile by .github/workflows/release.yml.
+# Firmware artifacts are not built here.
+version: 2
+project_name: machiot
+
+before:
+  hooks:
+    # machiotd embeds web/dist (go:embed), so the dashboard is built first.
+    - npm --prefix web ci
+    - npm --prefix web run build
+
+builds:
+  - id: machiotd
+    main: ./server/cmd/machiotd
+    binary: machiotd
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X github.com/machiot/machiot/server/internal/cli.Version={{ .Version }}
+  - id: machiotsim
+    main: ./server/cmd/machiotsim
+    binary: machiotsim
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: [-s -w]
+  - id: machiotsign
+    main: ./server/cmd/machiotsign
+    binary: machiotsign
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: [-s -w]
+
+archives:
+  - ids: [machiotd, machiotsim, machiotsign]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - deploy/compose.yaml
+      - deploy/machiot.example.yaml
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude:
+      - '^(docs|test|chore|ci|build)(\(.+\))?!?:'
+      - '^\w+\(firmware\)!?:'
+  groups:
+    - title: Features
+      regexp: '^feat(\(.+\))?!?:'
+      order: 0
+    - title: Fixes
+      regexp: '^fix(\(.+\))?!?:'
+      order: 1
+    - title: Other
+      order: 999
+
+release:
+  prerelease: auto

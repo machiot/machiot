@@ -1,0 +1,250 @@
+# REST API
+
+Everything is under `/api/v1` and speaks JSON. The organisation is always the caller's own; IDs from another organisation answer `404 not_found`, exactly like IDs that do not exist.
+
+## Calling the API
+
+- **Browser:** sign in with `POST /api/v1/auth/login`. The session cookie authenticates; every request other than `GET` must also send the `X-CSRF-Token` header from the sign-in reply.
+- **Scripts:** create an API token (`POST /api/v1/tokens`) and send `Authorization: Bearer <token>`. No CSRF header is needed. The token's scopes and its user's role both apply.
+- Request bodies are exactly one JSON object with `Content-Type: application/json`; unknown fields are refused.
+- Each token, and each signed-in user, may make `limits.api_requests_per_min` requests a minute (default 600).
+
+## Errors
+
+Every error is `{"code": "...", "message": "...", "details": null}`.
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_request` | Malformed body, unknown field, missing `board` |
+| 400 | `invalid_command` | Unknown command name, bad arguments or TTL; `message` names what is wrong |
+| 400 | `invalid_email` | Email is not a valid address |
+| 400 | `invalid_role` | Role is not `owner`, `admin`, `operator` or `viewer` |
+| 400 | `weak_password` | Password is outside the 12 to 1,024 byte limit |
+| 401 | `unauthenticated` | No or expired session or token |
+| 403 | `forbidden` | User's role is too low, or a user-management rule (the message says which) |
+| 403 | `insufficient_scope` | Token lacks the scope the endpoint needs |
+| 403 | `csrf_failed` | Cookie session write without the `X-CSRF-Token` header |
+| 403 | `totp_setup_required` | `auth.require_2fa` is on and your sign-in has no two-factor set up yet; set it up first |
+| 404 | `not_found` | No such device, command, user or token in your organisation, or no such path |
+| 409 | `email_taken` | The email is already in use |
+| 409 | `owner_exists` | Adding a second owner; transfer ownership with `PATCH` instead |
+| 409 | `addr_taken` | An I²C device is already attached at that address |
+| 413 | `body_too_large` | Body over the endpoint's limit |
+| 415 | `unsupported_media_type` | Body not `application/json` |
+| 422 | `unknown_board` | Board not in the board registry |
+| 422 | `invalid_bus` | I²C bus pins or speed not offered by the board, a missing `sda`, `scl` or `hz`, or a bus pin with a desired mode other than `input`; `message` names it |
+| 422 | `device_mismatch` | A valid command the device cannot run: an `i2c.*` command with the bus off or on a board without one, a pin command on a bus pin, an `i2c.xfer` over the board's `max_xfer`, or a command envelope over its `max_envelope` |
+| 422 | `invalid_device` | I²C device address outside 8 to 119, a driver other than `ssd1306`, or a board without an I²C bus; `message` names it |
+| 422 | `invalid_text` | More than 8 lines, or a line over 21 characters; `message` says which |
+| 429 | `rate_limited` | Over the request limit; see `Retry-After` |
+
+## Devices
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/devices` | Viewer, `devices:read` | `200 {"devices": [Device]}`, oldest first, revoked included |
+| `GET /api/v1/devices/{id}` | Viewer, `devices:read` | `200 Device` |
+| `POST /api/v1/provisioning-tokens` `{"board", "name"}` | Admin, `devices:write` | `201 {"token", "expires_at"}`. The token is shown once; put it in the device's setup page |
+| `DELETE /api/v1/devices/{id}` | Admin, `devices:write` | `204`. The device is disconnected and can never connect again |
+
+`Device`: `{"id", "name", "board", "fw_version", "status", "online", "last_seen", "created_at"}`. `status` is `active` or `revoked`; `last_seen` is `null` until the first connection.
+
+## Pins and commands
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/devices/{id}/pins` | Viewer, `devices:read` | `200 {"pins": [Pin]}` |
+| `POST /api/v1/devices/{id}/commands` `{"name", "args", "ttl_seconds"}` | Operator, `commands:write` | `201 Command` with `status: "pending"` |
+| `GET /api/v1/devices/{id}/commands` | Viewer, `devices:read` | `200 {commands: Command[]}`, the newest 50, newest first; 404 `not_found` |
+| `GET /api/v1/commands/{id}` | Viewer, `devices:read` | `200 Command` |
+
+`Pin`: `{"pin", "mode", "value", "fail_safe", "reported_mode", "reported_value", "pending", "updated_at"}`. `mode`, `value` and `fail_safe` are what you asked for; `reported_*` is what the device last said; `pending` is true while they differ.
+While the I²C bus is on, its two pins are always in the list, with `"reserved": "I2C bus"`. Other pins have no `reserved` key.
+
+`pin.write` and `pwm.set` reach the device, but they change the stored desired value only when the pin is already in `output` or `pwm` mode. Send `pin.mode` first.
+
+A device whose build was made without a feature answers a command that needs it with 409 `feature_absent`. A loop build, for one, has no `gpio`, so `pin.write`, `pin.mode` and `pwm.set` get 409 until a build with the pins is deployed (see [Loops](#loops) and [Deploys](#loops)).
+
+`Command`: `{"id", "device_id", "name", "args", "status", "reason", "result", "exp", "created_by", "created_at", "acked_at", "attempts"}`. `status` moves from `pending` to `ok`, `rejected`, `error` or `expired`. `created_by` is `token:<id>` or `user:<id>`. Command names and their `args` are in [the protocol](../protocol.md#4-commands) §4; `ttl_seconds` defaults to `commands.default_ttl` and may not exceed `commands.max_ttl`.
+
+Example:
+
+    curl -H "Authorization: Bearer $MACHIOT_TOKEN" -H 'Content-Type: application/json' \
+      -d '{"name":"pin.mode","args":{"p":2,"m":"output"}}' \
+      https://iot.example.com/api/v1/devices/01J.../commands
+    curl -H "Authorization: Bearer $MACHIOT_TOKEN" -H 'Content-Type: application/json' \
+      -d '{"name":"pin.write","args":{"p":2,"v":1}}' \
+      https://iot.example.com/api/v1/devices/01J.../commands
+
+## I²C bus
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/devices/{id}/i2c` | Viewer, `devices:read` | `200 Bus` |
+| `PUT /api/v1/devices/{id}/i2c` `{"sda", "scl", "hz"}` | Operator, `commands:write` | `200 Bus`; 422 `invalid_bus` |
+| `DELETE /api/v1/devices/{id}/i2c` | Operator, `commands:write` | `200 Bus` |
+
+`Bus`: `{"desired", "reported", "pending", "updated_at"}`, each left out when empty; `{}` for a device that never had a bus. `desired` and `reported` are `{"sda", "scl", "hz"}`; `reported` may add `err` when the device could not start the bus. The board profile lists the pin pairs and speeds it allows.
+
+A change closes the device's connection, and the device gets the new bus when it reconnects, within a few seconds. While it reconnects, its outputs go to their fail-safe values. A bus turned off keeps `reported` until the device next reports its state, so it shows `pending` until then. A desired `input` mode on a bus pin is cleared; any other desired mode must be changed to `input` first. While the bus is on, pin commands on its pins answer 422 `device_mismatch`. Bus changes are in the audit log as `i2c_bus_set` and `i2c_bus_off`.
+
+`i2c.scan` and `i2c.xfer` are sent like any command (see [the protocol](../protocol.md#4-commands) §4) and need the bus on.
+
+## I²C devices
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/devices/{id}/i2c/devices` | Viewer, `devices:read` | `200 {"devices": [I2CDevice]}`, by address |
+| `POST /api/v1/devices/{id}/i2c/devices` `{"addr", "driver"}` | Operator, `commands:write` | `201 I2CDevice`; 422 `invalid_device`; 409 `addr_taken` |
+| `DELETE /api/v1/devices/{id}/i2c/devices/{addr}` | Operator, `commands:write` | `204`; 404 when nothing is attached there |
+| `PATCH /api/v1/devices/{id}/i2c/devices/{addr}` `{"stream_ms", "range"}` | Operator, `commands:write` | `200 I2CDevice`; 409 `bus_off`; 422 `invalid_stream`, `not_streamable` or `job_limit` |
+| `POST /api/v1/devices/{id}/i2c/devices/{addr}/text` `{"lines": [string]}` | Operator, `commands:write` | `201 {"commands": [Command]}`; 422 `invalid_text` or `device_mismatch` |
+
+`I2CDevice`: `{"addr", "driver", "inited", "stream_ms", "range", "created_at"}`. `addr` is the 7-bit address in decimal (an SSD1306 is usually 60, 0x3C). The only `driver` is `ssd1306`, a 128×64 OLED. `inited` is true once the display has acked its power-on sequence. It turns false whenever the device reconnects, because a reconnect may follow a power cycle.
+
+Attaching needs a board with an I²C bus, but not a bus that is on. Detaching, or turning the bus off, leaves the display as it is. Attach and detach are in the audit log as `i2c_device_attached` and `i2c_device_detached`.
+
+`PATCH` sets an ADS1115's stream. `stream_ms` is the sample period, 100–60000, or `null` to stop. `range` is the PGA code 0–5, for a full scale of 6.144, 4.096, 2.048, 1.024, 0.512 or 0.256 V; the default is 1. A field left out keeps its value. Turning a stream on needs the bus on (409 `bus_off`). A display gives 422 `not_streamable`, a bad value 422 `invalid_stream`, and streams that would break the board's job limits (protocol §3.2) 422 `job_limit`. Turning the bus off, or detaching the chip, stops its stream. The board then sends the four channels, which are stored as telemetry `ads1115.0x48.a0` … `a3` in volts (0x48 is the address in hex). A failed read raises an `i2c_read` alert. Changes are in the audit log as `i2c_stream_set`.
+
+`text` draws up to 8 lines of up to 21 characters in a 5×7 font, line 1 at the top. Characters outside printable ASCII draw as `?`. An empty or missing `lines` clears the display. The frame is sent as `i2c.xfer` commands, so the bus must be on (422 `device_mismatch` otherwise). It is one command on the ESP32 and two on the ESP8266, whose envelope limit is smaller. While `inited` is false, each command starts with the display's power-on sequence. If a later command cannot be created, the earlier ones stay queued and the error is returned.
+
+## Loops
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/devices/{id}/loop` | Viewer, `devices:read` | `200 Loop`; 404 when the device has none |
+| `PUT /api/v1/devices/{id}/loop` (the graph, see [loop.md](../loop.md)) | Operator, `commands:write` | `200 Loop`; 422 `compile_failed` with `details.errors: [{node, reason, msg}]`, where `node` is the graph id |
+| `PUT /api/v1/devices/{id}/loop?dry_run=1` (the graph) | Operator, `commands:write` | `200 {"source_id", "bytes", "warnings"?}`; compiles only and stores nothing |
+| `POST /api/v1/devices/{id}/loop/run` | Operator, `commands:write` | `200 Loop`; stores `run` and sends `loop.run` |
+| `POST /api/v1/devices/{id}/loop/stop` | Operator, `commands:write` | `200 Loop`; stores `run` false and sends `loop.stop` |
+| `PUT /api/v1/devices/{id}/loop/params/{name}` `{"value"}` | Operator, `commands:write` | `200 Loop`; 404 for an unknown name, 400 outside its `min`..`max` |
+| `DELETE /api/v1/devices/{id}/loop` | Operator, `commands:write` | `204`; drops the stored loop and sends `loop.stop`, unless the device's build has no loop feature |
+| `POST /api/v1/devices/{id}/deploys` `{"recipe", "loop"?}` | Operator, `ota:write` | `202 Deploy`; builds and flashes the device; 400 `invalid_recipe`, 409 `deploy_running`, `dev_version` or `no_loop`, 422 `compile_failed`, 503 `deploys_off` |
+| `GET /api/v1/devices/{id}/deploy` | Viewer, `devices:read` | `200 Deploy`, the device's latest; 404 when it has none |
+
+The loop run, stop and param routes, like the commands, answer 409 `feature_absent` when the device's build was made without the loop feature. Its hello `caps` say which features it has.
+
+`Loop`: `{"device_id", "graph", "run", "params", "slots", "source_id", "firmware_id", "reported_id", "reported_state", "reported_r", "updated_by", "updated_at", "warnings"?}`. `run` is what you asked for (a first save leaves it true); `reported_*` is what the device last said. `params` lists each PARAM node as `{"name", "value", "default", "min", "max"}` in PARAM order. A deploy keeps a value when a PARAM of the same name is still in range, and otherwise takes the new default.
+
+`Deploy`: `{"id", "device_id", "recipe", "loop", "version", "stage", "log_tail", "error"?, "created_by", "created_at", "updated_at"}`. `stage` moves through `queued`, `building`, `signing`, `flashing`, `verifying` to `done`, or ends at `failed` with `error`. A deploy that is still unfinished 60 minutes after it was created fails with `error` `timeout`, and a rollout it started is cancelled. Only one deploy per device runs at a time.
+
+## Telemetry
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/devices/{id}/telemetry?key=…&from=…&to=…&step=…` | Viewer, `telemetry:read` | `200 {"series": [{"key", "points"}], "truncated"}` |
+| `GET /api/v1/devices/{id}/telemetry/keys` | Viewer, `telemetry:read` | `200 {"keys": [...]}`, sorted. Health values appear as `sys.<name>` |
+
+`key` is 1 to 10 parameters, repeated; each series comes back sorted by key. `from` defaults to one hour ago and `to` (exclusive) to now, both RFC 3339. The range may be at most 31 days; a longer range is `400 invalid_request`. Without `step` the points are raw values. With `step` (whole seconds) each point is one bucket aligned to the Unix epoch: `v` is the average and `min` and `max` are the bucket's extremes. The range divided by `step` may not exceed 10,000 buckets; more is `400 invalid_request`. A reply holds at most 10,000 points; `truncated: true` means more matched, so narrow the range or add a step.
+
+`Point`: `{"ts", "v", "min", "max"}`; `min` and `max` appear only with `step`.
+
+A device stores at most `telemetry.max_keys_per_device` distinct keys; values under further keys are not stored.
+
+## Alerts
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/alerts?device=…&open=true&before=…&limit=…` | Viewer, `devices:read` | `200 {"alerts": [Alert]}`, newest first |
+| `POST /api/v1/alerts/{id}/ack` | Operator, `devices:write` | `200 Alert`; `404 not_found` if the organisation has no such alert |
+
+`open=true` lists only unacknowledged alerts. `before` is an alert ID: the next page starts below the last ID of the previous one. `limit` is 1 to 100; without it, or outside that range, you get 100. `open` other than `true` or `false`, or a `limit` that is not a number, is `400 invalid_request`. The first acknowledgement is kept; repeating it changes nothing.
+
+`Alert`: `{"id", "device_id", "kind", "subject", "value", "message", "created_at", "acked_at", "acked_by"}`. `subject` (the task name) appears only for `task_overrun`; `acked_at` and `acked_by` only once acknowledged.
+
+The server raises an alert from a device's `stats` report when:
+
+- a task overruns its time budget 5 or more times in one window (`task_overrun`; `subject` is the task). At most the first 16 tasks of a report count;
+- the lowest free heap is under 10% of the board's RAM (`low_memory`);
+- the watchdog near-miss or assertion counter rises (`watchdog`, `assertion`). A reboot resets the counter, which is not an increase.
+
+While an alert is open, the same condition raises no other alert.
+
+## Firmware
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `POST /api/v1/firmware?board=…&version=…` | Admin, `ota:write` | `201 Firmware` |
+| `GET /api/v1/firmware?board=…` | Viewer, `devices:read` | `200 {"firmware": [Firmware]}`, newest first |
+| `GET /api/v1/firmware/{id}` | Viewer, `devices:read` | `200 Firmware`; `404 not_found` if the organisation has no such image |
+
+The upload body is the raw image, at most 4 MiB. The `X-Signature` header is the base64 (standard) DER ECDSA P-256 signature over the image's SHA-256. The signing is described in [the OTA guide](../firmware/ota.md).
+
+Upload errors:
+
+| Error | Status, code |
+|---|---|
+| no `ota.public_key_file` configured | `409 ota_disabled` |
+| `X-Signature` not base64, or the signature does not verify | `422 bad_signature` |
+| image larger than 4 MiB | `413 body_too_large` |
+| empty image, unknown board or board without OTA, bad version | `400 invalid_request` |
+| the board already has that version | `409 already_exists` |
+
+`Firmware`: `{"id", "board", "version", "sha256", "signature", "size", "created_at"}`. `sha256` is hex; `signature` is base64. The signature covers the image bytes only, not `board` or `version`.
+
+## OTA rollouts
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `POST /api/v1/rollouts` | Operator, `ota:write` | `201 Rollout`. Body `{"firmware_id", "devices"}`; without `devices`, every active device of the image's board. `409 no_devices` when every device already runs the version or has an update in progress |
+| `GET /api/v1/rollouts` | Viewer, `devices:read` | `200 {"rollouts": [Rollout]}`, newest first, at most 100 |
+| `GET /api/v1/rollouts/{id}` | Viewer, `devices:read` | `200 Rollout`; `jobs` counts jobs per status |
+| `GET /api/v1/rollouts/{id}/jobs` | Viewer, `devices:read` | `200 {"jobs": [OtaJob]}`, one per device, oldest first |
+| `POST /api/v1/rollouts/{id}/cancel` | Operator, `ota:write` | `200 Rollout`. Cancels queued jobs; sent jobs finish |
+
+Unknown image or rollout: `404 not_found`. Bad body or a device that is not an active device on the image's board: `400 invalid_request`.
+
+At most `ota.max_concurrent` devices of an organisation update at once; the rest wait as `queued`, and only online devices start. A job ends as `succeeded` (the device said hello on the new version), `rolled_back` (it came back on its old version with `reset: "ota"`), `failed` (the device refused `ota.start`, the command expired, or no check-in within 10 minutes plus `ota.rollback_window`) or `cancelled`. A rollout is `done` when no job is queued or sent. Failures do not stop a rollout; cancel it.
+
+`Rollout`: `{"id", "firmware_id", "board", "version", "status", "created_by", "created_at", "finished_at", "jobs"}`. `status` is `running`, `done` or `cancelled`.
+`OtaJob`: `{"id", "rollout_id", "device_id", "status", "from_version", "command_id", "reason", "started_at", "finished_at"}`.
+
+## Live events
+
+`GET /api/v1/live` upgrades to a WebSocket (Viewer, `devices:read`; cookie or token). The server sends one JSON text message per event of your organisation and reads nothing. Browsers must connect from the dashboard's own origin; other origins get `403`.
+
+| `type` | `data` | When | Dashboard does |
+|---|---|---|---|
+| `presence` | `{"online": true\|false}` | A device completes its hello, or its connection ends | updates the device's `online` |
+| `pins` | none | A device reports state, or a pin command is created, acked or expires | refetches `GET /api/v1/devices/{id}/pins` |
+| `command` | `{"id", "status", "reason"}` | A command is created (`pending`), acked (`ok`, `rejected`, `error`) or expires (`expired`) | updates the command; clears or rolls back the pending badge |
+| `telemetry` | `{"ts", "values"}` | A device sends a telem message | appends to the device's charts |
+| `alert` | an `Alert` (see Alerts) | An alert is raised, or acknowledged | adds the alert, or marks it acknowledged |
+| `ota` | an `OtaJob` | A job is sent or ends | updates the rollout's row |
+
+Telemetry is bulky, so only a socket opened with `?device=<id>` receives it, and only for that device: `GET /api/v1/live?device=<id>` needs `telemetry:read` too, and answers `403` `insufficient_scope` without it. Plain sockets never get telemetry. `stats` events (a device's task and memory report) are followers-only too: as built, only a socket opened with `?device=<id>` receives them, and they need `telemetry:read` like telemetry.
+
+Every event also has `device_id`. Events are not stored or replayed: after a reconnect, refetch what you show.
+
+Close codes: `1001` with reason `server shutting down` means the server is restarting, so reconnect later. `1013` means you fell 64 events behind, so reconnect and refetch. `1008` with reason `unauthorised` means the session ended, the token was revoked or lost `devices:read`; credentials are re-checked every 30 s. `1008` can also mean rate-limited: each re-check spends your API budget, like any request. The server pings every 30 s.
+
+Example: `websocat -H "Authorization: Bearer $MACHIOT_TOKEN" wss://iot.example.com/api/v1/live`
+
+## Users
+
+Owners and admins only, and only with a browser session: API tokens cannot manage users.
+
+| Method and path | Reply |
+|---|---|
+| `GET /api/v1/users` | `200 {"users": [User]}`, oldest first |
+| `POST /api/v1/users` `{"email", "password", "role"}` | `201 User` |
+| `PATCH /api/v1/users/{id}` `{"role"}` | `200 User` |
+| `DELETE /api/v1/users/{id}` | `204`; the user's sessions and API tokens stop working at once |
+
+`User`: `{"id", "org_id", "email", "role", "totp_enabled", "created_at"}`. Rules: you cannot change or delete yourself; the owner cannot be changed or deleted; setting someone's role to `owner` transfers ownership, which only the owner can do, and makes the old owner an admin.
+
+## Two-factor and API tokens
+
+These routes need a browser session and re-check the caller's password, so a stolen session cookie cannot enroll 2FA, mint a token or change the password.
+
+| Method and path | Reply |
+|---|---|
+| `POST /api/v1/auth/2fa/setup` `{"password"}` | `200 {"secret", "otpauth_url"}`; 2FA is not on until `POST /api/v1/auth/2fa/enable` |
+| `POST /api/v1/tokens` `{"name", "scopes", "expires_in_days", "password"}` | `201 {"token", "secret"}` |
+| `POST /api/v1/auth/password` `{"current", "code", "new"}` | `204` and a new session cookie; signs out your other sessions, keeps API tokens; `code` is required while 2FA is on; 400 `weak_password`; 401 `totp_required` or `invalid_credentials`; 429 `rate_limited` (its own limit, the same size as sign-in's) |
+
+A wrong or missing `password` is `401 invalid_credentials` and spends the account's wrong-code budget; once that budget is empty these routes answer `429 rate_limited`.
+
+## OpenAPI
+
+`GET /api/v1/openapi.json` (no sign-in needed) is the OpenAPI 3.1 document of every route on this page. The server's tests fail if it and the router disagree.

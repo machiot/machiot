@@ -1,0 +1,7 @@
+{
+  "name": "a valid telem envelope decodes",
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"telem","ts":1731052800,"seq":4,"b":{"r":[{"k":"adc.34","v":2048}],"h":{"rssi":-61,"heap":31840,"up":3600}}}
+  ],
+  "expect": { "decode": "ok" }
+}

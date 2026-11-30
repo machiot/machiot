@@ -1,0 +1,12 @@
+{
+  "name": "The loop the native tests and the protocol vectors run (given.loop)",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "DIN", "p": [4] },
+    { "op": "DOUT", "in": [0], "p": [2, 1] },
+    { "op": "PARAM", "p": [40, [0, 100]] },
+    { "op": "REMOTE", "p": [0] },
+    { "op": "EMIT_EVT", "in": [0] },
+    { "op": "EMIT_TELEM", "in": [2] }
+  ]
+}

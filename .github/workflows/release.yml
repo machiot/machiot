@@ -1,0 +1,223 @@
+# Server release on a vX.Y.Z tag: GoReleaser binaries and the GHCR image.
+# Firmware release on a firmware/vX.Y.Z tag: the firmware-* jobs.
+# Every job is gated on its tag prefix.
+name: release
+
+on:
+  push:
+    tags: ["v*", "firmware/v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  binaries:
+    if: startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # Pin the changelog range to server tags, so firmware/ tags on nearby
+      # commits never become the "previous" or "current" tag.
+      - name: Server tag range
+        run: |
+          echo "GORELEASER_CURRENT_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          if [ -n "$prev" ]; then echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV"; fi
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  image:
+    if: startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/machiotd
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - id: fwmeta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/fwbuild
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      # ponytail: amd64 only; the warm-up builds under arm64 emulation take too long. Add arm64 when a host needs it.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: fwbuild/Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          tags: ${{ steps.fwmeta.outputs.tags }}
+          labels: ${{ steps.fwmeta.outputs.labels }}
+          cache-from: type=gha,scope=fwbuild
+          cache-to: type=gha,mode=max,scope=fwbuild
+
+  firmware-build:
+    if: startsWith(github.ref_name, 'firmware/v')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio==6.1.19
+      - name: Production OTA public key
+        env:
+          OTA_PUBLIC_KEY: ${{ vars.OTA_PUBLIC_KEY }}
+        run: |
+          if [ -z "$OTA_PUBLIC_KEY" ]; then echo "::error::Set the OTA_PUBLIC_KEY repository variable"; exit 1; fi
+          printf '%s\n' "$OTA_PUBLIC_KEY" > "$RUNNER_TEMP/ota.pub.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/ota.pub.pem" -noout
+          echo "IOT_OTA_PUBKEY=$RUNNER_TEMP/ota.pub.pem" >> "$GITHUB_ENV"
+      - run: python scripts/release.py check
+      - run: python scripts/release.py build "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"
+      - run: python scripts/release.py stage "$GITHUB_REF_NAME" "$RUNNER_TEMP/lib"
+      - name: Changelog
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'firmware/v[0-9]*' --exclude '*-*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          {
+            printf '\n## Changes\n\n'
+            git log --format='- %s (%h)' "${prev:+$prev..}$GITHUB_REF_NAME" -- . ../profiles \
+              | grep -E '^- (feat|fix)(\(.+\))?!?:' || echo "- No feature or fix commits."
+          } >> "$RUNNER_TEMP/dist/notes.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-dist
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-lib
+          path: ${{ runner.temp }}/lib
+          if-no-files-found: error
+
+  firmware-sign:
+    if: startsWith(github.ref_name, 'firmware/v')
+    needs: firmware-build
+    runs-on: ubuntu-latest
+    environment: firmware-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # Build the signer before the key exists on disk.
+      - run: go build -o "$RUNNER_TEMP/machiotsign" ./server/cmd/machiotsign
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-dist
+          path: dist
+      - name: Sign
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: |
+          key="$RUNNER_TEMP/ota-signing.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$OTA_SIGNING_KEY" > "$key")
+          while read -r f; do "$RUNNER_TEMP/machiotsign" sign -key "$key" "dist/$f"; done < dist/to-sign.txt
+      - name: Verify against the production public key
+        env:
+          OTA_PUBLIC_KEY: ${{ vars.OTA_PUBLIC_KEY }}
+        run: |
+          printf '%s\n' "$OTA_PUBLIC_KEY" > "$RUNNER_TEMP/ota.pub.pem"
+          while read -r f; do
+            base64 -d "dist/$f.sig" > "$RUNNER_TEMP/sig.der"
+            openssl dgst -sha256 -verify "$RUNNER_TEMP/ota.pub.pem" -signature "$RUNNER_TEMP/sig.der" "dist/$f"
+          done < dist/to-sign.txt
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mv dist/notes.md "$RUNNER_TEMP/notes.md"
+          rm dist/to-sign.txt
+          (cd dist && sha256sum -- * > checksums.txt)
+          pre=(); case "$GITHUB_REF_NAME" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Firmware ${GITHUB_REF_NAME#firmware/v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest=false "${pre[@]}"
+
+  firmware-publish:
+    if: startsWith(github.ref_name, 'firmware/v') && !contains(github.ref_name, '-')
+    needs: firmware-sign
+    runs-on: ubuntu-latest
+    environment: firmware-release
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio==6.1.19
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware-lib
+          path: lib
+      - name: PlatformIO Registry
+        env:
+          PLATFORMIO_AUTH_TOKEN: ${{ secrets.PLATFORMIO_AUTH_TOKEN }}
+          PIO_OWNER: ${{ vars.PIO_OWNER }}
+        run: |
+          : "${PIO_OWNER:?set vars.PIO_OWNER}"
+          pio pkg publish lib/platformio/IotCore --owner "$PIO_OWNER" --type library --non-interactive
+      - uses: actions/checkout@v4
+        if: vars.ARDUINO_MIRROR != ''
+        with:
+          repository: ${{ vars.ARDUINO_MIRROR }}
+          token: ${{ secrets.ARDUINO_MIRROR_TOKEN }}
+          path: mirror
+      - name: Arduino mirror
+        if: vars.ARDUINO_MIRROR != ''
+        working-directory: mirror
+        run: |
+          v="${GITHUB_REF_NAME#firmware/v}"
+          git rm -rq --ignore-unmatch -- src library.properties LICENSE
+          cp -r ../lib/arduino/IotCore/. .
+          git add -A
+          git diff --cached --quiet || git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "IotCore $v"
+          git tag -f "$v"
+          git push origin HEAD "refs/tags/$v"

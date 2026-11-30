@@ -1,0 +1,10 @@
+{
+  "name": "pin.write with a value other than 0 or 1 is invalid",
+  "board": "esp32-devkit",
+  "given": { "pins": [{"p":2,"m":"output","v":0,"fs":0}] },
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"pin.write","a":{"p":2,"v":2}}}
+  ],
+  "expect": { "ack": {"s":"rejected","r":"invalid"} }
+}

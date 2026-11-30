@@ -1,0 +1,12 @@
+{
+  "name": "pin.mode output defaults fail-safe to 0",
+  "board": "esp32-devkit",
+  "now": 1731052801,
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","t":"cmd","ts":1731052800,"seq":1,"exp":1731052830,"b":{"n":"pin.mode","a":{"p":2,"m":"output"}}}
+  ],
+  "expect": {
+    "ack": {"s":"ok"},
+    "pins": [{"p":2,"m":"output","v":0,"fs":0}]
+  }
+}

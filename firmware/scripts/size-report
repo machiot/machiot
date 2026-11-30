@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Usage: scripts/size-report <env>. Prints section sizes and the 20 largest symbols of the
+# env's ELF. Run `pio run -e <env>` first.
+set -euo pipefail
+env="${1:?usage: size-report <env>}"
+pkgs="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages"
+case "$env" in
+  esp32-*) tool="$pkgs/toolchain-xtensa-esp32/bin/xtensa-esp32-elf" ;;
+  esp8266-*) tool="$pkgs/toolchain-xtensa/bin/xtensa-lx106-elf" ;;
+  *) echo "size-report: no toolchain known for $env" >&2; exit 2 ;;
+esac
+elf=".pio/build/$env/firmware.elf"
+if [ ! -f "$elf" ]; then
+  echo "size-report: $elf missing; run pio run -e $env" >&2
+  exit 2
+fi
+echo "== $env sections"
+"$tool-size" -A "$elf" | grep -E '^\.(iram0\.text|iram0\.vectors|irom0\.text|flash\.text|flash\.rodata|dram0\.data|dram0\.bss|text|data|rodata|bss)[[:space:]]'
+echo "== $env top 20 symbols (size, type, name)"
+"$tool-nm" --size-sort --print-size --demangle --reverse-sort "$elf" | sed -n '1,20p' | cut -d' ' -f2-

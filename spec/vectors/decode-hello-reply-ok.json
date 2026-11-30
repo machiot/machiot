@@ -1,0 +1,7 @@
+{
+  "name": "a valid server hello reply decodes",
+  "steps": [
+    {"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C02","t":"hello","ts":1731052800,"seq":1,"b":{"time":1731052800,"proto":1,"desired":{"pins":[{"p":2,"m":"output","v":1,"fs":0}],"config":{"task.telemetry.period":30000}}}}
+  ],
+  "expect": { "decode": "ok" }
+}

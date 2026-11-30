@@ -1,0 +1,11 @@
+{
+  "name": "IotHalEsp8266",
+  "version": "0.1.0",
+  "description": "ESP8266 HAL: pins, system, credential store, MQTT link and provisioning",
+  "platforms": "espressif8266",
+  "frameworks": "arduino",
+  "dependencies": [{ "name": "IotCore" }],
+  "build": {
+    "flags": ["-Werror", "-Wshadow", "-Wconversion", "-fno-exceptions", "-fno-rtti"]
+  }
+}
