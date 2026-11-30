@@ -16,6 +16,7 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | Status | Code | When |
 |---|---|---|
 | 400 | `invalid_request` | Malformed body, unknown field, missing `board` |
+| 400 | `invalid_loop` | A loop graph or param request the server cannot use, such as a missing param `value` |
 | 400 | `invalid_command` | Unknown command name, bad arguments or TTL; `message` names what is wrong |
 | 400 | `invalid_email` | Email is not a valid address |
 | 400 | `invalid_role` | Role is not `owner`, `admin`, `operator` or `viewer` |
@@ -37,6 +38,18 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | 422 | `invalid_device` | I²C device address outside 8 to 119, a driver other than `ssd1306`, `hd44780`, `ads1115`, `ds3231` or `at24c32`, or a board without an I²C bus; `message` names it |
 | 422 | `invalid_text` | Too many lines, or a line too long: over 8 lines of 21 characters on an SSD1306, over 4 lines of 20 characters on an HD44780; `message` says which |
 | 429 | `rate_limited` | Over the request limit; see `Retry-After` |
+| 400 | `invalid_totp` | The two-factor code is wrong |
+| 409 | `totp_conflict` | Two-factor is already on, or setup has not started |
+| 401 | `invalid_token` | A device presented a provisioning token that is unknown, used or expired |
+| 401 | `unauthorized` | A device's credentials are invalid (HTTP transport) |
+| 405 | `method_not_allowed` | The path does not take that method |
+| 422 | `board_mismatch` | A device provisioning with a board other than the token's |
+| 400 | `too_many_envelopes` | An HTTP poll sent more than `max_batch` envelopes |
+| 400 | `invalid_wait` | An HTTP poll `wait` that is not whole seconds in range |
+| 409 | `hello_required` | An HTTP device session sent traffic before a hello |
+| 409 | `session_closed` | The HTTP device session has ended; `message` says why |
+| 500 | `internal` | Server fault |
+| 503 | `unavailable` | The server is shutting down or cannot take the request now |
 
 ## Devices
 
@@ -47,7 +60,7 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | `POST /api/v1/provisioning-tokens` `{"board", "name"}` | Admin, `devices:write` | `201 {"token", "expires_at"}`. The token is shown once; put it in the device's setup page |
 | `DELETE /api/v1/devices/{id}` | Admin, `devices:write` | `204`. The device is disconnected and can never connect again |
 
-`Device`: `{"id", "name", "board", "fw_version", "status", "online", "last_seen", "created_at"}`. `status` is `active` or `revoked`; `last_seen` is `null` until the first connection.
+`Device`: `{"id", "name", "board", "fw_version", "status", "online", "last_seen", "created_at", "caps"}`. `caps` lists the features from the device's hello. `status` is `active` or `revoked`; `last_seen` is `null` until the first connection.
 
 ## Pins and commands
 
@@ -65,7 +78,7 @@ While the I²C bus is on, its two pins are always in the list, with `"reserved":
 
 A device whose build was made without a feature answers a command that needs it with 409 `feature_absent`. A loop build, for one, has no `gpio`, so `pin.write`, `pin.mode` and `pwm.set` get 409 until a build with the pins is deployed (see [Loops](#loops) and [Deploys](#deploys)).
 
-`Command`: `{"id", "device_id", "name", "args", "status", "reason", "result", "exp", "created_by", "created_at", "acked_at", "attempts"}`. `status` moves from `pending` to `ok`, `rejected`, `error` or `expired`. `created_by` is `token:<id>` or `user:<id>`. Command names and their `args` are in [the protocol](../protocol.md#4-commands) §4; `ttl_seconds` defaults to `commands.default_ttl` and may not exceed `commands.max_ttl`.
+`Command`: `{"id", "device_id", "name", "args", "status", "reason", "result", "exp", "created_by", "created_at", "acked_at", "attempts"}`. `status` moves from `pending` to `ok`, `rejected`, `error` or `expired`. `created_by` is `token:<id>`, `user:<id>` or `cli`. Command names and their `args` are in [the protocol](../protocol.md#4-commands) §4; `ttl_seconds` defaults to `commands.default_ttl` and may not exceed `commands.max_ttl`. `i2c.*` commands default to 10 s and may not exceed 10 s.
 
 Example:
 
@@ -119,7 +132,6 @@ Attaching needs a board with an I²C bus, but not a bus that is on. Detaching, o
 | `POST /api/v1/devices/{id}/loop/stop` | Operator, `commands:write` | `200 Loop`; stores `run` false and sends `loop.stop` |
 | `PUT /api/v1/devices/{id}/loop/params/{name}` `{"value"}` | Operator, `commands:write` | `200 Loop`; 404 for an unknown name, 400 outside its `min`..`max` |
 | `DELETE /api/v1/devices/{id}/loop` | Operator, `commands:write` | `204`; drops the stored loop and sends `loop.stop`, unless the device's build has no loop feature |
-| 
 The loop run, stop and param routes, like the commands, answer 409 `feature_absent` when the device's build was made without the loop feature. Its hello `caps` say which features it has.
 
 `Loop`: `{"device_id", "graph", "run", "params", "slots", "source_id", "firmware_id", "reported_id", "reported_state", "reported_r", "updated_by", "updated_at", "warnings"?}`. `run` is what you asked for (a first save leaves it true); `reported_*` is what the device last said. `params` lists each PARAM node as `{"name", "value", "default", "min", "max"}` in PARAM order. A deploy keeps a value when a PARAM of the same name is still in range, and otherwise takes the new default.
@@ -185,7 +197,7 @@ Upload errors:
 | empty image, unknown board or board without OTA, bad version | `400 invalid_request` |
 | the board already has that version | `409 already_exists` |
 
-`Firmware`: `{"id", "board", "version", "sha256", "signature", "size", "created_at"}`. `sha256` is hex; `signature` is base64. The signature covers the image bytes only, not `board` or `version`.
+`Firmware`: `{"id", "board", "version", "sha256", "signature", "size", "created_at", "recipe"?}`. `recipe` is present only on images built by the server. `sha256` is hex; `signature` is base64. The signature covers the image bytes only, not `board` or `version`.
 
 ## OTA rollouts
 
@@ -216,6 +228,9 @@ At most `ota.max_concurrent` devices of an organisation update at once; the rest
 | `telemetry` | `{"ts", "values"}` | A device sends a telem message | appends to the device's charts |
 | `alert` | an `Alert` (see Alerts) | An alert is raised, or acknowledged | adds the alert, or marks it acknowledged |
 | `ota` | an `OtaJob` | A job is sent or ends | updates the rollout's row |
+| `loop` | `{"id", "state", "r"}` | A device reports its loop state | updates the loop's state |
+| `deploy` | `{"id", "stage", "version", "error"}` | A deploy changes stage | updates the deploy's row |
+| `stats` | like `telemetry` | A device sends a task and memory report | updates the device's stats; followers only |
 
 Telemetry is bulky, so only a socket opened with `?device=<id>` receives it, and only for that device: `GET /api/v1/live?device=<id>` needs `telemetry:read` too, and answers `403` `insufficient_scope` without it. Plain sockets never get telemetry. `stats` events (a device's task and memory report) are followers-only too: as built, only a socket opened with `?device=<id>` receives them, and they need `telemetry:read` like telemetry.
 

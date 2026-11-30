@@ -11,7 +11,7 @@ Machiot orchestrates microcontroller devices from a web dashboard. It has two pa
  ┌─────────────── Devices ───────────────┐        ┌────────────── Server (Go binary) ──────────────┐
  │ ESP32 / ESP8266 / NodeMCU             │        │                                                 │
  │  ┌─────────────────────────────────┐  │  MQTT  │  Transport adapters (fx modules)                │
- │  │ App: pins, telemetry, OTA, tasks│  │◄──────►│   ├─ mqtt   (embedded mochi, behind Broker)     │
+ │  │ App: pins, telemetry, OTA, tasks│  │◄──────►│   ├─ mqtt   (embedded mochi-mqtt broker)        │
  │  ├─────────────────────────────────┤  │   WS   │   ├─ ws     (coder/websocket on chi)            │
  │  │ Core: envelope, codec, dispatch │  │◄──────►│   └─ http   (polling + long-poll)               │
  │  ├─────────────────────────────────┤  │  HTTP  │            │ one internal Message type          │
@@ -32,7 +32,7 @@ Machiot orchestrates microcontroller devices from a web dashboard. It has two pa
 | **Unix philosophy** | Small packages that each do one thing. Plain SQL with no ORM. One internal message type. |
 | **Predictable** | A desired-vs-reported state model. Bounded loops and fixed memory on devices. An explicit command lifecycle with expiry. |
 | **Idiomatic** | Plain `net/http` through chi, standard Go and Arduino conventions, and no framework types leaking across boundaries. |
-| **Domain-based** | Code is organised by domain (`devices`, `pins`, `commands`, `telemetry`, `ota`, `auth`, `orgs`), the same way on server and frontend. |
+| **Domain-based** | Code is organised by domain (`devices`, `pins`, `commands`, `telemetry`, `ota`, `users`, `orgs`), the same way on server and frontend. |
 
 ## Key properties
 
@@ -50,7 +50,7 @@ Machiot orchestrates microcontroller devices from a web dashboard. It has two pa
 go.mod           One Go module for the whole repository, so the server can embed profiles/ and web/
 server/          Go server (see server/ docs)
 web/             React dashboard
-firmware/        PlatformIO project: libraries, HALs, examples
+firmware/        PlatformIO project: libraries, HALs, stock firmware
 profiles/        Board profiles (JSON), shared by server and firmware
 spec/vectors/    Protocol conformance vectors, shared by server and firmware
 docs/            This documentation
@@ -66,7 +66,7 @@ server/
   internal/
     msg/                 Envelope, Codec interface, JSON codec, type registry
     transport/
-      broker/            Broker interface + mochi-mqtt implementation
+      mqtt/              Embedded mochi-mqtt broker
       ws/                Device WebSocket adapter
       httppoll/          HTTP polling + long-poll adapter
     gateway/             Message ⇄ domain routing; sessions and presence
@@ -75,13 +75,13 @@ server/
     commands/            Queue, retry until ack or expiry, dedupe
     telemetry/           Ingest, partitioned storage, queries
     ota/                 Firmware upload, signature verification, rollouts
-    auth/                Users, sessions, 2FA, API tokens, RBAC
+    users/               Users, sessions, 2FA, API tokens, RBAC
     orgs/                Organisations
     api/                 REST handlers for devices, pins, commands (server/api.md); chi router + dashboard live WebSocket
     live/                In-process hub of org events for the live socket
     store/               pgx pool, migrations, org-scoped query helpers
     config/              Viper → typed Config
-  pkg/                   Public extension points (used by the SaaS edition)
+    ...                  Also alerts, audit, deploys, loops, i2c, fwbuild, sim, loadtest and others
 ```
 
 ### Message flow: dashboard toggles a pin
@@ -102,10 +102,10 @@ If the device is offline, the command waits in Postgres until the device reconne
 | Router | chi |
 | Composition / DI | Uber Fx |
 | Configuration | Viper ([configuration](server/configuration.md)) |
-| MQTT broker | mochi-mqtt, embedded, behind a `Broker` interface |
+| MQTT broker | mochi-mqtt, embedded |
 | Database | PostgreSQL: pgx with hand-written SQL, goose migrations |
 | WebSocket | coder/websocket |
-| Observability | slog, OpenTelemetry hooks, Prometheus `/metrics` |
+| Observability | slog, Prometheus `/metrics` |
 
 ## Frontend
 

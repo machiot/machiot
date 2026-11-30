@@ -26,7 +26,7 @@ This document describes the threat model and the controls in place. To report a 
 | Account takeover | argon2id password hashing, TOTP 2FA, secure session cookies, CSRF protection, scoped API tokens |
 | Cross-tenant access | `org_id` required by the store layer; Postgres Row-Level Security; isolation test suite in CI |
 | Flooding and resource exhaustion | Rate limits and payload limits per device and IP; telemetry flood protection |
-| Secrets leaking through logs | Secrets never logged; firmware release builds compile logs out |
+| Secrets leaking through logs | Secrets never logged; the firmware's `minimal` preset compiles logs out and other builds keep only error logs |
 
 ## Device identity and provisioning
 
@@ -38,12 +38,12 @@ This document describes the threat model and the controls in place. To report a 
   4. The device calls `POST /v1/device/provision` over HTTPS and receives its device ID and secret ([protocol §8](protocol.md#8-provisioning)).
 - The server stores only a **hash** of the device secret. The secret is high-entropy (256 bits), so a fast hash (SHA-256) is sufficient.
 - **Revocation** from the dashboard terminates the device's active MQTT and WebSocket sessions immediately and rejects it on every transport.
-- **Rotation**: the dashboard can issue a new secret. The device receives it over its authenticated connection, stores it, reconnects with it, and only then does the server invalidate the old one.
+- **Rotation** (planned): the dashboard will issue a new secret. The device will receive it over its authenticated connection, store it, reconnect with it, and only then will the server invalidate the old one. Today a device is revoked and added again.
 
 ## Transport security
 
 - **TLS is mandatory** in production: MQTTS, WSS and HTTPS.
-- Plaintext requires `server.dev_mode: true`. In dev mode, the dashboard shows a persistent warning banner and the server logs a warning at startup.
+- Plaintext requires `server.dev_mode: true` (the `--dev` flag). The HTTP server logs `http listening` with `tls=false`. When dev mode has no MQTT listener, the server also logs a warning and serves plaintext MQTT on loopback. The dashboard shows no banner.
 - Devices **pin the CA certificate**, not the server's leaf certificate, so routine certificate renewal (for example Let's Encrypt) does not cut off the fleet. The CA bundle is updated through OTA.
 - ESP8266 uses BearSSL. It asks for Maximum Fragment Length Negotiation (MFLN) to keep TLS buffers small, and falls back to full buffers when the server does not support it (Go's TLS, used by `machiotd`, does not). BearSSL checks certificate dates, so the device sets its clock with SNTP before the first TLS connection. The RAM budget per board is documented in [size and performance](firmware/size-and-performance.md).
 
@@ -59,13 +59,13 @@ This document describes the threat model and the controls in place. To report a 
 - Every command carries `id`, `exp` and `seq`. Devices execute each `id` at most once and never execute expired commands.
 - **Pin safety** is enforced twice: by the server before queuing and by the firmware before acting. Both use the same board profile. Reserved pins (for example ESP32 GPIO 6–11, connected to flash) and input-only pins are rejected.
 - **Fail-safe states:** every output has a configured fail-safe value. The firmware applies it on boot, on link loss and on assertion failure (not on the OTA download boot; see below).
-- Outputs can be marked **critical** in the dashboard, which requires a confirmation for every change.
+- Marking outputs as **critical**, with a confirmation for every change, is planned ([roadmap](roadmap.md)).
 
 ### Users
 
 | Role | Can |
 |---|---|
-| owner | Everything, including deleting the organisation and transferring ownership |
+| owner | Everything, including transferring ownership |
 | admin | Manage users, devices, firmware, tokens and settings |
 | operator | View everything; control devices (commands, config, OTA on existing firmware) |
 | viewer | View only |
@@ -84,7 +84,7 @@ This document describes the threat model and the controls in place. To report a 
 - There are no recovery codes yet. A user who loses their authenticator asks an owner or admin to reset their 2FA. An owner or admin with server access runs `machiotd user reset-2fa`.
 - Errors are JSON `{code, message, details}`: `401 invalid_credentials` (wrong email or password; the reply does not say which), `401 unauthenticated` (no session, or it expired), `403 csrf_failed` and `403 forbidden` (role too low).
 - Unknown emails cost the same argon2id work as known ones, so the response time does not reveal which emails have accounts.
-- **TOTP 2FA** is available in all editions. Owners and admins can require it for the organisation.
+- **TOTP 2FA** is available in all editions. The operator can require it for every user with the server key `auth.require_2fa`.
 - **Password re-check:** `POST /api/v1/auth/2fa/setup` and `POST /api/v1/tokens` need the account's password in the body (`{"password"}`), so a stolen session cookie cannot enroll 2FA or mint an API token. A wrong or missing password is `401 invalid_credentials` and spends the account's wrong-code budget, so repeated guesses end in `429 rate_limited`.
 - **API tokens** let scripts call the API without a password: send `Authorization: Bearer iot_...`. Create one while signed in with `POST /api/v1/tokens` and `{"name", "scopes": [...], "expires_in_days"}` (1 to 365, default 90). The reply holds the secret once; only its SHA-256 is stored. List your tokens with `GET /api/v1/tokens` (with `last_used_at`) and revoke one with `DELETE /api/v1/tokens/{id}`.
 - Scopes: `devices:read`, `devices:write`, `commands:write`, `telemetry:read`, `ota:write`. A token acts as its user with the user's **current** role, limited further by its scopes: a viewer's token cannot send commands whatever its scopes, and demoting a user demotes their tokens.
@@ -101,7 +101,7 @@ This document describes the threat model and the controls in place. To report a 
 - **Rollback:** after booting a new image, the device must complete a `hello` handshake with the server within the rollback window (default **120 s**). Otherwise it reverts to the previous image and reports `reset: "ota"`.
 - The device verifies the signature with the key compiled in by `scripts/embed_ota_key.py` (mbedTLS on ESP32, BearSSL on ESP8266). It hashes the image while writing it and activates it only after size, hash and signature match. No key is committed; CI builds with a throwaway key.
 - On the download boot, outputs are at their power-on reset state: the fail-safe values have not run yet.
-- **Optional hardening (ESP32):** Secure Boot v2 and flash encryption. These are documented but not enabled by default, because they are irreversible on the chip.
+- **Optional hardening (ESP32):** Secure Boot v2 and flash encryption. They are not enabled by default, because they are irreversible on the chip.
 
 ## Tenant isolation
 
@@ -109,13 +109,13 @@ This document describes the threat model and the controls in place. To report a 
 - Every tenant table has **Postgres Row-Level Security** policies keyed on a per-transaction `app.org_id` setting, as defence in depth against a missing filter.
 - RLS is **forced**, so the role that owns the tables is bound too. It reads across organisations only inside the server's system transactions (device authentication, token claims, sweeps), which set `app.system`. Superusers bypass RLS; production should connect as a non-superuser owner ([database roles](server/deployment.md#database-roles)).
 - Devices never see `org_id`; the server maps device to organisation.
-- CI runs an **isolation suite** (see [testing](testing.md)) that attempts cross-organisation access on every tenant table, every REST endpoint and the MQTT transport; the live WebSocket and the other device transports join it as they are added. Tables and routes are discovered, not listed, so a new one without a test fails the build. Any success fails the build. `/v1/device/provision` is not in the suite: it is pre-auth and takes a provisioning token.
+- CI runs an **isolation suite** (see [testing](testing.md)) that attempts cross-organisation access on every tenant table, every REST endpoint, the live dashboard feed, and the WebSocket, HTTP polling and MQTT device transports. Tables and routes are discovered, not listed, so a new one without a test fails the build. Any success fails the build. `/v1/device/provision` is not in the suite: it is pre-auth and takes a provisioning token.
 
 ## Abuse limits
 
 - Per-device and per-IP rate limits on all transports and on the REST API.
 - Maximum envelope size of 4096 bytes (configurable lower).
-- Telemetry flood protection: messages beyond the device's rate limit are dropped and the device is flagged unhealthy in the dashboard.
+- Telemetry flood protection: messages beyond the device's rate limit are dropped, logged and counted in the `machiotd_device_messages_dropped_total` metric (reason `rate_limited`).
 - Login and provisioning endpoints have stricter per-IP limits to slow brute-force attempts.
 
 Every sign-in and provisioning request counts against the per-IP limit (`limits.login_attempts_per_min`, default 10), right or wrong. For API tokens only failed lookups count, so busy scripts are not slowed; an IP that has used up its failures is refused before any lookup. The client IP is the TCP peer address: `X-Forwarded-For` is not trusted, so behind a reverse proxy all clients share the proxy's limit. IPv6 clients are limited per /64, so one site cannot get a fresh limit by changing addresses within its prefix; IPv4-mapped IPv6 addresses count as their IPv4 address. Device authentication takes the same time for unknown device IDs as for wrong secrets. Each device transport (WebSocket, HTTP polling) has its own failed-authentication limiter; one shared limiter is a later hardening item. Every REST call behind an API token or a session also counts against `limits.api_requests_per_min` (default 600), per token or per user. Errors from every endpoint, including unknown paths, wrong methods and server faults, use `{code, message, details}`. Request bodies must be exactly one JSON object with no unknown fields; bodies over the endpoint's limit (4 KiB for sign-in, 2FA, tokens and provisioning) get `413 body_too_large`.
@@ -131,4 +131,4 @@ Every sign-in and provisioning request counts against the per-IP limit (`limits.
 
 The server records security-relevant events: logins and failures, 2FA changes, role changes, token creation and revocation, device provisioning and revocation. OTA uploads and rollouts are logged too (`firmware_uploaded`, `ota_rollout_started`, `ota_rollout_cancelled`). In Community this is a basic log visible to owners and admins; SaaS adds export and retention controls.
 
-In Community, owners and admins read the log with `GET /api/v1/security-events` (newest first; `?limit=1..100`, `?before=<id>` for the next page, which the reply gives as `next`). Each event has `id`, `kind`, `actor_id` (the user who acted; empty for the CLI and for devices), `subject_id` (the device or token acted on), `ip`, `detail` and `created_at`. Kinds so far: `login_succeeded`, `login_failed` (`detail` is `password` or `totp`), `totp_enabled`, `totp_disabled` (`detail` is `reset` when done with `machiotd user reset-2fa`), `password_changed`, `password_change_failed` (`detail` is `password` or `totp`), `token_created` (`detail` is the token name), `token_revoked`, `device_provisioned`, `device_revoked`, `user_added` (`detail` is the role), `role_changed` (`detail` is `old->new`), `user_deleted` (`detail` is the role it had), `firmware_uploaded` (`detail` is the board and version), `ota_rollout_started` (`detail` is the board, the version, the number of devices and the creator), `ota_rollout_cancelled` (`detail` is `by` followed by who cancelled it), `i2c_bus_set` (`subject_id` is the device; `detail` is the bus, such as `sda 21 scl 22 400000 Hz`), `i2c_bus_off`, `i2c_device_attached` and `i2c_device_detached` (`detail` is the driver and address, such as `ssd1306 at 60`), `i2c_stream_set` (`detail` is the driver, address, period and range, such as `ads1115 at 72: every 500 ms, range 2`, or `off` in place of the period). Sign-in attempts with an unknown email, and attempts with a password longer than the limit, belong to no organisation and are not recorded. Events never hold passwords, codes, tokens or submitted emails. The table is append-only for the server's tenant role, and nothing is pruned yet.
+In Community, owners and admins read the log with `GET /api/v1/security-events` (newest first; `?limit=1..100`, `?before=<id>` for the next page, which the reply gives as `next`). Each event has `id`, `kind`, `actor_id` (the user who acted; empty for the CLI and for devices), `subject_id` (the device or token acted on), `ip`, `detail` and `created_at`. Kinds so far: `login_succeeded`, `login_failed` (`detail` is `password` or `totp`), `totp_enabled`, `totp_disabled` (`detail` is `reset` when done with `machiotd user reset-2fa`), `password_changed`, `password_change_failed` (`detail` is `password` or `totp`), `token_created` (`detail` is the token name), `token_revoked`, `device_provisioned`, `device_revoked`, `user_added` (`detail` is the role), `role_changed` (`detail` is `old->new`), `user_deleted` (`detail` is the role it had), `firmware_uploaded` (`detail` is the board and version), `ota_rollout_started` (`detail` is the board, the version, the number of devices and the creator), `ota_rollout_cancelled` (`detail` is `by` followed by who cancelled it), `loop_saved` (`detail` is the source id), `loop_run_set` (`detail` is `run` or `stop`), `loop_param_set` (`detail` is `name=value`), `loop_deleted`, `deploy_started` (`detail` is the image version), `i2c_bus_set` (`subject_id` is the device; `detail` is the bus, such as `sda 21 scl 22 400000 Hz`), `i2c_bus_off`, `i2c_device_attached` and `i2c_device_detached` (`detail` is the driver and address, such as `ssd1306 at 60`), `i2c_stream_set` (`detail` is the driver, address, period and range, such as `ads1115 at 72: every 500 ms, range 2`, or `off` in place of the period). Sign-in attempts with an unknown email, and attempts with a password longer than the limit, belong to no organisation and are not recorded. Events never hold passwords, codes, tokens or submitted emails. The table is append-only for the server's tenant role, and nothing is pruned yet.

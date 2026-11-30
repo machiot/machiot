@@ -10,7 +10,7 @@ The rules apply to all code in `firmware/lib/` and `firmware/src/`. Third-party 
 
 No `goto`, `setjmp`/`longjmp` or recursion, direct or indirect.
 
-*Enforced by:* clang-tidy (`misc-no-recursion`, `cppcoreguidelines-avoid-goto`).
+*Enforced by:* clang-tidy `misc-no-recursion` for recursion, and `firmware/scripts/check_banned.sh` (run in CI) for `goto` and `setjmp`/`longjmp`.
 
 ### 2. Every loop has a fixed upper bound
 
@@ -26,7 +26,7 @@ while (!tryConnect()) {}
 
 ### 3. No dynamic memory allocation after initialisation
 
-All memory is allocated in `IotDevice::begin()`. After `begin()` returns, no allocation happens in our code.
+All memory is allocated before `Runtime::begin()` returns. After that, no allocation happens in our code.
 
 - Banned in library code: `new`, `delete`, `malloc`, `free`, Arduino `String`, `std::vector`, `std::string`, `std::map` and any other allocating container.
 - ArduinoJson 7 runs on a **fixed-pool custom allocator** sized at init.
@@ -60,7 +60,7 @@ Result Pins::write(uint8_t pin, uint8_t value) {
 
 ### 6. Data at the smallest possible scope
 
-No mutable global variables except the single `IotDevice` instance the user declares. Module state lives inside classes owned by `IotDevice`.
+No mutable global variables. The board objects and the device state are function-local statics in the board's `main.cpp`. Module state lives inside classes that `Device` and `Runtime` own.
 
 ### 7. Check every return value; validate every parameter
 
@@ -71,7 +71,7 @@ No mutable global variables except the single `IotDevice` instance the user decl
 ### 8. Limited preprocessor use
 
 Macros are allowed only for:
-- board, transport and feature selection (`IOT_BOARD_*`, `IOT_TRANSPORT_*`, `IOT_FEATURE_*`), all defined in one header, `iot_config.h`,
+- transport and feature selection (`IOT_TRANSPORT_*`, `IOT_FEATURE_*`), defaulted in one header, `iot_config.h` (the board comes from the PlatformIO env's `custom_profile` and the generated `iot_board_profiles.h`),
 - `IOT_ASSERT` and logging macros, which need `__FILE__`/`__LINE__`.
 
 No token pasting, no variadic macros other than logging, no macros that act as functions. Use `constexpr` and `inline` functions instead.
@@ -84,7 +84,7 @@ No token pasting, no variadic macros other than logging, no macros that act as f
 ### 10. All warnings, zero tolerance, and static analysis
 
 - Compile with `-Wall -Wextra -Werror` (plus `-Wshadow -Wconversion` on core code).
-- **cppcheck** and **clang-tidy** run on every pull request. Findings block the merge.
+- **cppcheck** runs on every firmware env, and **clang-tidy** on the `native` env. Both run on every pull request. Findings block the merge.
 
 ## C++ subset
 
@@ -105,7 +105,7 @@ No token pasting, no variadic macros other than logging, no macros that act as f
 
 ### Watchdog and brownout
 
-- The hardware watchdog is enabled and fed only from the main loop, so a stuck task resets the device.
+- The hardware watchdog is enabled. It is fed from the main loop, the ESP32 real-time task and the OTA download pump, so a stuck task resets the device.
 - The reset reason is reported in the next `hello`.
 
 ### Fail-safe by default
@@ -119,7 +119,7 @@ Digital inputs are debounced (`inputs.debounce`) and events are rate-limited per
 ### Secrets
 
 - Credentials are never logged, at any level.
-- Release builds compile logging out entirely.
+- The `minimal` preset compiles logging out. Other builds keep error logs (`IOT_LOG_LEVEL` 1).
 - Secrets are stored in the platform's persistent store (NVS, LittleFS, flash emulation) and never in source code.
 
 ### Non-blocking
@@ -134,7 +134,7 @@ No `delay()` in library code. Long operations (connecting, OTA download) are sta
 
 ## Review checklist
 
-- [ ] No allocation outside `begin()`
+- [ ] No allocation after `Runtime::begin()`
 - [ ] Every loop bounded
 - [ ] Every `Result` handled
 - [ ] Network input validated

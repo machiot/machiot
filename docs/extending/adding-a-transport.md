@@ -61,26 +61,25 @@ The adapter only moves envelopes; `server/internal/gateway` decides what they me
 - **Handshake.** The first message on a connection must be `hello`. The reply (`seq` 1 of the connection) carries the server time, the accepted protocol version and the full desired state, followed by every pending command. An unsupported `v` or `hello.proto` gets an `ack` with `rejected`/`unsupported_version`, then the connection is closed.
 - **One session per device.** `Connect` makes the new session the device's current one. The older session's next `Receive` returns an error (close it) and its `Disconnect` is ignored. Online is set by `hello`, offline by the current session's `Disconnect`.
 - **`Receive` returns an error, and the adapter closes the connection,** for: a replaced session; a non-`hello` before the hello reply; an unsupported version; a malformed `hello`; a database error.
-- **`Receive` returns nil and drops the message** for: over the per-device rate limit (`limits.device_msgs_per_sec`, `limits.device_burst`); a duplicate envelope ID within 10 minutes (every type except `hello` and `ack`); a malformed body of any other type; an `ack` for an unknown, already acked or invalid command; `telem`, `stats` and unknown types.
+- **`Receive` returns nil and drops the message** for: over the per-device rate limit (`limits.device_msgs_per_sec`, `limits.device_burst`); a duplicate envelope ID within 10 minutes (every type except `hello` and `ack`); a malformed body of any other type; an `ack` for an unknown, already acked or invalid command; unknown types ([protocol §6.5](../protocol.md#65-versioning)). Valid `telem`, `stats` and `i2c` messages are stored, not dropped.
 - **Downlink.** Commands go out after the hello reply, when a command is created, and from a 5 s retry sweep until acked or expired. Every downlink envelope has `ts` = server time and the connection's next `seq`. Revoking a device calls `Session.Close("revoked")`.
 
 ## Firmware side
 
-Create `firmware/lib/IotTransport<Name>/` implementing the transport interface from `IotCore`:
+A transport is a class in the board's HAL library (`firmware/lib/IotHal<Board>/`). It is not a separate library. `Mqtt`, `Ws` and `Http` in `iot_hal_esp32.h` are the references; [porting a board](../firmware/porting-a-board.md) describes how `main.cpp` uses one.
 
-| Method | Responsibility |
+| Member | Responsibility |
 |---|---|
-| `begin(config)` | Allocate all buffers (no allocation afterwards) |
-| `connect()` | Non-blocking: start or continue connecting; returns `Result` |
-| `poll()` | Called every scheduler tick: receive data, deliver complete envelopes to the core |
-| `send(envelope)` | Queue an encoded envelope for sending; returns `Result::Busy` when the queue is full |
-| `connected()` | Link state |
-| `disconnect()` | Clean close |
+| `begin(creds, caPem, deliver, ctx)` | Store the credentials and the callback; returns `Result` (`Ok`, `Invalid`, `NoSpace` or `Frozen`). No allocation afterwards. |
+| `poll(nowMs, jitter)` | Called once per main-loop pass, before `Runtime::loop()`. Keep the connection, reconnect with `iot::Backoff`, and hand each inbound envelope to `deliver` (which calls `Runtime::receive`) through an `iot::Inbox`. Never block. |
+| `link()` | Returns the `Link` struct from `iot_runtime.h`: `connected(ctx)` and `send(ctx, data, len)`. `send` returns false when the envelope was not queued, and must not call `receive`. |
+
+Select the transport with an `IOT_TRANSPORT_<NAME>` flag in `iot_config.h` (the board's `main.cpp` checks that exactly one is 1), and add a PlatformIO env that sets it.
 
 Rules:
 - Follow the [coding standard](../firmware/coding-standard.md): bounded loops, no allocation after `begin()`, every `Result` checked.
-- Reconnect with exponential backoff and jitter; the core provides the backoff helper.
-- Guard the whole library with `#if IOT_TRANSPORT_<NAME>` and add the flag to [size and performance](../firmware/size-and-performance.md).
+- Reconnect with exponential backoff and jitter; `iot::Backoff` (`iot_mqtt.h`) is the helper.
+- Add the flag to [size and performance](../firmware/size-and-performance.md).
 - Any third-party library that breaks the coding standard needs an entry in the [deviations register](../firmware/deviations.md).
 
 ## Tests
@@ -94,4 +93,4 @@ Rules:
 
 - Add the binding to [protocol §7](../protocol.md#7-transport-bindings).
 - Add an ADR explaining why the transport was added.
-- Update the capability matrix in the [roadmap](../roadmap.md).
+- Update the transports and boards lists in the [roadmap](../roadmap.md).

@@ -88,7 +88,6 @@ Use it to trace a size regression to a specific function or table.
 
 ## Runtime performance
 
-- **Host benchmarks:** the codec (encode/decode of each message type) and the dispatcher are benchmarked in PlatformIO's native environment. CI records results; a slowdown over 20% fails the job.
 - **On device:** the [task manager](task-manager.md) reports execution time, cycle time and CPU load in the field, which catches regressions the host cannot see.
 - **Loop scan:** the `loop` task (50 ms period, 5000 µs budget) scans at most 64 nodes. One overrun of the 5000 µs budget faults the loop (`loop_fault`, `reason: budget`). The HIL run records the worst `maxUs` for a 64-node loop per board in the table below.
 

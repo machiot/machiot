@@ -44,7 +44,7 @@
 - Gateway transport for boards without networking (Arduino Uno/Mega, plain STM32) over serial, RS485 or CAN
 - OTA for Arduino and STM32 (needs dual-bank flash or a custom bootloader)
 - Optional TimescaleDB for telemetry
-- MQTT broker clustering (external broker behind the existing `Broker` interface)
+- MQTT broker clustering (external broker behind a broker interface, to be added)
 
 ## Later
 
@@ -65,5 +65,5 @@ These v2 items have extension points in the v1 design so they can be added witho
 | Sensor drivers | Capability list in `hello`; readings already use generic key/value `telem` |
 | Gateway transport | Protocol is transport-agnostic; gateway is one more adapter |
 | TimescaleDB | Telemetry tables use a Timescale-compatible layout |
-| Broker clustering | `Broker` interface |
+| Broker clustering | None yet: the MQTT broker is a concrete type, to be put behind an interface |
 | CBOR | Codec interface |

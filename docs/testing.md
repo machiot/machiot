@@ -9,7 +9,7 @@
 | Server integration | testcontainers-go + PostgreSQL | Every PR |
 | Tenant isolation | Go integration suite | Every PR, blocks merge |
 | Firmware unit | PlatformIO native env + Unity | Every PR |
-| Firmware static analysis | cppcheck, clang-tidy | Every PR, blocks merge |
+| Firmware static analysis | cppcheck, clang-tidy (native only) | Every PR, blocks merge |
 | Firmware build + size | PlatformIO matrix, size gate | Every PR, blocks merge |
 | Frontend unit | Vitest + Testing Library | Every PR |
 | Load and chaos | `machiotsim` | Nightly and before releases |
@@ -56,7 +56,7 @@ MACHIOTSIM_API_TOKEN=iot_... go run ./server/cmd/machiotsim --count 10000 --tran
 
 Fleet mode keeps every device's credentials in `machiotsim-fleet.json` (mode `0600`) and creates missing devices with the API token (Admin, `devices:write`; `--load` also needs `commands:write`). One machine provisioning thousands of devices needs `limits.login_attempts_per_min` and `limits.api_requests_per_min` raised on the server for the run, and `ulimit -n` above twice the device count.
 
-Flags: `--server` (provisioning URL, default `http://localhost:8443`), `--token`, `--board` (default `esp32-devkit`), `--fw` (default `0.0.0-sim`), `--creds` (default `machiotsim.json`), `--count` (default 1; above 1 runs a fleet from `--creds`, default `machiotsim-fleet.json`), `--api-token` (fleet mode; or `MACHIOTSIM_API_TOKEN`, never printed), `--transport` (`mqtt`, `ws` or `http`, a comma-separated list in fleet mode, default `mqtt`), `--url` (default: the endpoint for `--transport` from provisioning), `--chaos` (see below), `--telemetry` (default `0`: never; a duration such as `30s`, each device sends a telem message this often), `--stats` (default `0`: never; a duration such as `30s`, each device sends a task-manager stats report this often), `--ota-rollback N` (default `0`: never; the first N devices download each OTA update, then come back on their old version with `reset` `ota`), `--load` (fleet mode: send ping commands for this long, then write the report and exit), `--rate` (default 20, with `--load`), `--metrics` (with `--load`: the server's `/metrics` URL, for CPU and memory), `--report` (with `--load`: the Markdown report file, default stdout). Each device sends `hello`, then `state` before and after applying the desired state, and acks every command through the reference device model (`server/internal/devicemodel`). A board with the `i2c` cap carries two simulated chips: an SSD1306 at `0x3C` and a BME280 at `0x76` whose chip-ID read returns `0x60`, so with the bus on `i2c.scan` finds `[60, 118]`; they survive reconnects and OTA resets. The end-to-end test `server/internal/cli/e2e_test.go` runs the server, one simulated device and `machiotd cmd send` in one process.
+Flags: `--server` (provisioning URL, default `http://localhost:8443`), `--token`, `--board` (default `esp32-devkit`), `--fw` (default `0.0.0-sim`), `--creds` (default `machiotsim.json`), `--count` (default 1; above 1 runs a fleet from `--creds`, default `machiotsim-fleet.json`), `--api-token` (fleet mode; or `MACHIOTSIM_API_TOKEN`, never printed), `--transport` (`mqtt`, `ws` or `http`, a comma-separated list in fleet mode, default `mqtt`), `--url` (default: the endpoint for `--transport` from provisioning), `--chaos` (see below), `--telemetry` (default `0`: never; a duration such as `30s`, each device sends a telem message this often), `--stats` (default `0`: never; a duration such as `30s`, each device sends a task-manager stats report this often), `--drive` (single device: toggle input pins, `pin=period` comma-separated, such as `4=2s,5=500ms`), `--loop` (single device: run as a loop build with this node file, in the `spec/loop/device-loop.json` format), `--ota-rollback N` (default `0`: never; the first N devices download each OTA update, then come back on their old version with `reset` `ota`), `--load` (fleet mode: send ping commands for this long, then write the report and exit), `--rate` (default 20, with `--load`), `--metrics` (with `--load`: the server's `/metrics` URL, for CPU and memory), `--report` (with `--load`: the Markdown report file, default stdout). Each device sends `hello`, then `state` before and after applying the desired state, and acks every command through the reference device model (`server/internal/devicemodel`). A board with the `i2c` cap carries two simulated chips: an SSD1306 at `0x3C` and a BME280 at `0x76` whose chip-ID read returns `0x60`, so with the bus on `i2c.scan` finds `[60, 118]`; they survive reconnects and OTA resets. The end-to-end test `server/internal/cli/e2e_test.go` runs the server, one simulated device and `machiotd cmd send` in one process.
 
 Uses:
 - **End-to-end tests:** `server/internal/cli/e2e_test.go` runs the server and a simulated device in one process.
@@ -67,15 +67,14 @@ Uses:
 ## Firmware
 
 - **Unit tests:** `IotCore` has no hardware dependency, so it is tested on the host with PlatformIO's native environment and Unity. A fake HAL records pin operations for assertions.
-- **Static analysis:** cppcheck and clang-tidy with the rule set from the [coding standard](firmware/coding-standard.md).
+- **Static analysis:** cppcheck and clang-tidy on the native env, cppcheck on the board envs, with the rule set from the [coding standard](firmware/coding-standard.md).
 - **Build matrix:** every `<board> × <preset>` environment builds with `-Werror`.
 - **Size gate:** see [size and performance](firmware/size-and-performance.md).
-- **Benchmarks:** codec and dispatcher in the native environment.
 
 ```sh
 cd firmware
 pio test -e native
-pio run                       # all environments
+pio run -e esp32-standard      # one board environment; a bare `pio run` builds native only
 scripts/size-report esp8266-standard
 ```
 
@@ -105,7 +104,7 @@ Each firmware release candidate runs this checklist on every supported board, fl
 
 Run these on top of the list above. "Env" is the PlatformIO environment, and its release image is `iot-firmware-<version>-<env>.bin`.
 
-Six envs, on the ESP32 DevKit and ESP8266 NodeMCU:
+The release builds ten envs (standard, -ws, -http, minimal and loop, on each board). This list covers six of them, on the ESP32 DevKit and ESP8266 NodeMCU; the loop items below cover the loop envs:
 
 **ESP32 DevKit** (`esp32-standard`, `esp32-standard-ws`, `esp32-standard-http`) and **ESP8266 NodeMCU** (`esp8266-standard`, `esp8266-standard-ws`, `esp8266-standard-http`):
 - [ ] Flash the release `.bin` over USB. Hello `fw` is exactly the candidate's version.
@@ -135,7 +134,3 @@ Open an issue titled `HIL <version>`, paste this section and the list above into
 - **Unit and component tests:** Vitest with Testing Library, focusing on the pin controls, the desired/reported pending state, and role-based visibility.
 - **End-to-end:** browser tests are planned (see the [roadmap](roadmap.md)).
 - **Generated font:** `go test ./server/internal/i2c/ssd1306/ -run TestWebFont` fails when `web/src/features/i2c/font.ts` differs from `ssd1306.Glyph`. Regenerate it with `-update-web-font` after a font change.
-
-## Coverage
-
-Coverage is reported for `server/internal/msg`, `gateway`, `commands`, `pins` and firmware `IotCore`. It is watched for drops but is not a target in itself; the conformance vectors and isolation suite matter more.

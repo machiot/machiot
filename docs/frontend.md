@@ -8,11 +8,11 @@ The dashboard is a React single-page app in `web/`. Its production build is embe
 |---|---|
 | Language | TypeScript, `strict` mode |
 | Build | Vite |
-| UI components | shadcn/ui on Tailwind CSS (components copied into the repo and owned) |
+| UI components | shadcn/ui-style components on Tailwind CSS and Base UI (components copied into the repo and owned) |
 | Server state | TanStack Query |
 | Routing | TanStack Router (type-safe routes, loaders prefetch queries) |
-| Forms | react-hook-form + zod |
-| Charts | shadcn charts (Recharts) |
+| Forms | Plain controlled forms |
+| Charts | In-house components: `components/LineChart.tsx` and `features/telemetry/Chart.tsx` |
 | Node editor | `@xyflow/react` (React Flow) for the Loop tab |
 | API client | Generated from the server's OpenAPI spec with `openapi-typescript`; requests through `openapi-fetch` |
 | Tests | Vitest + Testing Library |
@@ -26,17 +26,22 @@ web/
     api/            Generated client and query hooks, one file per domain
     live/           The single live WebSocket and its cache updates
     features/
-      devices/      Fleet list, device detail shell, settings
+      auth/         Login page
+      devices/      Fleet list, device detail shell
       pins/         Pin grid and controls
+      i2c/          Bus, scan, console and the chip cards
       loop/         Loop editor: canvas, inspector, deploy, live values
-      telemetry/    Charts, events timeline
-      taskman/      Task manager page
+      deploys/      Firmware builds and flashing
+      health/       Vitals, task table, events timeline
+      telemetry/    Telemetry chart
+      charts/       Grafana charts page
       commands/     Command history
       ota/          Firmware upload and rollouts
       provisioning/ Add-device wizard
       users/        Users, roles, API tokens
       settings/     2FA, extension settings panels, security log
-    components/ui/  shadcn components
+    components/     Shared components, LineChart
+    components/ui/  shadcn-style components
     extensions.ts   Extension registry
 ```
 
@@ -49,13 +54,12 @@ Feature folders mirror the server's domain modules.
 | `/login` | Password, then TOTP if enabled | — |
 | `/devices` | Fleet: live presence, board, firmware, last seen; search, filters, bulk actions | all |
 | `/devices/$id/pins` | Live pin grid with modes, values and controls. Reserved pins greyed out with the reason from the board profile, or "I2C bus" while the bus is on. Read-only on an image without the `gpio` cap (a loop build) | view: all; control: operator+ |
-| `/devices/$id/i2c` | Boards with the `i2c` cap. Bus on/off with pins and speed; scan with likely chips and attach; raw transfer console with a history for the visit; a card per attached SSD1306 with 8 lines, a 128×64 preview, Show, Clear display, Detach. See [I²C](i2c.md) | view: all; change: operator+ |
+| `/devices/$id/i2c` | Boards with the `i2c` cap. Bus on/off with pins and speed; scan with likely chips and attach; raw transfer console with a history for the visit; a card per attached chip: SSD1306 (8 lines, a 128×64 preview, Show, Clear display), HD44780, ADS1115, DS3231 clock and AT24C32 EEPROM, each with Detach. See [I²C](i2c.md) | view: all; change: operator+ |
 | `/devices/$id/loop` | Boards with the `loop` cap. Node editor with palette, inspector and pin picker; Validate, Save and Deploy with problems outlined on their nodes; Stop and Run and status badge; live values while the loop runs; parameters; `REMOTE` source picker. See [Loops](loop.md#user-guide) | view: all; edit, save, deploy, stop and run, params: operator+ |
 | `/devices/$id/firmware` | Boards with the `ota` cap. Recipe (board, transport, features, log, build key) and Build and flash, with the stages and the build log; the Loop tab builds its saved loop in the same way. See [OTA](firmware/ota.md#build-key) | view: all; build and flash: operator+ |
 | `/devices/$id/health` | Vitals tiles (CPU, free memory, Wi-Fi signal, uptime); task table (avg/max time, overruns highlighted) with period controls within the board's bounds; events timeline with Acknowledge; without Grafana, charts with a time-range picker. `/telemetry` and `/tasks` redirect here | view: all; configure, acknowledge: operator+ |
 | `/devices/$id/charts` | Grafana's IoT pins dashboard for the device, framed, with "Open in Grafana". Shown only when the server serves Grafana. See [Telemetry charts](telemetry-charts.md) | all |
 | `/devices/$id/commands` | Command history: status, latency, failure reasons | all |
-| `/devices/$id/settings` | Rename, transport and connection info, rotate secret, revoke | admin+ |
 | `/devices/new` | Wizard: choose board → one-time token and QR code → connection instructions → Done returns to the fleet, where the device appears when it connects (presence event) | admin+ |
 | `/ota` | Firmware images (upload a signed image: admin+) and rollouts with progress | view: all; upload: admin+ |
 | `/ota/firmware/$id` | One image and the active devices of its board; roll out to all or a selection, with a confirmation | view: all; roll out: operator+ |
@@ -76,7 +80,7 @@ Every read goes through TanStack Query hooks in `api/`, built on the generated c
 ### Live updates
 
 - Each browser tab opens **one** WebSocket to `/api/v1/live`.
-- The server pushes org-scoped events: presence, pin changes, command acks, telemetry, stats, alerts, OTA job changes and loop status.
+- The server pushes org-scoped events: presence, pin changes, command acks, telemetry, stats, alerts, OTA job changes, loop status and deploy progress.
 - `live/` maps each event to a cache update with `queryClient.setQueryData`, so open views update without polling.
 - On reconnect, `live/` invalidates the affected queries to refetch anything missed.
 
@@ -93,7 +97,7 @@ The UI never shows a value as current unless the device reported it.
 
 ### Confirmation
 
-Reboot, OTA, revoke, secret rotation and changes to outputs marked **critical** require a confirmation dialog.
+Reboot, OTA and revoke require a confirmation dialog. Secret rotation and critical outputs are planned ([roadmap](roadmap.md)).
 
 ## Roles
 
@@ -115,7 +119,7 @@ The core app uses no edition conditionals. Call them before `createApp`. Extensi
 
 - Light and dark themes through CSS variables (shadcn convention); per-organisation themes are a SaaS extension.
 - Responsive down to phone width.
-- Keyboard navigation and ARIA come from the Radix primitives under shadcn/ui. Charts have text alternatives (current values in tables).
+- Keyboard navigation and ARIA come from the Base UI primitives under the components. Charts have text alternatives (current values in tables).
 
 ## Development
 
