@@ -20,13 +20,21 @@ Device features are never edition-gated. A device behaves the same against eithe
 
 ## How the code is split
 
-```
-Machiot (public)                         Machiot Enterprise (private)
-  server/  ── Go module ────────────────►   imports core, adds Fx modules:
-             public Go extension API (planned) tenancy, sso, scim, audit export, billing, allowlist
-  web/     ── npm package ──────────────►   imports core app shell, registers extensions:
-             extension registry               org switcher, SSO settings, audit, billing, theming
-  firmware/, profiles/, spec/, docs/        (unchanged — same firmware for both editions)
+```mermaid
+flowchart LR
+  subgraph pub["Machiot (public)"]
+    server["server/<br/>Go module<br/>public Go extension API (planned)"]
+    web["web/<br/>npm package<br/>extension registry"]
+    shared["firmware/, profiles/, spec/, docs/"]
+  end
+  subgraph ent["Machiot Enterprise (private)"]
+    eserver["imports core, adds Fx modules:<br/>tenancy, SSO, SCIM, audit export, billing, allowlist"]
+    eweb["imports core app shell, registers extensions:<br/>org switcher, SSO settings, audit, billing, theming"]
+    eshared["unchanged: same firmware for both editions"]
+  end
+  server --> eserver
+  web --> eweb
+  shared -.-> eshared
 ```
 
 ### Rules
