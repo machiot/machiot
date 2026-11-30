@@ -15,7 +15,7 @@ The dashboard is a React single-page app in `web/`. Its production build is embe
 | Charts | shadcn charts (Recharts) |
 | Node editor | `@xyflow/react` (React Flow) for the Loop tab |
 | API client | Generated from the server's OpenAPI spec with `openapi-typescript`; requests through `openapi-fetch` |
-| Tests | Vitest + Testing Library; Playwright for end-to-end |
+| Tests | Vitest + Testing Library |
 
 ## Layout
 
