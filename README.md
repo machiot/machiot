@@ -29,10 +29,11 @@
 - **Simulator.** `machiotsim` acts as one device or a fleet of thousands, for development, load and chaos tests.
 - **Operations.** Prometheus metrics, Grafana dashboards, an audit log, roles and 2FA.
 
-```
- ESP32 / ESP8266 ──MQTT · WebSocket · HTTP──▶ machiotd ──▶ PostgreSQL
-   (IotCore)                                     │
-                                                 └──▶ dashboard · REST API · /metrics
+```mermaid
+flowchart LR
+  dev["ESP32 / ESP8266<br/>(IotCore)"] <-- "MQTT · WebSocket · HTTP" --> srv["machiotd"]
+  srv --> db[("PostgreSQL")]
+  srv --> out["dashboard · REST API · /metrics"]
 ```
 
 ## Install

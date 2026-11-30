@@ -7,21 +7,39 @@ Machiot orchestrates microcontroller devices from a web dashboard. It has two pa
 
 ## System overview
 
-```
- ┌─────────────── Devices ───────────────┐        ┌────────────── Server (Go binary) ──────────────┐
- │ ESP32 / ESP8266 / NodeMCU             │        │                                                 │
- │  ┌─────────────────────────────────┐  │  MQTT  │  Transport adapters (fx modules)                │
- │  │ App: pins, telemetry, OTA, tasks│  │◄──────►│   ├─ mqtt   (embedded mochi-mqtt broker)        │
- │  ├─────────────────────────────────┤  │   WS   │   ├─ ws     (coder/websocket on chi)            │
- │  │ Core: envelope, codec, dispatch │  │◄──────►│   └─ http   (polling + long-poll)               │
- │  ├─────────────────────────────────┤  │  HTTP  │            │ one internal Message type          │
- │  │ Transport: mqtt | ws | http     │  │◄──────►│  Device gateway ─► Domain services              │
- │  ├─────────────────────────────────┤  │        │   (devices, pins, telemetry, commands, ota)     │
- │  │ HAL: per-board GPIO/ADC/PWM/OTA │  │        │            │                                    │
- │  └─────────────────────────────────┘  │        │  Store (Postgres)   REST + live API (chi)       │
- └───────────────────────────────────────┘        └────────────┬──────────────┬────────────────────┘
-                                                               │              │ REST + WebSocket
-                                                         PostgreSQL     React dashboard
+```mermaid
+flowchart LR
+  subgraph dev["Device: ESP32 / ESP8266"]
+    direction TB
+    app["App: pins, telemetry, OTA, tasks"]
+    core["Core: envelope, codec, dispatch"]
+    dtr["Transport: mqtt | ws | http"]
+    hal["HAL: per-board GPIO, ADC, PWM, OTA"]
+    app ~~~ core ~~~ dtr ~~~ hal
+  end
+
+  subgraph srv["Server: machiotd, one Go binary"]
+    direction TB
+    subgraph adapters["Transport adapters (Fx modules)"]
+      mqtt["mqtt<br/>embedded mochi-mqtt broker"]
+      ws["ws<br/>coder/websocket on chi"]
+      hp["httppoll<br/>polling + long-poll"]
+    end
+    gw["Device gateway"]
+    dom["Domain services<br/>devices, pins, telemetry, commands, ota"]
+    store["Store"]
+    api["REST + live API (chi)"]
+    mqtt & ws & hp -- "one internal Message type" --> gw
+    gw <--> dom
+    dom --> store
+    api <--> dom
+  end
+
+  dtr <-- "MQTT" --> mqtt
+  dtr <-- "WebSocket" --> ws
+  dtr <-- "HTTP" --> hp
+  store --> pg[("PostgreSQL")]
+  api <-- "REST + WebSocket" --> ui["React dashboard"]
 ```
 
 ## Design principles: CUPID
@@ -92,6 +110,25 @@ server/
 4. The device executes the command, then sends `ack` and an `event`.
 5. The adapter decodes them into `Message`s, and `gateway` routes them to `commands` (ack) and `pins` (reported value).
 6. The service that stored the change publishes it to `live.Hub`, and the `api` live socket pushes it to every dashboard tab in the org.
+
+```mermaid
+sequenceDiagram
+  participant UI as Dashboard
+  participant API as api
+  participant C as commands / pins
+  participant GW as gateway + adapter
+  participant D as Device
+  UI->>API: POST /api/v1/devices/{id}/commands (pin.write)
+  API->>C: validate against board profile
+  C->>C: store desired value, queue command with expiry
+  C->>GW: hand to the device's live session
+  GW->>D: cmd
+  D->>D: execute
+  D->>GW: ack, event
+  GW->>C: ack to commands, reported value to pins
+  C-->>API: publish to live.Hub
+  API-->>UI: live socket push to every tab in the org
+```
 
 If the device is offline, the command waits in Postgres until the device reconnects or the command expires.
 
