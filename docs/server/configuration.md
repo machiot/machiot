@@ -11,7 +11,7 @@ Configuration is loaded once at startup into a typed `Config` struct and provide
 
 **Secrets** (database URL with password, TLS keys) must come from environment variables or files, never from a committed config file. Keys ending in `_file` read their value from the named file, which works with Docker and Kubernetes secrets.
 
-Keys are implemented as the features that use them land. `machiotd config print` lists the keys the running version knows; it currently implements `server.*` (without `server.tls` reloading), `db.*`, `transport.mqtt.enabled`, `transport.mqtt.addr`, `transport.ws.enabled`, `transport.httppoll.enabled`, `transport.httppoll.max_wait`, `transport.httppoll.max_batch`, `devices.offline_after`, `devices.provisioning_token_ttl`, `auth.session_ttl`, `auth.require_2fa` and `log.*`.
+`machiotd config print` lists the keys the running version knows.
 
 ## Commands
 
@@ -23,9 +23,9 @@ Keys are implemented as the features that use them land. `machiotd config print`
 | `machiotd config validate` | Validate configuration and exit |
 | `machiotd device add --board <id> [--name <n>]` | Issue a one-time provisioning token |
 | `machiotd device list` / `machiotd device revoke <id>` | List devices / revoke a device |
-| `machiotd cmd send <device-id> <command> [args-json] [--ttl <d>] [--wait 10s]` | Send a command (`pin.read`, `pin.write`, `pin.mode`, `pwm.set`, `config.set`, `reboot`, `ping`) and print the ack and, for a pin, its reported state. `--ttl` defaults to `commands.default_ttl`. Exits 1 on a non-`ok` ack or no ack within `--wait`; `--wait 0` only queues it |
+| `machiotd cmd send <device-id> <command> [args-json] [--ttl <d>] [--wait 10s]` | Send a command (`pin.read`, `pin.write`, `pin.mode`, `pwm.set`, `config.set`, `reboot`, `ping`, `i2c.scan`, `i2c.xfer`) and print the ack and, for a pin, its reported state. `--ttl` defaults to `commands.default_ttl`. Exits 1 on a non-`ok` ack or no ack within `--wait`; `--wait 0` only queues it |
 | `machiotd user add --email <e> [--role viewer]` | Add a user to the default organisation (`owner`, `admin`, `operator` or `viewer`). On a terminal it asks for the password twice without echo; otherwise it reads the first line of stdin. There is no `--password` flag, so the password never lands in shell history |
-| `machiotd user reset-2fa` | `--email` (required) | Turns 2FA off for that user in the default organisation and records `totp_disabled`. Prints `2FA reset for user <id> (<email>)`; exit 1 for an unknown email |
+| `machiotd user reset-2fa --email <e>` | Turns 2FA off for that user in the default organisation and records `totp_disabled`. Prints `2FA reset for user <id> (<email>); they sign in with their password and can set it up again`; exit 1 for an unknown email |
 | `machiotd --version` | Print the version |
 
 `machiotd serve` shuts down gracefully on Ctrl+C or SIGTERM. `machiotd cmd send` stops waiting on Ctrl+C; the command stays queued until its expiry.
@@ -129,8 +129,8 @@ machiotd and fwbuild must come from the same release. machiotd compares the two 
 
 | Key | Default | Description |
 |---|---|---|
-| `limits.device_msgs_per_sec` | `20` | Per-device uplink rate limit, applied by the gateway to each connection on every transport; messages over it are dropped (one warning per burst). `0` or less disables it |
-| `limits.device_burst` | `40` | Burst allowance for the same limit; values below 1 count as 1 |
+| `limits.device_msgs_per_sec` | `20` | Per-device uplink rate limit, applied by the gateway to each connection on every transport; messages over it are dropped (one warning per burst). Must be at least 1; the limit cannot be disabled, so set a high value instead |
+| `limits.device_burst` | `40` | Burst allowance for the same limit; must be at least 1 |
 | `limits.max_envelope_bytes` | `4096` | Maximum envelope size; may only be lowered |
 | `limits.api_requests_per_min` | `600` | REST limit per API token, and per signed-in user across their browser sessions: this many at once, then this many a minute. Over it: `429 rate_limited` with `Retry-After`. Sign-in, 2FA and token management are limited by `login_attempts_per_min` only |
 | `limits.login_attempts_per_min` | `10` | Per-IP limit on sign-in and device provisioning attempts, and on failed API tokens: this many at once, then this many a minute. Over it: `429 rate_limited` with `Retry-After` |
@@ -143,7 +143,6 @@ machiotd and fwbuild must come from the same release. machiotd compares the two 
 | `log.format` | `json` | `json` or `text` |
 | `metrics.enabled` | `true` | Serve Prometheus metrics at `/metrics` on `metrics.addr` |
 | `metrics.addr` | `127.0.0.1:9090` | Listener for metrics only; required while enabled. Metrics are never served on the public listener, because they count every organisation's devices. |
-| `otel.endpoint` | — | OTLP endpoint for traces; tracing disabled if unset |
 
 ## Example
 

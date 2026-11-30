@@ -2,7 +2,7 @@
 
 The firmware follows an adaptation of NASA/JPL's **"The Power of 10: Rules for Developing Safety-Critical Code"** (G. J. Holzmann, 2006), plus IoT-specific practices. Devices drive physical outputs, so a firmware fault can damage equipment. These rules make the firmware's behaviour bounded and analysable.
 
-The rules apply to all code in `firmware/lib/` and `firmware/examples/`. Third-party libraries that break them are recorded in [deviations](deviations.md).
+The rules apply to all code in `firmware/lib/` and `firmware/src/`. Third-party libraries that break them are recorded in [deviations](deviations.md).
 
 ## The ten rules
 

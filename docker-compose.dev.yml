@@ -4,7 +4,7 @@
 #   Database and machiotd in Docker (dev mode: plain HTTP on 8443, plain MQTT on 1883):
 #     docker compose -f docker-compose.dev.yml --profile app up -d --build
 #     docker compose -f docker-compose.dev.yml logs -f machiotd
-#     docker compose -f docker-compose.dev.yml exec machiotd machiotd user add --email you@example.com
+#     docker compose -f docker-compose.dev.yml exec machiotd machiotd user add --email you@example.com --role owner
 #   Real boards on your LAN: put these in a .env next to this file (git-ignored), then up again;
 #   flash a firmware built with -DIOT_ALLOW_PLAINTEXT=1 (see "Real boards on the dev stack" in docs/firmware/porting-a-board.md).
 #     MACHIOT_PUBLIC_URL=http://<this PC's LAN IP>:8443

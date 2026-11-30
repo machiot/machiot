@@ -11,7 +11,7 @@ Images are signed with ECDSA P-256 over SHA-256 ([security](../security.md#ota-i
 
 ## Signing and uploading
 
-    go run ./server/cmd/machiotsign sign -key ota-signing.pem .pio/build/esp32-devkit/firmware.bin
+    go run ./server/cmd/machiotsign sign -key ota-signing.pem .pio/build/esp32-standard/firmware.bin
     curl -H "Authorization: Bearer $TOKEN" -H "X-Signature: $(cat firmware.bin.sig)" \
       --data-binary @firmware.bin "https://iot.example.com/api/v1/firmware?board=esp32-devkit&version=1.2.0"
 
@@ -53,7 +53,7 @@ image and its hello reports `reset: "ota"` (`rolled_back`).
 
 Set the version with `IOT_FW_VERSION`, never by editing `kFw`: `PLATFORMIO_BUILD_FLAGS="'-DIOT_FW_VERSION=\"1.2.3\"'" pio run -e esp32-standard`, or `python scripts/release.py build <tag> <out>` for a release. It must equal the uploaded `version` (at most 31 characters); a mismatch reads as a rollback. ESP32 uses
 the two `min_spiffs.csv` app slots. ESP8266 copies its sketch to free flash first, so on a 4 MB board each
-image and backup must fit before the filesystem, about 1 MB max. nodemcuv2 uses `eagle.flash.4m1m.ld`; current images are about 525-535 KB.
+image and backup must fit before the filesystem, about 1 MB max. nodemcuv2 uses `eagle.flash.4m2m.ld`; current images are about 525-535 KB.
 
 ## Release images
 

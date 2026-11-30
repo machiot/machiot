@@ -23,7 +23,7 @@ Device features are never edition-gated. A device behaves the same against eithe
 ```
 Machiot (public)                         Machiot Enterprise (private)
   server/  ── Go module ────────────────►   imports core, adds Fx modules:
-             server/pkg = extension API       tenancy, sso, scim, audit, billing, allowlist
+             public Go extension API (planned) tenancy, sso, scim, audit export, billing, allowlist
   web/     ── npm package ──────────────►   imports core app shell, registers extensions:
              extension registry               org switcher, SSO settings, audit, billing, theming
   firmware/, profiles/, spec/, docs/        (unchanged — same firmware for both editions)
@@ -33,7 +33,7 @@ Machiot (public)                         Machiot Enterprise (private)
 
 1. **No edition conditionals in the core.** There is no `if saas` anywhere. The edition is decided by which Fx modules and frontend extensions are composed.
 2. **The core is tenant-aware.** Every table has `org_id` and Row-Level Security. Community creates one default organisation at first start and uses it for everything.
-3. **Extension points are public API.** `server/pkg/` and the frontend extension registry follow SemVer. Breaking them requires a major version.
+3. **Extension points are public API.** The frontend extension registry (`web/src/extensions.ts`) is the extension surface today. The Go side has none yet: the server composes its modules in `server/internal/app`, which another module cannot import. A public package for it is planned (see the [roadmap](roadmap.md)). Until it ships, the Go interfaces may change.
 4. **SaaS needs are met by adding extension points, not by forking.** If the SaaS edition needs a hook the core lacks, the hook is added to the core in a generic form useful to any integrator.
 
 ### Server composition
@@ -42,17 +42,19 @@ The Community binary (`server/cmd/machiotd`) composes the core modules:
 
 ```go
 fx.New(
-    config.Module, store.Module, orgs.Module, auth.Module,
-    devices.Module, pins.Module, commands.Module, telemetry.Module, ota.Module,
-    gateway.Module, broker.Module, ws.Module, httppoll.Module, api.Module,
+    store.Module, orgs.Module, live.Module, devices.Module, pins.Module,
+    commands.Module, telemetry.Module, alerts.Module, ota.Module, loops.Module,
+    fwbuild.Module, deploys.Module, gateway.Module, metrics.Module,
+    mqtt.Module, ws.Module, httppoll.Module, audit.Module, users.Module,
+    api.Module, openapi.Module, httpserver.Module,
 ).Run()
 ```
 
-The SaaS binary composes the same list plus its own modules (for example `tenancy.Module`, `sso.Module`, `audit.Module`), which register through interfaces exported from `server/pkg`, such as route registration, auth providers, event sinks and org resolvers.
+(`server/internal/app/app.go` has the real list, with the config and logger wiring.) The SaaS binary is meant to compose the same list plus its own modules (for example `tenancy.Module`, `sso.Module`), which would register through interfaces exported from a public package: route registration, auth providers, event sinks and org resolvers. None of these interfaces exist yet.
 
 ### Frontend composition
 
-The core `web/` exports its app shell and an extension registry (`registerRoutes`, `registerNavItems`, `registerSettingsPanels`). The SaaS frontend imports the core package and registers its additions before mounting.
+The core `web/` has an extension registry (`registerRoutes`, `registerNavItems`, `registerSettingsPanels` in `web/src/extensions.ts`). The SaaS frontend is meant to import the core package and register its additions before mounting.
 
 ## Licence
 

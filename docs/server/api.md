@@ -34,8 +34,8 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | 422 | `unknown_board` | Board not in the board registry |
 | 422 | `invalid_bus` | I²C bus pins or speed not offered by the board, a missing `sda`, `scl` or `hz`, or a bus pin with a desired mode other than `input`; `message` names it |
 | 422 | `device_mismatch` | A valid command the device cannot run: an `i2c.*` command with the bus off or on a board without one, a pin command on a bus pin, an `i2c.xfer` over the board's `max_xfer`, or a command envelope over its `max_envelope` |
-| 422 | `invalid_device` | I²C device address outside 8 to 119, a driver other than `ssd1306`, or a board without an I²C bus; `message` names it |
-| 422 | `invalid_text` | More than 8 lines, or a line over 21 characters; `message` says which |
+| 422 | `invalid_device` | I²C device address outside 8 to 119, a driver other than `ssd1306`, `hd44780`, `ads1115`, `ds3231` or `at24c32`, or a board without an I²C bus; `message` names it |
+| 422 | `invalid_text` | Too many lines, or a line too long: over 8 lines of 21 characters on an SSD1306, over 4 lines of 20 characters on an HD44780; `message` says which |
 | 429 | `rate_limited` | Over the request limit; see `Retry-After` |
 
 ## Devices
@@ -63,7 +63,7 @@ While the I²C bus is on, its two pins are always in the list, with `"reserved":
 
 `pin.write` and `pwm.set` reach the device, but they change the stored desired value only when the pin is already in `output` or `pwm` mode. Send `pin.mode` first.
 
-A device whose build was made without a feature answers a command that needs it with 409 `feature_absent`. A loop build, for one, has no `gpio`, so `pin.write`, `pin.mode` and `pwm.set` get 409 until a build with the pins is deployed (see [Loops](#loops) and [Deploys](#loops)).
+A device whose build was made without a feature answers a command that needs it with 409 `feature_absent`. A loop build, for one, has no `gpio`, so `pin.write`, `pin.mode` and `pwm.set` get 409 until a build with the pins is deployed (see [Loops](#loops) and [Deploys](#deploys)).
 
 `Command`: `{"id", "device_id", "name", "args", "status", "reason", "result", "exp", "created_by", "created_at", "acked_at", "attempts"}`. `status` moves from `pending` to `ok`, `rejected`, `error` or `expired`. `created_by` is `token:<id>` or `user:<id>`. Command names and their `args` are in [the protocol](../protocol.md#4-commands) §4; `ttl_seconds` defaults to `commands.default_ttl` and may not exceed `commands.max_ttl`.
 
@@ -100,13 +100,13 @@ A change closes the device's connection, and the device gets the new bus when it
 | `PATCH /api/v1/devices/{id}/i2c/devices/{addr}` `{"stream_ms", "range"}` | Operator, `commands:write` | `200 I2CDevice`; 409 `bus_off`; 422 `invalid_stream`, `not_streamable` or `job_limit` |
 | `POST /api/v1/devices/{id}/i2c/devices/{addr}/text` `{"lines": [string]}` | Operator, `commands:write` | `201 {"commands": [Command]}`; 422 `invalid_text` or `device_mismatch` |
 
-`I2CDevice`: `{"addr", "driver", "inited", "stream_ms", "range", "created_at"}`. `addr` is the 7-bit address in decimal (an SSD1306 is usually 60, 0x3C). The only `driver` is `ssd1306`, a 128×64 OLED. `inited` is true once the display has acked its power-on sequence. It turns false whenever the device reconnects, because a reconnect may follow a power cycle.
+`I2CDevice`: `{"addr", "driver", "inited", "stream_ms", "range", "created_at"}`. `addr` is the 7-bit address in decimal (an SSD1306 is usually 60, 0x3C). The `driver` is `ssd1306` (a 128×64 OLED), `hd44780` (a character LCD), `ads1115` (an ADC), `ds3231` (a clock) or `at24c32` (an EEPROM); [I²C](../i2c.md) describes each. `inited` is true once the display has acked its power-on sequence. It turns false whenever the device reconnects, because a reconnect may follow a power cycle.
 
 Attaching needs a board with an I²C bus, but not a bus that is on. Detaching, or turning the bus off, leaves the display as it is. Attach and detach are in the audit log as `i2c_device_attached` and `i2c_device_detached`.
 
 `PATCH` sets an ADS1115's stream. `stream_ms` is the sample period, 100–60000, or `null` to stop. `range` is the PGA code 0–5, for a full scale of 6.144, 4.096, 2.048, 1.024, 0.512 or 0.256 V; the default is 1. A field left out keeps its value. Turning a stream on needs the bus on (409 `bus_off`). A display gives 422 `not_streamable`, a bad value 422 `invalid_stream`, and streams that would break the board's job limits (protocol §3.2) 422 `job_limit`. Turning the bus off, or detaching the chip, stops its stream. The board then sends the four channels, which are stored as telemetry `ads1115.0x48.a0` … `a3` in volts (0x48 is the address in hex). A failed read raises an `i2c_read` alert. Changes are in the audit log as `i2c_stream_set`.
 
-`text` draws up to 8 lines of up to 21 characters in a 5×7 font, line 1 at the top. Characters outside printable ASCII draw as `?`. An empty or missing `lines` clears the display. The frame is sent as `i2c.xfer` commands, so the bus must be on (422 `device_mismatch` otherwise). It is one command on the ESP32 and two on the ESP8266, whose envelope limit is smaller. While `inited` is false, each command starts with the display's power-on sequence. If a later command cannot be created, the earlier ones stay queued and the error is returned.
+`text` works on an `ssd1306` and an `hd44780`; any other driver is 422 `invalid_text`. On an SSD1306 it draws up to 8 lines of up to 21 characters in a 5×7 font, line 1 at the top. On an HD44780 it writes up to 4 lines of up to 20 characters, and the optional `"backlight"` (a boolean, default `true`) turns the backlight on or off. Characters outside printable ASCII draw as `?`. An empty or missing `lines` clears the display. The frame is sent as `i2c.xfer` commands, so the bus must be on (422 `device_mismatch` otherwise). An SSD1306 frame is one command on the ESP32 and two on the ESP8266, whose envelope limit is smaller; an HD44780 text is one command. While `inited` is false, each command starts with the display's power-on sequence. If a later command cannot be created, the earlier ones stay queued and the error is returned.
 
 ## Loops
 
@@ -119,12 +119,17 @@ Attaching needs a board with an I²C bus, but not a bus that is on. Detaching, o
 | `POST /api/v1/devices/{id}/loop/stop` | Operator, `commands:write` | `200 Loop`; stores `run` false and sends `loop.stop` |
 | `PUT /api/v1/devices/{id}/loop/params/{name}` `{"value"}` | Operator, `commands:write` | `200 Loop`; 404 for an unknown name, 400 outside its `min`..`max` |
 | `DELETE /api/v1/devices/{id}/loop` | Operator, `commands:write` | `204`; drops the stored loop and sends `loop.stop`, unless the device's build has no loop feature |
-| `POST /api/v1/devices/{id}/deploys` `{"recipe", "loop"?}` | Operator, `ota:write` | `202 Deploy`; builds and flashes the device; 400 `invalid_recipe`, 409 `deploy_running`, `dev_version` or `no_loop`, 422 `compile_failed`, 503 `deploys_off` |
-| `GET /api/v1/devices/{id}/deploy` | Viewer, `devices:read` | `200 Deploy`, the device's latest; 404 when it has none |
-
+| 
 The loop run, stop and param routes, like the commands, answer 409 `feature_absent` when the device's build was made without the loop feature. Its hello `caps` say which features it has.
 
 `Loop`: `{"device_id", "graph", "run", "params", "slots", "source_id", "firmware_id", "reported_id", "reported_state", "reported_r", "updated_by", "updated_at", "warnings"?}`. `run` is what you asked for (a first save leaves it true); `reported_*` is what the device last said. `params` lists each PARAM node as `{"name", "value", "default", "min", "max"}` in PARAM order. A deploy keeps a value when a PARAM of the same name is still in range, and otherwise takes the new default.
+
+## Deploys
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `POST /api/v1/devices/{id}/deploys` `{"recipe", "loop"?}` | Operator, `ota:write` | `202 Deploy`; builds and flashes the device; 400 `invalid_recipe`, 409 `deploy_running`, `dev_version` or `no_loop`, 422 `compile_failed`, 503 `deploys_off` |
+| `GET /api/v1/devices/{id}/deploy` | Viewer, `devices:read` | `200 Deploy`, the device's latest; 404 when it has none |
 
 `Deploy`: `{"id", "device_id", "recipe", "loop", "version", "stage", "log_tail", "error"?, "created_by", "created_at", "updated_at"}`. `stage` moves through `queued`, `building`, `signing`, `flashing`, `verifying` to `done`, or ends at `failed` with `error`. A deploy that is still unfinished 60 minutes after it was created fails with `error` `timeout`, and a rollout it started is cancelled. Only one deploy per device runs at a time.
 
@@ -233,13 +238,29 @@ Owners and admins only, and only with a browser session: API tokens cannot manag
 
 `User`: `{"id", "org_id", "email", "role", "totp_enabled", "created_at"}`. Rules: you cannot change or delete yourself; the owner cannot be changed or deleted; setting someone's role to `owner` transfers ownership, which only the owner can do, and makes the old owner an admin.
 
+## Sessions and health
+
+| Method and path | Reply |
+|---|---|
+| `POST /api/v1/auth/login` | Signs in; sets the session cookie |
+| `POST /api/v1/auth/logout` | `204`; ends the session |
+| `GET /api/v1/auth/me` | `200`, the current session and user |
+| `GET /api/v1/security-events?before=…&limit=…` | Admin, browser session only. `200 {"events": [...], "next"}`; `limit` is 1 to 100 |
+| `GET /healthz` | `200 ok` when the database answers, otherwise `503`. No sign-in |
+
+`/grafana/*` proxies to `grafana.url` for signed-in users and answers `404` when that key is empty.
+
 ## Two-factor and API tokens
 
-These routes need a browser session and re-check the caller's password, so a stolen session cookie cannot enroll 2FA, mint a token or change the password.
+These routes need a browser session. Setup, token creation, disabling 2FA and the password change re-check the caller's password, so a stolen session cookie cannot enroll 2FA, mint a token or change the password.
 
 | Method and path | Reply |
 |---|---|
 | `POST /api/v1/auth/2fa/setup` `{"password"}` | `200 {"secret", "otpauth_url"}`; 2FA is not on until `POST /api/v1/auth/2fa/enable` |
+| `POST /api/v1/auth/2fa/enable` `{"code"}` | `204`; turns 2FA on after a valid code from the authenticator |
+| `POST /api/v1/auth/2fa/disable` `{"password", "code"}` | `204`; turns 2FA off |
+| `GET /api/v1/tokens` | `200 {"tokens": [...]}` (browser session only; no password) |
+| `DELETE /api/v1/tokens/{id}` | `204`; revokes the token (browser session only; no password) |
 | `POST /api/v1/tokens` `{"name", "scopes", "expires_in_days", "password"}` | `201 {"token", "secret"}` |
 | `POST /api/v1/auth/password` `{"current", "code", "new"}` | `204` and a new session cookie; signs out your other sessions, keeps API tokens; `code` is required while 2FA is on; 400 `weak_password`; 401 `totp_required` or `invalid_credentials`; 429 `rate_limited` (its own limit, the same size as sign-in's) |
 
