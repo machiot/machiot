@@ -65,11 +65,11 @@ export function AppShell() {
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" render={<Link to="/devices" />}>
-                <span className="flex size-8 shrink-0 items-center justify-center text-sidebar-primary">
-                  <Mark className="size-7!" />
+              <SidebarMenuButton size="lg" className="h-14 gap-2.5" render={<Link to="/devices" />}>
+                <span className="flex size-9 shrink-0 items-center justify-center text-sidebar-primary group-data-[collapsible=icon]:size-8">
+                  <Mark className="size-full!" />
                 </span>
-                <Wordmark className="h-3.5! w-auto! text-sidebar-accent-foreground" />
+                <Wordmark className="h-5! w-auto! text-sidebar-accent-foreground" />
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
