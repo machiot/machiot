@@ -30,6 +30,9 @@ SolidCompression=yes
 WizardStyle=modern
 ; The setup file's own icon. The shortcuts take machiotd.exe's, embedded from server/cmd/machiotd/machiotd.rc.
 SetupIconFile=machiot.ico
+; Side panel of the Welcome and Finish pages, and the header icon of the others. Setup picks the size for the screen's scaling.
+WizardImageFile=wizard-side.bmp,wizard-side-2x.bmp
+WizardSmallImageFile=wizard-small.bmp,wizard-small-2x.bmp
 UninstallDisplayIcon={app}\machiotd.exe
 
 [Files]
