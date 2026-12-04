@@ -1,5 +1,6 @@
 import { createRoute, type ErrorComponentProps } from '@tanstack/react-router'
 import { ApiError } from '@/api/client'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { devicesQuery } from '@/api/devices'
 import { firmwareQuery, jobsQuery, rolloutQuery, rolloutsQuery } from '@/api/ota'
 import { authedRoute } from '@/app/root'
@@ -11,7 +12,11 @@ import { RolloutPage } from './RolloutPage'
 function Missing(what: string) {
   return function OtaError({ error }: ErrorComponentProps) {
     const gone = error instanceof ApiError && error.status === 404
-    return <p role="alert">{gone ? `No such ${what}.` : error.message}</p>
+    return (
+      <Alert variant="error">
+        <AlertDescription>{gone ? `No such ${what}` : error.message}</AlertDescription>
+      </Alert>
+    )
   }
 }
 

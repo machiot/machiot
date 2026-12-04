@@ -72,7 +72,7 @@ export function DisplayCard({ deviceId, addr, driver, on, canWrite }: Props) {
           <Monitor aria-hidden className="size-4 text-muted-foreground" />
           {name}
         </CardTitle>
-        <CardDescription>{lcd ? `${size.lines} lines of ${size.chars} characters.` : '128×64 OLED, previewed in its own font.'}</CardDescription>
+        <CardDescription>{lcd ? `${size.lines} lines of ${size.chars} characters` : '128×64 OLED, previewed in its own font'}</CardDescription>
         {canWrite && (
           <CardAction>
             <Button size="sm" variant="destructive-outline" disabled={detach.isPending} onClick={() => detach.mutate(addr)}>

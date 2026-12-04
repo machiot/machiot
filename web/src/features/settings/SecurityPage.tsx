@@ -34,7 +34,7 @@ function SecurityLog() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="font-semibold text-2xl">Security log</h1>
+        <h1 className="font-medium text-2xl">Security log</h1>
         <p className="text-muted-foreground text-sm">
           Sign-ins, 2FA, tokens, users, devices and OTA, newest first. Nobody can edit or delete entries.
         </p>
@@ -43,7 +43,7 @@ function SecurityLog() {
         <Empty className="rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon"><ScrollText /></EmptyMedia>
-            <EmptyTitle>No events yet.</EmptyTitle>
+            <EmptyTitle>No events yet</EmptyTitle>
           </EmptyHeader>
         </Empty>
       ) : (

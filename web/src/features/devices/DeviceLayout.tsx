@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Presence } from './Presence'
 import { version } from '@/lib/format'
+import { useConfirm } from '@/hooks/use-confirm'
 
 // A tab with cap shows only when the running image reports it, or its board profile lists it before the
 // first hello. Loop keys on the profile instead: a direct image reports no loop cap, and the
@@ -24,6 +25,7 @@ const tabs = [
 
 export function DeviceLayout({ id }: { id: string }) {
   const { data: d } = useSuspenseQuery(deviceQuery(useOrgId(), id))
+  const confirm = useConfirm()
   const reboot = useSendCommand(id)
   const session = useSession()
   const canReboot = hasRole(session, 'operator') && d.status !== 'revoked'
@@ -36,8 +38,9 @@ export function DeviceLayout({ id }: { id: string }) {
   )
   return (
     <section className="space-y-4">
+      {confirm.dialog}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="font-semibold text-2xl">{d.name || d.id}</h1>
+        <h1 className="font-medium text-2xl">{d.name || d.id}</h1>
         <Presence device={d} />
         <p className="w-full text-muted-foreground text-sm sm:w-auto">
           {boardOf(d.board)?.name ?? d.board} · firmware {d.fw_version ? version(d.fw_version) : 'unknown'}
@@ -48,7 +51,7 @@ export function DeviceLayout({ id }: { id: string }) {
             variant="outline"
             className="ml-auto"
             disabled={reboot.isPending}
-            onClick={() => window.confirm(`Reboot ${d.name || d.id}?`) && reboot.mutate({ name: 'reboot' })}
+            onClick={async () => (await confirm.ask({ title: `Reboot ${d.name || d.id}?`, action: 'Reboot' })) && reboot.mutate({ name: 'reboot' })}
           >
             Reboot
           </Button>
@@ -59,13 +62,13 @@ export function DeviceLayout({ id }: { id: string }) {
           </Alert>
         )}
       </header>
-      <nav aria-label="Device" className="flex gap-1 border-b text-sm">
+      <nav aria-label="Device" className="flex gap-1 overflow-x-auto text-sm shadow-[inset_0_-1px_0_var(--color-border)] [scrollbar-width:none]">
         {shown.map((t) => (
           <Link
             key={t.to}
             to={t.to}
             params={{ id }}
-            className="-mb-px border-b-2 border-transparent px-3 pt-1 pb-2.5 font-medium text-muted-foreground transition-colors hover:text-foreground data-[status=active]:border-primary data-[status=active]:text-foreground"
+            className="shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 pt-1 pb-2.5 font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[status=active]:border-gold dark:data-[status=active]:border-signal data-[status=active]:text-foreground"
           >
             {t.label}
           </Link>

@@ -42,7 +42,7 @@ export function RtcCard({ deviceId, addr, on, canWrite }: Props) {
           <Clock aria-hidden className="size-4 text-muted-foreground" />
           {name}
         </CardTitle>
-        <CardDescription>Real-time clock, in this browser's local time.</CardDescription>
+        <CardDescription>Real-time clock, in this browser's local time</CardDescription>
         {canWrite && (
           <CardAction>
             <Button size="sm" variant="destructive-outline" disabled={detach.isPending} onClick={() => detach.mutate(addr)}>
@@ -56,7 +56,7 @@ export function RtcCard({ deviceId, addr, on, canWrite }: Props) {
           {tiles.map(([label, v]) => (
             <div key={label} className={v === undefined ? 'rounded-xl border border-dashed bg-muted/30 p-3' : 'rounded-xl border bg-card p-3'}>
               <dt className="font-medium text-muted-foreground text-xs">{label}</dt>
-              <dd className="font-mono font-semibold text-lg tabular-nums">{v ?? '—'}</dd>
+              <dd className="font-mono font-medium text-lg tabular-nums">{v ?? '—'}</dd>
             </div>
           ))}
         </dl>

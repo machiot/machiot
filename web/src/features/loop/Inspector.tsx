@@ -34,7 +34,7 @@ export function Inspector({ node, board, deviceId, canEdit, onChange, onDelete }
       <div>
         <h3 className="font-medium">{titleOf(type)}</h3>
         {opByName[type] && <p className="text-muted-foreground text-xs">{opByName[type].hint}</p>}
-        <p className="font-mono text-muted-foreground text-[10px]">{type} · {node.id}</p>
+        <p className="font-mono text-muted-foreground text-[11px]">{type} · {node.id}</p>
       </div>
       <div className="space-y-1">
         <Label htmlFor="loop-label">Label</Label>

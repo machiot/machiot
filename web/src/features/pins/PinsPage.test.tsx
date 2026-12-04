@@ -43,7 +43,7 @@ it('shows reported against desired, reserved pins, and a pending badge that clea
 it('says when the device does not exist', async () => {
   server([])
   renderApp('/devices/nope')
-  expect(await screen.findByRole('alert')).toHaveTextContent('No such device.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('No such device')
 })
 
 it('greys out the bus pins the server reserves', async () => {

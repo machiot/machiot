@@ -49,7 +49,7 @@ export function HealthPage({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <Vitals deviceId={id} keys={keys} />
-      <div className="grid items-start gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
         <Tasks deviceId={id} keys={keys} />
         <Events deviceId={id} />
       </div>
@@ -81,7 +81,7 @@ function Vitals({ deviceId, keys }: { deviceId: string; keys: string[] }) {
               <Icon aria-hidden className="size-4" />
               {label}
             </span>
-            <span className="font-semibold text-2xl tabular-nums">{v === undefined ? '—' : metric(key).format(v)}</span>
+            <span className="font-medium font-mono text-2xl tabular-nums">{v === undefined ? '—' : metric(key).format(v)}</span>
             <span className="text-muted-foreground text-xs">{note || ' '}</span>
           </Card>
         )
@@ -99,7 +99,7 @@ function Tasks({ deviceId, keys }: { deviceId: string; keys: string[] }) {
     <Card className="lg:col-span-3">
       <CardHeader>
         <CardTitle>Tasks</CardTitle>
-        <CardDescription>What the device's scheduler runs, from its latest report.</CardDescription>
+        <CardDescription>What the device's scheduler runs, from its latest report</CardDescription>
       </CardHeader>
       <CardPanel className="px-0 pb-2">
         {tasks.length === 0 ? (
@@ -108,7 +108,7 @@ function Tasks({ deviceId, keys }: { deviceId: string; keys: string[] }) {
               <EmptyMedia variant="icon">
                 <Gauge />
               </EmptyMedia>
-              <EmptyTitle>No task reports yet.</EmptyTitle>
+              <EmptyTitle>No task reports yet</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -181,30 +181,32 @@ function PeriodControl({ deviceId, name, limit }: { deviceId: string; name: stri
           : `${cmd.status}: ${cmd.reason?.replace(/_/g, ' ') || 'no reason given'}`
   return (
     <form onSubmit={submit} noValidate className="flex flex-wrap items-center gap-2 py-1">
-      <Input
-        name="v"
-        type="number"
-        required
-        min={limit.min_ms}
-        max={limit.max_ms}
-        aria-label={`Period of ${taskName(name)} (ms)`}
-        title={`Between ${duration(limit.min_ms)} and ${duration(limit.max_ms)}`}
-        placeholder={`${limit.min_ms}–${limit.max_ms}`}
-        className="w-28"
-      />
-      <span className="text-muted-foreground">ms</span>
-      <Button size="sm" variant="outline" type="submit">
-        Set
-      </Button>
+      <div className="flex shrink-0 items-center gap-2">
+        <Input
+          name="v"
+          type="number"
+          required
+          min={limit.min_ms}
+          max={limit.max_ms}
+          aria-label={`Period of ${taskName(name)} (ms)`}
+          title={`Between ${duration(limit.min_ms)} and ${duration(limit.max_ms)}`}
+          placeholder={`${limit.min_ms}–${limit.max_ms}`}
+          className="w-36"
+        />
+        <span className="text-muted-foreground">ms</span>
+        <Button size="sm" variant="outline" type="submit">
+          Set
+        </Button>
+      </div>
       {outcome && (
-        <span role="status" className={cmd?.status === 'ok' ? 'text-muted-foreground' : 'text-destructive'}>
-          {outcome}
-        </span>
+        <Alert variant={cmd?.status === 'ok' ? 'success' : 'error'} role="status" className="basis-full">
+          <AlertDescription>{outcome}</AlertDescription>
+        </Alert>
       )}
       {send.isError && (
-        <span role="alert" className="text-destructive">
-          {send.error.message}
-        </span>
+        <Alert variant="error" className="basis-full">
+          <AlertDescription>{send.error.message}</AlertDescription>
+        </Alert>
       )}
     </form>
   )
@@ -226,7 +228,7 @@ function Events({ deviceId }: { deviceId: string }) {
     <Card className="lg:col-span-2">
       <CardHeader>
         <CardTitle render={<h2 />}>Events</CardTitle>
-        <CardDescription>Alerts raised for this device.</CardDescription>
+        <CardDescription>Alerts raised for this device</CardDescription>
         {open > 0 && (
           <CardAction>
             <Badge variant="warning">{open} open</Badge>
@@ -240,7 +242,7 @@ function Events({ deviceId }: { deviceId: string }) {
               <EmptyMedia variant="icon">
                 <Inbox />
               </EmptyMedia>
-              <EmptyTitle>No events.</EmptyTitle>
+              <EmptyTitle>No events</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -293,12 +295,12 @@ function Charts({ deviceId, keys }: { deviceId: string; keys: string[] }) {
   return (
     <section aria-labelledby="charts" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="charts" className="font-heading font-semibold text-lg">
+        <h2 id="charts" className="font-heading font-medium text-lg">
           Charts
         </h2>
         <RangeSelect value={range} onChange={setRange} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {shown.map((g) => (
           <Chart key={g.keys.join()} deviceId={deviceId} keys={g.keys} range={range} label={g.label} />
         ))}

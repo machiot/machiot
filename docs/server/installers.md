@@ -12,6 +12,14 @@ Each shortcut runs `machiotd --desktop serve` in a terminal window. Closing that
 
 The Linux packages come from GoReleaser (`nfpms` in [`.goreleaser.yaml`](../../.goreleaser.yaml)). The Windows setup ([Inno Setup](../../deploy/installer/windows/machiot.iss)) and the macOS package ([build.sh](../../deploy/installer/macos/build.sh)) come from [`installers.yml`](../../.github/workflows/installers.yml). `release.yml` calls that workflow after GoReleaser. You can also run it by hand for an existing tag. On a pull request that changes the installers, it builds them from a snapshot and keeps them as workflow artifacts.
 
+## Desktop mode
+
+`machiotd --desktop serve` runs its own private PostgreSQL. The first start downloads PostgreSQL 16 into `<user config dir>/machiot` (change it with `--data-dir`), and data and the database password stay there. The browser shows its progress, then asks you to create the owner account (or add it from a second terminal with `machiotd --desktop user add --email you@example.com --role owner`). The dashboard opens in your browser at http://localhost:8444 (`--no-browser` to skip).
+
+In desktop mode, devices connect over TLS to this computer's LAN address (`https://<LAN IP>:8443`, MQTTS on 8883). machiotd makes its own certificate authority in `<data dir>/tls`. To set up a board, use **Add device → Flash over USB** in Chrome or Edge. It builds the firmware on this computer (next paragraph), or, while the builder is not available, downloads the latest firmware release (once; it is then cached). It then flashes the board, gives it the Wi-Fi details, the server address and the CA, and adds it. Allow machiotd through the firewall when your OS asks. Give this computer a fixed LAN address (a DHCP reservation in your router): if the address changes, boards set up earlier can no longer reach it.
+
+Loop deploys and the Firmware tab build firmware. In desktop mode, machiotd runs the firmware builder itself. On the first start it installs, in the background and with progress bars in the dashboard: a private Python (when the computer has no Python 3.9 or newer), PlatformIO into `<data dir>/fwbuild`, and the ESP toolchains (about 1 GB). That takes several minutes once. The builder signs with its own build key in `<data dir>/fwbuild`. Boards flashed over USB from the dashboard accept it; boards flashed with a release image do not, so flash those over USB once. Deploys need a release build of machiotd, not a `dev` one.
+
 ## Signing
 
 The installers are unsigned unless these repository secrets exist. Unsigned, Windows SmartScreen shows "Windows protected your PC" (**More info → Run anyway**). macOS refuses to open the package; right-click it and choose **Open**, or allow it in **System Settings → Privacy & Security**.

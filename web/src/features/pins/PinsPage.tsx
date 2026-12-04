@@ -110,7 +110,7 @@ export function PinsPage({ id }: { id: string }) {
 function Heading({ id, title, note }: { id: string; title: string; note: string }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-3">
-      <h2 id={id} className="font-heading font-semibold text-lg">
+      <h2 id={id} className="font-heading font-medium text-lg">
         {title}
       </h2>
       <span className="text-muted-foreground text-sm">{note}</span>
@@ -158,7 +158,7 @@ function PinCard({ row, board, deviceId, canWrite, selected }: { row: Row; board
           <p className="mt-2 text-muted-foreground">not configured</p>
         ) : (
           <>
-            <p className="mt-2 font-semibold text-xl tabular-nums" aria-label="Value">
+            <p className="mt-2 font-medium font-mono text-xl tabular-nums" aria-label="Value">
               {valueText}
             </p>
             {level !== undefined && (

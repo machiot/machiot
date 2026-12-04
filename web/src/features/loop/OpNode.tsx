@@ -46,7 +46,7 @@ export function OpNodeView({ data, selected }: NodeProps<OpNode>) {
       {(op?.ins.length ?? 0) > 0 && (
         <div className="space-y-0.5 border-t py-1">
           {op!.ins.map((p, i) => (
-            <div key={i} className="relative px-3 text-[10px] text-muted-foreground">
+            <div key={i} className="relative px-3 text-[11px] text-muted-foreground">
               <Handle id={`in${i}`} type="target" position={Position.Left} title={`${p.name}: ${typeName[p.type]}`} className={cn('size-2.5!', dot[p.type])} />
               {p.name}
               {p.optional && ' (optional)'}

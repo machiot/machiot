@@ -1,4 +1,9 @@
-<h1 align="center">Machiot</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/machiot-logo.svg">
+    <img alt="Machiot" src="docs/brand/machiot-logo-light.svg" width="320">
+  </picture>
+</h1>
 
 <p align="center">
   Self-hosted IoT orchestration: control and monitor microcontroller I/O from a web dashboard.
@@ -36,82 +41,29 @@ flowchart LR
   srv --> out["dashboard · REST API · /metrics"]
 ```
 
-## Screenshots
+## Get started
 
-An ESP32 DevKitC connected to desktop mode:
+**New to this?** Follow [Getting started](docs/getting-started.md): install Machiot on your computer, flash an ESP32 over USB from the browser and switch an LED from the dashboard. About 15 minutes, no programming and no terminal.
+
+Other ways to run it:
+
+| | |
+|---|---|
+| **Installers** for Windows, macOS and Linux | On the [releases page](https://github.com/machiot/machiot/releases/latest). The easiest start: see [Getting started](docs/getting-started.md) and [Installers](docs/server/installers.md) |
+| **Docker** (`linux/amd64`, `linux/arm64`) | `docker pull ghcr.io/machiot/machiotd:0.1.0` |
+| **Production server** with PostgreSQL and TLS | [`deploy/compose.yaml`](deploy/compose.yaml), see [Deployment](docs/server/deployment.md) and [Configuration](docs/server/configuration.md) |
+| **Binaries** for Linux, macOS and Windows | On the [releases page](https://github.com/machiot/machiot/releases/latest) |
+| **Firmware images** for every board, signed | In each [firmware release](https://github.com/machiot/machiot/releases?q=firmware). To build your own, see [Porting a board](docs/firmware/porting-a-board.md) |
+| **From source**, for contributors (Go and Docker) | [Running from source](docs/development.md) |
+
+## Screenshots
 
 | | |
 |---|---|
 | ![The fleet: each device's presence, board, firmware and when it was last seen](docs/img/devices.png) | ![Live pin grid with the board's pinout](docs/img/pins.png) |
-| **Devices.** The fleet, live. | **Pins.** Live state of every pin, on the board's pinout. |
-| ![Loop editor: a digital input wired to a digital output, deployed and running](docs/img/loop.png) | ![Add device: flash a board over USB and set its Wi-Fi in one go](docs/img/add-device.png) |
-| **Loop.** Wire inputs to outputs, then build and deploy over the air. | **Add device.** Flash over USB from the browser and set the Wi-Fi. |
-
-## Install
-
-**Docker image** (`linux/amd64`, `linux/arm64`):
-
-```sh
-docker pull ghcr.io/machiot/machiotd:0.1.0
-```
-
-**Installers** for desktop mode, the easiest start: the Windows setup `.exe`, the macOS `.pkg`, and Linux `.deb` and `.rpm` packages are on the [releases page](https://github.com/machiot/machiot/releases/latest). Install, then start **Machiot** from the Start menu, Applications or your app menu. The browser opens, shows the one-time downloads with progress bars, and asks you to create your account. See [Installers](docs/server/installers.md).
-
-**Binaries** for Linux, macOS and Windows are on the [releases page](https://github.com/machiot/machiot/releases/latest).
-
-**Production:** [`deploy/compose.yaml`](deploy/compose.yaml) runs `machiotd` with PostgreSQL and TLS. See [Deployment](docs/server/deployment.md) and [Configuration](docs/server/configuration.md).
-
-**Desktop (no Docker, no database setup):** `machiotd --desktop serve` runs its own private PostgreSQL. The first start downloads PostgreSQL 16 into `<user config dir>/machiot` (change it with `--data-dir`), and data and the database password stay there. The browser shows its progress, then asks you to create the owner account (or add it from a second terminal with `machiotd --desktop user add --email you@example.com --role owner`). The dashboard opens in your browser at http://localhost:8444 (`--no-browser` to skip).
-
-In desktop mode, devices connect over TLS to this computer's LAN address (`https://<LAN IP>:8443`, MQTTS on 8883). machiotd makes its own certificate authority in `<data dir>/tls`. To set up a board, use **Add device → Flash over USB** in Chrome or Edge. It builds the firmware on this computer (see below), or, while the builder is not available, downloads the latest firmware release (once; it is then cached). It then flashes the board, gives it the Wi-Fi details, the server address and the CA, and adds it. Allow machiotd through the firewall when your OS asks. Give this computer a fixed LAN address (a DHCP reservation in your router): if the address changes, boards set up earlier can no longer reach it.
-
-Loop deploys and the Firmware tab build firmware. In desktop mode, machiotd runs the firmware builder itself. On the first start it installs, in the background and with progress bars in the dashboard: a private Python (when the computer has no Python 3.9 or newer), PlatformIO into `<data dir>/fwbuild`, and the ESP toolchains (about 1 GB). That takes several minutes once. The builder signs with its own build key in `<data dir>/fwbuild`. Boards flashed over USB from the dashboard accept it; boards flashed with a release image do not, so flash those over USB once. Deploys need a release build of machiotd, not a `dev` one.
-
-**Firmware:** each [firmware release](https://github.com/machiot/machiot/releases?q=firmware) has signed images for every board. To build your own firmware on the library, see [Porting a board](docs/firmware/porting-a-board.md).
-
-## Quick start (from source)
-
-Requires Go 1.26 and Docker.
-
-```sh
-docker compose -f docker-compose.dev.yml up -d
-export MACHIOT_DB_URL='postgres://machiotd:machiotd@localhost:5432/machiotd?sslmode=disable'
-export MACHIOT_SERVER_PUBLIC_URL='http://localhost:8443'
-export MACHIOT_SERVER_DEV_MODE=true     # dev mode for every machiotd command below (or pass --dev to each)
-# run these three exports in every terminal below
-
-go run ./server/cmd/machiotd serve       # terminal 1: HTTP on :8443, plaintext MQTT on 127.0.0.1:1883
-
-go run ./server/cmd/machiotd device add --board esp32-devkit --name lab-1   # terminal 2: prints a token
-go run ./server/cmd/machiotsim --token <token>   # provisions, saves ./machiotsim.json, connects, prints the device ID
-
-go run ./server/cmd/machiotd cmd send <device-id> pin.mode '{"p":2,"m":"output"}'   # terminal 3
-go run ./server/cmd/machiotd cmd send <device-id> pin.write '{"p":2,"v":1}'
-# command 01J... queued (expires ...)
-# ack: ok result {"v":1}
-# pin 2: output 1 (reported)
-```
-
-Add `--transport ws` or `--transport http` to connect over WebSocket or HTTP polling instead of MQTT.
-
-Restart `machiotsim` without `--token` and it reconnects as the same device from `machiotsim.json` (keep that file private: it holds the device secret). Ctrl+C stops any command; `serve` shuts down gracefully. Without `machiotsim`, a device can provision by hand with `curl -s -X POST http://localhost:8443/v1/device/provision -d '{"token":"<token>","board":"esp32-devkit","fw":"1.0.0"}'`.
-
-Create the owner account, then sign in to the dashboard at http://localhost:8443:
-
-```sh
-go run ./server/cmd/machiotd user add --email you@example.com --role owner   # asks for a password (12+ characters)
-# user 01J... added: you@example.com (owner)
-```
-
-In a script, pipe the password instead: `printf '%s\n' "$PW" | machiotd user add --email you@example.com --role owner`.
-
-The same login works from the REST API:
-
-```sh
-curl -s -c cookies.txt -H 'Content-Type: application/json' \
-  -d '{"email":"you@example.com","password":"<password>"}' http://localhost:8443/api/v1/auth/login
-curl -s -b cookies.txt http://localhost:8443/api/v1/auth/me
-```
+| **Devices.** Every board, online or not, with its firmware. | **Pins.** Switch outputs and read inputs, on the board's pinout. |
+| ![Loop editor: a digital input wired to a digital output](docs/img/loop.png) | ![Add device: flash a board over USB and set its Wi-Fi in one go](docs/img/add-device.png) |
+| **Loop.** Draw what the board does on its own, then deploy it over Wi-Fi. | **Add device.** Flash a board from the browser and set its Wi-Fi. |
 
 ## Supported hardware
 
@@ -140,6 +92,7 @@ There are ten envs in all; [`firmware/platformio.ini`](firmware/platformio.ini) 
 
 | | |
 |---|---|
+| [Getting started](docs/getting-started.md) | Install, flash a board, switch an LED |
 | [Architecture](docs/architecture.md) | System overview and design principles |
 | [Protocol](docs/protocol.md) | Device ↔ server protocol (normative) |
 | [Security](docs/security.md) | Threat model and controls |
@@ -149,7 +102,7 @@ There are ten envs in all; [`firmware/platformio.ini`](firmware/platformio.ini) 
 | [I²C](docs/i2c.md) | Wiring, the I²C tab, adding a chip driver |
 | [Firmware coding standard](docs/firmware/coding-standard.md) · [Size and performance](docs/firmware/size-and-performance.md) · [Task manager](docs/firmware/task-manager.md) · [Porting a board](docs/firmware/porting-a-board.md) · [Deviations](docs/firmware/deviations.md) | Firmware |
 | [Adding a transport](docs/extending/adding-a-transport.md) | Extending |
-| [Testing](docs/testing.md) | Test strategy |
+| [Running from source](docs/development.md) · [Testing](docs/testing.md) | Development and test strategy |
 | [Decision records](docs/adr/) | Why things are the way they are |
 
 ## Editions

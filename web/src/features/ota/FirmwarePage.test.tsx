@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import { device, firmware, job, json, mockApi, rollout, session } from '@/test/mockApi'
-import { renderApp } from '@/test/render'
+import { answer, renderApp } from '@/test/render'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -27,7 +27,6 @@ it('rolls an image out to the board, explains no_devices, then rolls out to a se
     'GET /api/v1/rollouts/r1': () => json(200, rollout),
     'GET /api/v1/rollouts/r1/jobs': () => json(200, { jobs: [job] }),
   })
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   renderApp('/ota/firmware/fw1')
   const user = userEvent.setup()
 
@@ -37,12 +36,12 @@ it('rolls an image out to the board, explains no_devices, then rolls out to a se
   expect(screen.queryByLabelText('Select Barn')).not.toBeInTheDocument()
 
   await user.click(screen.getByRole('button', { name: 'Roll out to every device' }))
-  expect(confirm).toHaveBeenLastCalledWith('Update every esp32-devkit device to 1.1.0?')
+  await answer(user, 'Update every esp32-devkit device to 1.1.0?')
   expect(await screen.findByRole('alert')).toHaveTextContent('Every device is already on this version or updating.')
 
   await user.click(screen.getByLabelText('Select Shed'))
   await user.click(screen.getByRole('button', { name: 'Roll out to 1 selected' }))
-  expect(confirm).toHaveBeenLastCalledWith('Update 1 esp32-devkit device to 1.1.0?')
+  await answer(user, 'Update 1 esp32-devkit device to 1.1.0?')
   await screen.findByRole('heading', { name: 'Rollout of 1.1.0 to esp32-devkit' })
 
   const posts = calls.filter((r) => r.method === 'POST' && r.url.endsWith('/api/v1/rollouts'))

@@ -16,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Cpu } from 'lucide-react'
 import { Presence } from './Presence'
 import { version, When } from '@/lib/format'
+import { useConfirm } from '@/hooks/use-confirm'
 
 export type StatusFilter = 'all' | 'online' | 'offline' | 'revoked'
 
@@ -43,6 +44,7 @@ export function FleetPage() {
   const [status, setStatus] = useState<StatusFilter>('online')
   const [board, setBoard] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
+  const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const boardIds = [...new Set(devices.map((d) => d.board))].sort()
@@ -58,7 +60,7 @@ export function FleetPage() {
   // ponytail: one request per device, all at once; add a bulk endpoint when fleets reach hundreds.
   async function bulk(verb: string, run: (id: string) => Promise<unknown>) {
     const n = chosen.length
-    if (!window.confirm(`${verb} ${n} device${n === 1 ? '' : 's'}?`)) return
+    if (!(await confirm.ask({ title: `${verb} ${n} device${n === 1 ? '' : 's'}?`, action: verb, destructive: verb === 'Revoke' }))) return
     setBusy(true)
     const res = await Promise.allSettled(chosen.map((d) => run(d.id)))
     const failed = res.filter((r) => r.status === 'rejected').length
@@ -70,9 +72,10 @@ export function FleetPage() {
 
   return (
     <section className="space-y-4">
+      {confirm.dialog}
       <div className="flex items-center gap-3">
         <div>
-          <h1 className="font-semibold text-2xl">Devices</h1>
+          <h1 className="font-medium text-2xl">Devices</h1>
           <p className="text-muted-foreground text-sm">{devices.length} in this organisation, {devices.filter((d) => d.online).length} online</p>
         </div>
         {canAdmin && (
@@ -114,7 +117,7 @@ export function FleetPage() {
             Reboot
           </Button>
           {canAdmin && (
-            <Button size="sm" variant="destructive" disabled={!chosen.length || busy} onClick={() => void bulk('Revoke', revokeDevice)}>
+            <Button size="sm" variant="destructive-outline" disabled={!chosen.length || busy} onClick={() => void bulk('Revoke', revokeDevice)}>
               Revoke
             </Button>
           )}
@@ -125,8 +128,8 @@ export function FleetPage() {
         <Empty className="rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Cpu /></EmptyMedia>
-            <EmptyTitle>{!devices.length ? 'No devices yet.' : status === 'online' && !q && !board ? 'No device is online.' : 'No device matches.'}</EmptyTitle>
-            <EmptyDescription>{devices.length ? 'Try another search or filter.' : 'Add a device to see it here.'}</EmptyDescription>
+            <EmptyTitle>{!devices.length ? 'No devices yet' : status === 'online' && !q && !board ? 'No device is online' : 'No device matches'}</EmptyTitle>
+            <EmptyDescription>{devices.length ? 'Try another search or filter' : 'Add a device to see it here'}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

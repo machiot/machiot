@@ -43,17 +43,17 @@ it('lists, filters and searches the fleet, with live presence', async () => {
   expect(names()).toEqual(['Garage'])
   await user.clear(screen.getByLabelText('Search'))
   await user.type(screen.getByLabelText('Search'), 'nothing')
-  expect(screen.getByText('No device matches.')).toBeInTheDocument()
+  expect(screen.getByText('No device matches')).toBeInTheDocument()
 })
 
 it('says when no device is online', async () => {
   mockApi({ 'GET /api/v1/auth/me': () => json(200, session), 'GET /api/v1/devices': () => json(200, { devices: devices.slice(1) }) })
   renderApp('/devices')
-  expect(await screen.findByText('No device is online.')).toBeInTheDocument()
+  expect(await screen.findByText('No device is online')).toBeInTheDocument()
 })
 
 it('says when there are no devices yet', async () => {
   mockApi({ 'GET /api/v1/auth/me': () => json(200, session), 'GET /api/v1/devices': () => json(200, { devices: [] }) })
   renderApp('/devices')
-  expect(await screen.findByText('No devices yet.')).toBeInTheDocument()
+  expect(await screen.findByText('No devices yet')).toBeInTheDocument()
 })
