@@ -82,7 +82,7 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
           ))}
         </dl>
         {streaming && grafana && (
-          <Link to="/devices/$id/charts" params={{ id: deviceId }} className="inline-block text-primary text-sm hover:underline">
+          <Link to="/devices/$id/charts" params={{ id: deviceId }} className="inline-block text-gold text-sm hover:underline dark:text-signal">
             Open in Charts
           </Link>
         )}

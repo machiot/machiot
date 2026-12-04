@@ -33,7 +33,7 @@ export function DeployProgress({ deploy }: { deploy: Deploy }) {
             <li
               key={s}
               aria-current={i === at ? 'step' : undefined}
-              className={cn('rounded-full border px-2 py-0.5 text-muted-foreground', i < at && 'text-foreground', i === at && 'border-primary font-medium text-foreground')}
+              className={cn('rounded-full border px-2 py-0.5 text-muted-foreground', i < at && 'text-foreground', i === at && 'border-gold font-medium text-foreground dark:border-signal')}
             >
               {title(s)}
             </li>

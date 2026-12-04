@@ -17,21 +17,24 @@ type Ask = { title: string; description?: string; action: string; destructive?: 
  * Render confirm.dialog once in the component.
  */
 export function useConfirm(): { ask: (q: Ask) => Promise<boolean>; dialog: ReactElement } {
+  // q outlives open, so the dialog keeps its text and colours while it fades out.
   const [q, setQ] = useState<Ask>()
+  const [open, setOpen] = useState(false)
   const resolve = useRef<(ok: boolean) => void>(undefined)
   const settle = (ok: boolean) => {
     resolve.current?.(ok)
     resolve.current = undefined
-    setQ(undefined)
+    setOpen(false)
   }
   const ask = (next: Ask) =>
     new Promise<boolean>((r) => {
       resolve.current?.(false)
       resolve.current = r
       setQ(next)
+      setOpen(true)
     })
   const dialog = (
-    <AlertDialog open={!!q} onOpenChange={(open) => !open && settle(false)}>
+    <AlertDialog open={open} onOpenChange={(open) => !open && settle(false)}>
       <AlertDialogPopup>
         <AlertDialogHeader>
           <AlertDialogTitle>{q?.title}</AlertDialogTitle>

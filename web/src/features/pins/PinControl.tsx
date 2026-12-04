@@ -23,7 +23,7 @@ export function PinControl({ deviceId, row }: { deviceId: string; row: Row }) {
 
   const run = (name: SendBody['name'], args: Record<string, unknown>) =>
     send.mutate({ name, args: { p: row.p, ...args } }, { onSuccess: (c) => setCmdId(c.id) })
-  // Tab moving focus onto the slider fires keyup too: send only a real change.
+  // Send only a real change: releasing the thumb where it started commits the same value.
   const commitDuty = (v: number) => v !== s?.value && run('pwm.set', { duty: v })
 
   return (

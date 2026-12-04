@@ -33,7 +33,7 @@ export function Palette({ onAdd }: { onAdd: (type: string) => void }) {
                     onClick={() => onAdd(o.name)}
                   >
                     <span className="block text-sm">{o.title}</span>
-                    <span aria-hidden className="block truncate text-muted-foreground text-xs">{o.hint}</span>
+                    <span aria-hidden className="block w-full truncate text-muted-foreground text-xs">{o.hint}</span>
                   </Button>
                 ))}
               </div>

@@ -9,7 +9,7 @@ export function ChartsPage({ id }: { id: string }) {
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   return (
     <div className="space-y-2">
-      <a href={dash} target="_blank" rel="noreferrer" className="text-primary text-sm hover:underline">
+      <a href={dash} target="_blank" rel="noreferrer" className="text-gold text-sm hover:underline dark:text-signal">
         Open in Grafana
       </a>
       <iframe title={`Charts for ${d.name || d.id}`} src={`${dash}&kiosk&theme=${theme}`} className="h-[75vh] w-full rounded-md border" />

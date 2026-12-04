@@ -68,7 +68,7 @@ export function DeviceLayout({ id }: { id: string }) {
             key={t.to}
             to={t.to}
             params={{ id }}
-            className="shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 pt-1 pb-2.5 font-medium text-muted-foreground transition-colors hover:text-foreground data-[status=active]:border-primary data-[status=active]:text-foreground"
+            className="shrink-0 whitespace-nowrap border-b-2 border-transparent px-3 pt-1 pb-2.5 font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-[status=active]:border-gold dark:data-[status=active]:border-signal data-[status=active]:text-foreground"
           >
             {t.label}
           </Link>
