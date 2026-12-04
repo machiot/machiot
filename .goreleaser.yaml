@@ -49,6 +49,24 @@ archives:
       - deploy/compose.yaml
       - deploy/machiot.example.yaml
 
+# Linux packages: machiotd and machiotsim in /usr/bin, and a "Machiot" menu entry that runs desktop mode
+# in a terminal. The Windows setup and the macOS .pkg come from .github/workflows/installers.yml.
+nfpms:
+  - id: machiot
+    ids: [machiotd, machiotsim]
+    package_name: machiot
+    file_name_template: "{{ .PackageName }}_{{ .Version }}_{{ .Arch }}"
+    vendor: Machiot
+    homepage: https://github.com/machiot/machiot
+    maintainer: Machiot
+    description: IoT device management for ESP32 and ESP8266 boards. Start "Machiot" from the menu for desktop mode.
+    license: AGPL-3.0-only
+    formats: [deb, rpm]
+    bindir: /usr/bin
+    contents:
+      - src: deploy/installer/linux/machiot.desktop
+        dst: /usr/share/applications/machiot.desktop
+
 checksum:
   name_template: checksums.txt
   algorithm: sha256

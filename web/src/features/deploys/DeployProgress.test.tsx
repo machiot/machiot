@@ -1,7 +1,11 @@
-import { render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render as rtlRender, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { expect, it } from 'vitest'
 import { deployOf } from '@/test/mockApi'
 import { DeployProgress } from './DeployProgress'
+
+const render = (ui: ReactElement) => rtlRender(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
 
 it('marks the current stage and shows the log', () => {
   render(<DeployProgress deploy={deployOf({ stage: 'building', log_tail: 'Compiling .pio/build/esp32/src/loop.cpp.o' })} />)

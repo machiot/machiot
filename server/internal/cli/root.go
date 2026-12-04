@@ -23,6 +23,17 @@ func NewRoot() *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "config file (default ./machiot.yaml, then /etc/machiotd/machiot.yaml)")
 	root.PersistentFlags().Bool("dev", false, "development mode: plaintext listeners (sets server.dev_mode)")
+	root.PersistentFlags().Bool("desktop", false, "run on a private, embedded PostgreSQL with local defaults (no setup needed)")
+	root.PersistentFlags().String("data-dir", "", "desktop mode data directory (default <user config dir>/machiot)")
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		flags := cmd.Root().PersistentFlags()
+		if on, _ := flags.GetBool("desktop"); !on {
+			return nil
+		}
+		dir, _ := flags.GetString("data-dir")
+		noBrowser, _ := cmd.Flags().GetBool("no-browser")
+		return startDesktop(cmd.Context(), dir, cmd.Name() == "serve", cmd.Name() == "serve" && !noBrowser)
+	}
 	root.AddCommand(newConfigCmd(), newMigrateCmd(), newServeCmd(), newDeviceCmd(), newCmdCmd(), newUserCmd())
 	return root
 }

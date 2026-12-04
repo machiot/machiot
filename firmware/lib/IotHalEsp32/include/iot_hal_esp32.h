@@ -82,6 +82,9 @@ void noteRestart(ResetReason why);
 [[nodiscard]] Result loadCredentials(Credentials& out);
 [[nodiscard]] Result saveCredentials(const Credentials& c);
 void clearCredentials();
+// The server CA from serial setup, PEM, NVS key "ca". Saving an empty one removes it; clearCredentials drops it.
+[[nodiscard]] Result loadCa(char (&out)[kMaxCaPem]);
+[[nodiscard]] Result saveCa(const char* pem);
 
 // The loop record: one NVS blob, key "loop" in the "iot" namespace.
 // clearCredentials() clears the whole namespace, so a factory reset drops the loop too.
@@ -207,7 +210,8 @@ private:
 
 // background: with stored credentials, start the WiFi join and return Ok at once; the transport waits for
 // WL_CONNECTED. setup() sets it when a stored loop runs in loop mode.
-[[nodiscard]] Result ensureProvisioned(Credentials& out, const char* board, const char* fw, const char* caPem,
+// caPem passes in the built-in CA; it comes back pointing at the server's own CA when serial setup stored one.
+[[nodiscard]] Result ensureProvisioned(Credentials& out, const char* board, const char* fw, const char*& caPem,
                                        bool background);
 
 // OTA on the min_spiffs.csv A/B slots. One instance, in a function-local static.

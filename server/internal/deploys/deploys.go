@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -44,7 +46,7 @@ const DeployTimeout = 60 * time.Minute
 const TickEvery = 2 * time.Second
 
 var (
-	ErrOff        = errors.New("deploys: no fwbuild.url is configured")
+	ErrOff        = errors.New("deploys need the firmware builder: set fwbuild.url (desktop mode runs one when Python 3 is installed)")
 	ErrNoBuildKey = errors.New("deploys: no ota.build_key_file is configured")
 	ErrBusy       = errors.New("deploys: the device already has a deploy in progress")
 	ErrNotFound   = errors.New("deploys: device or deploy not found")
@@ -94,6 +96,60 @@ type Service struct {
 
 func New(pool *pgxpool.Pool, fw *ota.Service, ro *ota.Rollouts, fb *fwbuild.Client, base string) *Service {
 	return &Service{pool: pool, fw: fw, ro: ro, fb: fb, base: base, kick: make(chan struct{}, 1)}
+}
+
+// Factory builds board's standard recipe (the Firmware tab's default) as a full flash image for the
+// USB flasher. It accepts the build key, so a device flashed from it takes deploys. It blocks until
+// fwbuild is done; the first build downloads the toolchains and takes several minutes. The image is
+// cached as dir/built-<version>-<board>.factory.bin, so a new machiotd or build key builds it again.
+func (s *Service) Factory(ctx context.Context, board, dir string) (path, version string, err error) {
+	if s.fb == nil {
+		return "", "", ErrOff
+	}
+	if !s.fw.CanBuild() {
+		return "", "", ErrNoBuildKey
+	}
+	r := Recipe{Board: board, Transport: "mqtt", Features: []string{"pins", "telem", "taskman", "i2c"}, Log: 1, AcceptBuildKey: true}
+	if err := r.Check(false); err != nil {
+		return "", "", err
+	}
+	pub := s.fw.BuildPublicPEM()
+	if version, err = Version(s.base, r, "", pub); err != nil {
+		return "", "", err
+	}
+	path = filepath.Join(dir, "built-"+version+"-"+board+".factory.bin")
+	if _, err := os.Stat(path); err == nil {
+		return path, version, nil
+	}
+	k := string(pub)
+	id, err := s.fb.Start(ctx, fwbuild.Request{Recipe: mustJSON(r), Version: version, BuildKey: &k, Factory: true})
+	if err != nil {
+		return "", "", err
+	}
+	for {
+		st, err := s.fb.Status(ctx, id)
+		if err != nil {
+			return "", "", err
+		}
+		switch st.State {
+		case "done":
+			img, err := s.fb.Image(ctx, id)
+			if err == nil {
+				err = os.MkdirAll(dir, 0o700)
+			}
+			if err == nil {
+				err = os.WriteFile(path, img, 0o600)
+			}
+			return path, version, err
+		case "failed":
+			return "", "", fmt.Errorf("deploys: factory build failed: %s", st.LogTail)
+		}
+		select {
+		case <-ctx.Done():
+			return "", "", ctx.Err()
+		case <-time.After(3 * time.Second):
+		}
+	}
 }
 
 // Start validates r against the device, compiles its stored loop when loop is set, and queues a

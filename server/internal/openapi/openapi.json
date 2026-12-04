@@ -133,6 +133,26 @@
         "responses": {"200": {"description": "Signed in", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}},
           "default": {"$ref": "#/components/responses/Error"}}}
     },
+    "/api/v1/setup/owner": {
+      "get": {"operationId": "getOwnerSetup", "summary": "Whether the first account is still to be created. Only on the loopback listener (server.local_addr); 404 elsewhere", "security": [],
+        "responses": {"200": {"description": "needed is true while no user exists", "content": {"application/json": {"schema": {"type": "object", "required": ["needed"], "properties": {
+          "needed": {"type": "boolean"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "createOwner", "summary": "Create the first user as owner and sign them in; 409 owner_exists once any user exists. Only on the loopback listener", "security": [],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["email", "password"], "properties": {
+          "email": {"type": "string"}, "password": {"type": "string"}}}}}},
+        "responses": {"200": {"description": "Created and signed in", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Session"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/desktop/status": {
+      "get": {"operationId": "getDesktopStatus", "summary": "Desktop mode's downloads and installs (database, firmware builder, firmware), for progress bars. Only on the loopback listener; 404 elsewhere", "security": [],
+        "responses": {"200": {"description": "Tasks, oldest first. total 0 means the size is unknown", "content": {"application/json": {"schema": {"type": "object", "required": ["ready", "tasks"], "properties": {
+          "ready": {"type": "boolean", "description": "False only on the page shown while the first start downloads the database"},
+          "tasks": {"type": "array", "items": {"type": "object", "required": ["id", "label", "done", "total", "state"], "properties": {
+            "id": {"type": "string"}, "label": {"type": "string"}, "done": {"type": "integer", "format": "int64"}, "total": {"type": "integer", "format": "int64"},
+            "state": {"type": "string", "enum": ["running", "done", "failed"]}, "error": {"type": "string"}}}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
     "/api/v1/auth/logout": {
       "post": {"operationId": "logout", "summary": "End this session", "security": [{"cookie": []}],
         "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
@@ -234,6 +254,25 @@
           "board": {"type": "string"}, "name": {"type": "string"}}}}}},
         "responses": {"201": {"description": "Created", "content": {"application/json": {"schema": {"type": "object", "required": ["token", "expires_at"], "properties": {
           "token": {"type": "string"}, "expires_at": {"type": "string", "format": "date-time"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/device-setup": {
+      "get": {"operationId": "getDeviceSetup", "summary": "What the USB flasher gives a device in serial setup (admin): the server URL and, for a private CA, the CA as base64 DER (empty: the firmware's built-in CA)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "responses": {"200": {"description": "Device setup", "content": {"application/json": {"schema": {"type": "object", "required": ["server_url", "ca"], "properties": {
+          "server_url": {"type": "string"}, "ca": {"type": "string"}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/wifi-networks": {
+      "get": {"operationId": "listWifiNetworks", "summary": "Wi-Fi networks this computer sees, for the USB flasher (admin). Desktop mode only (server.local_addr set); otherwise, or when the scan fails, empty", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "responses": {"200": {"description": "Network names", "content": {"application/json": {"schema": {"type": "object", "required": ["networks"], "properties": {
+          "networks": {"type": "array", "items": {"type": "string"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/firmware-images/{board}": {
+      "get": {"operationId": "getFirmwareImage", "summary": "The board's full flash image (offset 0) from the latest firmware release, downloaded once and cached; offline, the newest cached one. 502 firmware_unavailable when neither (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"name": "board", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "Image; X-Firmware-Version names its version", "headers": {"X-Firmware-Version": {"schema": {"type": "string"}}},
+          "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}},
           "default": {"$ref": "#/components/responses/Error"}}}
     },
     "/api/v1/devices/{id}/pins": {

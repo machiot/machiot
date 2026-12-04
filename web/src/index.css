@@ -123,6 +123,15 @@
       background-position: -200% 0;
     }
   }
+  --animate-progress: progress 1.2s ease-in-out infinite;
+  @keyframes progress {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(300%);
+    }
+  }
 }
 
 @layer base {

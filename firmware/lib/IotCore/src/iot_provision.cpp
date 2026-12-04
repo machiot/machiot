@@ -147,4 +147,48 @@ Result takeLine(const char* raw, size_t n, char* out, size_t cap) {
     return Result::Ok;
 }
 
+namespace {
+bool isBase64Char(char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/';
+}
+}  // namespace
+
+Result caPemFromBase64(const char* b64, char* out, size_t cap) {
+    IOT_ASSERT(out != nullptr && cap > 0);
+    static const char kBegin[] = "-----BEGIN CERTIFICATE-----\n";
+    static const char kEnd[] = "-----END CERTIFICATE-----\n";
+    out[0] = '\0';
+    if (b64 == nullptr) {
+        return Result::Invalid;
+    }
+    const size_t n = strnlen(b64, kMaxCaB64 + 1);
+    if (n == 0 || n > kMaxCaB64 || n % 4 != 0) {
+        return Result::Invalid;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        // '=' pads only the last one or two characters.
+        const bool pad = b64[i] == '=' && i + 2 >= n && (i + 1 == n || b64[i + 1] == '=');
+        if (!isBase64Char(b64[i]) && !pad) {
+            return Result::Invalid;
+        }
+    }
+    const size_t lines = (n + 63) / 64;
+    const size_t need = sizeof kBegin - 1 + n + lines + sizeof kEnd;  // sizeof kEnd counts the NUL
+    if (need > cap) {
+        return Result::NoSpace;
+    }
+    char* w = out;
+    memcpy(w, kBegin, sizeof kBegin - 1);
+    w += sizeof kBegin - 1;
+    for (size_t i = 0; i < n; i += 64) {
+        const size_t k = (n - i < 64) ? n - i : 64;
+        memcpy(w, b64 + i, k);
+        w += k;
+        *w++ = '\n';
+    }
+    memcpy(w, kEnd, sizeof kEnd);  // with the NUL
+    IOT_ASSERT(static_cast<size_t>(w - out) + sizeof kEnd == need);
+    return Result::Ok;
+}
+
 }  // namespace iot

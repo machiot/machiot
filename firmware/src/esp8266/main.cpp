@@ -72,13 +72,14 @@ void setup() {
     iot::Credentials creds{};
     // A stored loop in loop mode scans while WiFi joins; an OTA download needs the network first.
     const bool background = iot::kFeatureLoop && !iot::loopStopped(iot::esp8266::loopStore()) && u.booted() != iot::OtaBoot::Download;
-    if (iot::esp8266::ensureProvisioned(creds, iot::kEsp8266Nodemcu.id, kFw, kCaPem, background) != iot::Result::Ok) {
+    const char* ca = kCaPem;  // or the server's own CA from serial setup
+    if (iot::esp8266::ensureProvisioned(creds, iot::kEsp8266Nodemcu.id, kFw, ca, background) != iot::Result::Ok) {
         ESP.restart();  // portal timed out, WiFi or the clock failed: try again from a clean boot
     }
-    if (u.booted() == iot::OtaBoot::Download) { u.download(creds, kCaPem); }  // before board(): one TLS client
+    if (u.booted() == iot::OtaBoot::Download) { u.download(creds, ca); }  // before board(): one TLS client
     Board& b = board();
     check(b.sys.begin(), __LINE__);
-    check(b.net.begin(creds, kCaPem, &deliver, &runtime()), __LINE__);
+    check(b.net.begin(creds, ca, &deliver, &runtime()), __LINE__);
     // Budget 0: poll blocks on reconnects and HTTP requests (10b), so it is measured, never an overrun.
     check(b.device.scheduler().addTask("transport", 0, 0, &pollNet, &b.net), __LINE__);
     // Budget 0, like transport: a flash or EEPROM commit in a step can exceed 500 us.

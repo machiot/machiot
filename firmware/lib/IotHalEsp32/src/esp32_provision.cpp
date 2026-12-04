@@ -81,9 +81,10 @@ bool ask(const char* prompt, char (&out)[N], bool allowEmpty) {
     return false;
 }
 
-// Serial setup: asks for Wi-Fi, server URL and token, then joins the Wi-Fi (the core stores it,
-// so autoConnect finds it on later boots). False when not chosen or it fails: the portal runs then.
-bool serialSetup(char (&server)[kMaxUrl + 1], char (&token)[kMaxSecret + 1]) {
+// Serial setup: asks for Wi-Fi, server URL, token and an optional server CA (into ca, PEM, empty for the
+// built-in one), then joins the Wi-Fi (the core stores it, so autoConnect finds it on later boots).
+// False when not chosen or it fails: the portal runs then.
+bool serialSetup(char (&server)[kMaxUrl + 1], char (&token)[kMaxSecret + 1], char (&ca)[kMaxCaPem]) {
     if (!serialChosen()) {
         return false;
     }
@@ -92,6 +93,14 @@ bool serialSetup(char (&server)[kMaxUrl + 1], char (&token)[kMaxSecret + 1]) {
     char pass[kMaxWifiPass + 1] = {};
     bool ok = ask("Wi-Fi name", ssid, false) && ask("Wi-Fi password (empty for open)", pass, true) &&
               ask("Server URL", server, false) && ask("Token", token, false);
+    if (ok) {
+        char b64[kMaxCaB64 + 1] = {};
+        ok = ask("CA certificate (base64, empty for built-in)", b64, true);
+        if (ok && b64[0] != '\0' && caPemFromBase64(b64, ca, sizeof ca) != Result::Ok) {
+            Serial.println("CA certificate invalid");
+            ok = false;
+        }
+    }
     const size_t passLen = strnlen(pass, sizeof pass);
     if (ok && passLen > 0 && passLen < 8) {
         Serial.println("Wi-Fi password must be empty or 8-63 characters");
@@ -110,6 +119,7 @@ bool serialSetup(char (&server)[kMaxUrl + 1], char (&token)[kMaxSecret + 1]) {
     }
     memset(pass, 0, sizeof pass);
     if (!ok) {
+        ca[0] = '\0';  // the portal uses the built-in CA
         Serial.println("serial setup failed: starting the Wi-Fi portal");
     }
     return ok;
@@ -177,7 +187,7 @@ Result requestCredentials(const char* server, const char* token, const char* boa
 
 }  // namespace
 
-Result ensureProvisioned(Credentials& out, const char* board, const char* fw, const char* caPem, bool background) {
+Result ensureProvisioned(Credentials& out, const char* board, const char* fw, const char*& caPem, bool background) {
     IOT_ASSERT(board != nullptr && fw != nullptr);
     IOT_ASSERT(caPem != nullptr);
     WiFiManager wm;
@@ -188,7 +198,11 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
     }
     char ap[21];
     apName(ap);
+    static char ca[kMaxCaPem];  // the server's own CA, kept for the transport and OTA
     if (loadCredentials(out) == Result::Ok) {
+        if (loadCa(ca) == Result::Ok) {
+            caPem = ca;
+        }
         if (background) {
             // ponytail: no portal on a failed join in loop mode; a factory reset reaches it (and drops the loop)
             WiFi.mode(WIFI_STA);
@@ -200,8 +214,8 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
     char server[kMaxUrl + 1] = {};
     char token[kMaxSecret + 1] = {};
     Result r = Result::Invalid;
-    if (serialSetup(server, token)) {
-        r = requestCredentials(server, token, board, fw, caPem, out);
+    if (serialSetup(server, token, ca)) {
+        r = requestCredentials(server, token, board, fw, ca[0] != '\0' ? ca : caPem, out);
     } else {
         // ponytail: open AP. The token is single-use and expires in 15 min, so sniffing it gains little;
         // add a per-device AP password printed on a label if that changes.
@@ -214,7 +228,8 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
         }
     }
     memset(token, 0, sizeof token);
-    if (r != Result::Ok || saveCredentials(out) != Result::Ok) {
+    // The CA first: credentials without their CA would fail every TLS connect until a factory reset.
+    if (r != Result::Ok || saveCa(ca) != Result::Ok || saveCredentials(out) != Result::Ok) {
         if (kLog) {
             Serial.println("provisioning failed, restarting");
         }

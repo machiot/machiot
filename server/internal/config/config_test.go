@@ -191,6 +191,19 @@ func TestPlainMQTTOnlyInDevMode(t *testing.T) {
 	}
 }
 
+// The local listener is plaintext, so it must never be reachable from the network.
+func TestLocalAddrIsLoopbackOnly(t *testing.T) {
+	minimal(t)
+	for addr, ok := range map[string]bool{"127.0.0.1:8444": true, "localhost:8444": true, "[::1]:8444": true,
+		":8444": false, "0.0.0.0:8444": false, "192.168.1.5:8444": false, "8444": false} {
+		t.Setenv("MACHIOT_SERVER_LOCAL_ADDR", addr)
+		_, err := Load(viper.New(), "")
+		if (err == nil) != ok {
+			t.Errorf("local_addr %q: err = %v, want ok=%v", addr, err, ok)
+		}
+	}
+}
+
 func TestTLSNotRequiredInDevMode(t *testing.T) {
 	minimal(t)
 	if _, err := Load(viper.New(), ""); err != nil {

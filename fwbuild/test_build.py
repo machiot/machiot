@@ -52,6 +52,16 @@ class BuildTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_factory(self):
+        pio = FakePio(self.root)
+        orig = pio.__call__
+        def run(cmd, env=None, **kw):
+            r = orig(cmd, env, **kw)
+            (self.root / ".pio" / "build" / "fw-esp32" / "factory.bin").write_bytes(b"boot" + pio.image)
+            return r
+        image, _ = build.build(REQ._replace(factory=True), self.root, run)
+        self.assertEqual(image, b"boot" + pio.image)
+
     def test_builds(self):
         pio = FakePio(self.root)
         image, log = build.build(REQ, self.root, pio)

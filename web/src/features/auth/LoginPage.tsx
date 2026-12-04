@@ -1,15 +1,18 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { type ComponentProps, type FormEvent, useState } from 'react'
-import { useLogin } from '@/api/auth'
-import { ApiError } from '@/api/client'
+import { meKey, useLogin } from '@/api/auth'
+import { ApiError, api, setCsrf, unwrap } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 const messages: Record<string, string> = {
   invalid_credentials: 'Wrong email, password or code.',
   rate_limited: 'Too many attempts. Wait a minute and try again.',
+  weak_password: 'Use a password of at least 12 characters.',
+  invalid_email: 'Enter a valid email address.',
 }
 
 function Field({ id, label, ...props }: ComponentProps<'input'> & { id: string; label: string }) {
@@ -63,6 +66,59 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
               </Alert>
             )}
             <Button type="submit" disabled={login.isPending}>{needCode ? 'Verify' : 'Sign in'}</Button>
+          </form>
+        </CardContent>
+      </Card>
+    </main>
+  )
+}
+
+/**
+ * CreateOwnerPage is the first start: no account exists yet, so whoever sits at this computer creates the
+ * owner and is signed in. The server offers it only on the computer's own dashboard address.
+ */
+export function CreateOwnerPage({ onSignedIn }: { onSignedIn: () => void }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const password = String(f.get('password'))
+    if (password !== String(f.get('confirm'))) return setError('The passwords do not match.')
+    setError('')
+    setBusy(true)
+    try {
+      const s = unwrap(await api.POST('/api/v1/setup/owner', { body: { email: String(f.get('email')), password } }))
+      setCsrf(s.csrf_token)
+      qc.setQueryData(meKey, s)
+      onSignedIn()
+    } catch (err) {
+      setError(err instanceof ApiError ? (messages[err.code] ?? err.message) : 'Cannot reach the server.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-svh items-center justify-center bg-muted p-4">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle>Create your account</CardTitle>
+          <CardDescription>You are the owner of this Machiot. You sign in with this email and password.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} className="grid gap-4">
+            <Field id="email" label="Email" type="email" autoComplete="username" autoFocus />
+            <Field id="password" label="Password (12 characters or more)" type="password" autoComplete="new-password" minLength={12} />
+            <Field id="confirm" label="Password again" type="password" autoComplete="new-password" minLength={12} />
+            {error && (
+              <Alert variant="error">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <Button type="submit" disabled={busy}>Create account</Button>
           </form>
         </CardContent>
       </Card>

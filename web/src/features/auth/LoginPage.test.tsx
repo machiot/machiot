@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { meKey } from '@/api/auth'
 import { json, mockApi, session } from '@/test/mockApi'
-import { LoginPage } from './LoginPage'
+import { CreateOwnerPage, LoginPage } from './LoginPage'
 
 function renderLogin() {
   const qc = new QueryClient()
@@ -43,4 +43,23 @@ it('shows a plain message for wrong credentials', async () => {
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email, password or code.')
   expect(onSignedIn).not.toHaveBeenCalled()
+})
+
+it('creates the first account and signs it in', async () => {
+  const calls = mockApi({ 'POST /api/v1/setup/owner': () => json(200, session) })
+  const qc = new QueryClient()
+  const onSignedIn = vi.fn()
+  render(
+    <QueryClientProvider client={qc}>
+      <CreateOwnerPage onSignedIn={onSignedIn} />
+    </QueryClientProvider>,
+  )
+  const user = userEvent.setup()
+  await user.type(screen.getByLabelText('Email'), 'you@example.com')
+  await user.type(screen.getByLabelText('Password (12 characters or more)'), 'long enough pw')
+  await user.type(screen.getByLabelText('Password again'), 'long enough pw')
+  await user.click(screen.getByRole('button', { name: 'Create account' }))
+  await waitFor(() => expect(onSignedIn).toHaveBeenCalledOnce())
+  expect(qc.getQueryData(meKey)).toEqual(session)
+  expect(await calls[0].json()).toEqual({ email: 'you@example.com', password: 'long enough pw' })
 })
