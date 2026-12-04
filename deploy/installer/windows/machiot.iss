@@ -28,6 +28,8 @@ OutputBaseFilename=machiot-{#AppVersion}-windows-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; The setup file's own icon. The shortcuts take machiotd.exe's, embedded from server/cmd/machiotd/machiotd.rc.
+SetupIconFile=machiot.ico
 UninstallDisplayIcon={app}\machiotd.exe
 
 [Files]

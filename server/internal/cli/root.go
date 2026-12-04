@@ -2,6 +2,9 @@
 package cli
 
 import (
+	"os"
+
+	"github.com/inconshreveable/mousetrap"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -15,6 +18,12 @@ var Version = "dev"
 
 // NewRoot returns the machiotd root command.
 func NewRoot() *cobra.Command {
+	// Cobra refuses to run when Explorer started it, which is how the Start menu and desktop shortcuts start
+	// Machiot. Opening machiotd.exe itself, with no arguments, starts desktop mode like the shortcut.
+	cobra.MousetrapHelpText = ""
+	if len(os.Args) == 1 && mousetrap.StartedByExplorer() {
+		os.Args = append(os.Args, "--desktop", "serve")
+	}
 	root := &cobra.Command{
 		Use:          "machiotd",
 		Short:        "machiot server",
