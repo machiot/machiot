@@ -10,7 +10,7 @@ import (
 )
 
 func newServeCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the server",
 		Args:  cobra.NoArgs,
@@ -29,10 +29,17 @@ func newServeCmd() *cobra.Command {
 			if err := a.Start(start); err != nil {
 				return err // Fx has already stopped whatever had started
 			}
+			if desktop, _ := cmd.Root().PersistentFlags().GetBool("desktop"); desktop {
+				if noBrowser, _ := cmd.Flags().GetBool("no-browser"); !noBrowser && !browserOpened {
+					openBrowser(c.Server.LocalAddr)
+				}
+			}
 			<-cmd.Context().Done() // SIGINT/SIGTERM, from main's signal context
 			stop, cancelStop := context.WithTimeout(context.Background(), a.StopTimeout())
 			defer cancelStop()
 			return a.Stop(stop)
 		},
 	}
+	cmd.Flags().Bool("no-browser", false, "with --desktop, do not open the dashboard in a browser")
+	return cmd
 }

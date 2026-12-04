@@ -66,7 +66,10 @@ def build(req, root=FIRMWARE, run=subprocess.run):
     log += "\n" + table + "\n"
     if code != 0:
         raise BuildError(log[-TAIL:])
-    image = (root / ".pio" / "build" / env / "firmware.bin").read_bytes()
+    out = root / ".pio" / "build" / env
+    # ESP32: scripts/factory_image.py merges the bootloader and partitions in; an ESP8266 app is already for offset 0.
+    factory = out / "factory.bin"
+    image = (factory if req.factory and factory.exists() else out / "firmware.bin").read_bytes()
     if req.version.encode() + b"\0" not in image:
         raise BuildError((log + f"version {req.version} not found in the image\n")[-TAIL:])
     return image, log[-TAIL:]

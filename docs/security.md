@@ -34,7 +34,7 @@ This document describes the threat model and the controls in place. To report a 
 - **Claim flow:**
   1. An admin clicks **Add device** in the dashboard and chooses a board.
   2. The server issues a **one-time provisioning token**, valid for **15 minutes**, shown as text and a QR code.
-  3. On first boot, the device starts setup: a WiFiManager captive portal on ESP boards. The user enters network details, the server URL and the token.
+  3. On first boot, the device starts setup: a WiFiManager captive portal on ESP boards, or serial setup over USB (the dashboard's **Flash over USB** answers it). The user enters network details, the server URL and the token. Serial setup can also give a CA for a server whose certificate the built-in CA does not cover (`machiotd --desktop` makes its own); the device then trusts that CA instead.
   4. The device calls `POST /v1/device/provision` over HTTPS and receives its device ID and secret ([protocol §8](protocol.md#8-provisioning)).
 - The server stores only a **hash** of the device secret. The secret is high-entropy (256 bits), so a fast hash (SHA-256) is sufficient.
 - **Revocation** from the dashboard terminates the device's active MQTT and WebSocket sessions immediately and rejects it on every transport.

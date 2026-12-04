@@ -17,7 +17,7 @@ BUDGETS = {
     "esp8266-standard-ws": (60.0, 86.5),
     "esp8266-standard-http": (60.0, 86.5),
     "esp32-minimal": (55.0, 34.0),
-    "esp8266-minimal": (52.0, 78.0),
+    "esp8266-minimal": (52.0, 79.0),
     # Loop builds: same ceiling as the full direct build. fwbuild gates every
     # recipe against the board's -standard row.
     "esp32-loop": (58.0, 50.0),

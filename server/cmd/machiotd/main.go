@@ -16,6 +16,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := cli.NewRoot().ExecuteContext(ctx)
 	stop()
+	cli.Close() // stops the --desktop PostgreSQL
 	if err != nil {
 		os.Exit(1)
 	}

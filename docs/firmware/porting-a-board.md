@@ -191,7 +191,9 @@ firmware built with `IOT_ALLOW_PLAINTEXT=1`, and the stack has to be reachable f
    pick your Wi-Fi, set Server to `MACHIOT_PUBLIC_URL` and Token to the token. The board joins the fleet.
 
    Or set it up over USB: an unprovisioned board waits 5 s at boot for `s` on the serial console, then asks for
-   the Wi-Fi name, the Wi-Fi password (empty for an open network), the server URL and the token, one line each.
+   the Wi-Fi name, the Wi-Fi password (empty for an open network), the server URL, the token and the server's CA
+   (one line of base64 DER, at most 768 characters, so an EC P-256 CA; empty keeps the built-in ISRG Root X1),
+   one line each. A CA given here is stored with the credentials and replaces the built-in one for this device.
    Values are not echoed; a line with a control character (a backspace too) is refused and asked again, three
    tries each. If the Wi-Fi join or any answer fails, the portal starts as usual.
 
@@ -207,6 +209,9 @@ firmware built with `IOT_ALLOW_PLAINTEXT=1`, and the stack has to be reachable f
    (else a prompt), the OTA key from `IOT_OTA_PUBKEY`. Put them in `firmware/device.env` (copy
    `device.env.example`; git-ignored) to set them once. `--server`
    defaults to `MACHIOT_PUBLIC_URL`, else `http://<this PC's LAN IP>:8443`.
+
+   The dashboard does the same from the browser: **Add device → Flash over USB** (Chrome or Edge) flashes the
+   release's `.factory.bin` and answers the serial setup, including `machiotd --desktop`'s own CA.
 
    If the board took a wrong setup, hold BOOT (NodeMCU: FLASH) from within 1 s of reset for 3 s: it forgets its
    credentials and asks again.

@@ -74,6 +74,31 @@ Result saveCredentials(const Credentials& c) {
     return ok ? Result::Ok : Result::NoSpace;
 }
 
+Result loadCa(char (&out)[kMaxCaPem]) {
+    out[0] = '\0';
+    Preferences p;
+    if (!p.begin(kNs, true)) {
+        return Result::Invalid;
+    }
+    const bool ok = p.isKey("ca") && p.getString("ca", out, sizeof out) > 1;
+    p.end();
+    if (!ok) {
+        out[0] = '\0';
+    }
+    return ok ? Result::Ok : Result::Invalid;
+}
+
+Result saveCa(const char* pem) {
+    IOT_ASSERT(pem != nullptr);
+    Preferences p;
+    if (!p.begin(kNs, false)) {
+        return Result::Invalid;
+    }
+    const bool ok = pem[0] == '\0' ? (!p.isKey("ca") || p.remove("ca")) : p.putString("ca", pem) > 0;
+    p.end();
+    return ok ? Result::Ok : Result::NoSpace;
+}
+
 void clearCredentials() {
     Preferences p;
     if (p.begin(kNs, false)) {

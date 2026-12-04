@@ -91,7 +91,9 @@ void Ota::download(const Credentials& creds, const char* caPem) {
         (void)esp_ota_set_boot_partition(esp_ota_get_running_partition());
     }
     if (kLog) { Serial.printf("ota: %s\n", ok ? "staged" : "failed"); Serial.flush(); }
-    if (ok) { noteRestart(ResetReason::Ota); }
+    // Also on failure: the hello then reports an OTA reset on the old version, and the server marks the job
+    // rolled back at once instead of waiting for its timeout.
+    noteRestart(ResetReason::Ota);
     esp_restart();
 }
 

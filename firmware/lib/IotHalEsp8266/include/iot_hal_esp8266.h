@@ -72,6 +72,10 @@ void noteRestart(ResetReason why);
 [[nodiscard]] Result loadCredentials(Credentials& out);
 [[nodiscard]] Result saveCredentials(const Credentials& c);
 void clearCredentials();
+// The server CA from serial setup, PEM, in the EEPROM sector at kCaOffset. Saving an empty one removes it;
+// clearCredentials drops it.
+[[nodiscard]] Result loadCa(char (&out)[kMaxCaPem]);
+[[nodiscard]] Result saveCa(const char* pem);
 // The loop record: the last sector of the ldscript's FS region. clearCredentials() erases it.
 const LoopStore& loopStore();
 
@@ -212,12 +216,15 @@ private:
 // (which restarts).
 // background: with stored credentials, start the WiFi join and SNTP and return Ok at once.
 // The transports wait for netReady(), and fit their TLS buffers on the first connect, not in begin().
-[[nodiscard]] Result ensureProvisioned(Credentials& out, const char* board, const char* fw, const char* caPem,
+// caPem passes in the built-in CA; it comes back pointing at the server's own CA when serial setup stored one.
+[[nodiscard]] Result ensureProvisioned(Credentials& out, const char* board, const char* fw, const char*& caPem,
                                        bool background);
 
-// One emulated EEPROM sector: the credential record at 0, the OTA record at kOtaOffset.
-constexpr size_t kEepromBytes = 1024;
+// One emulated EEPROM sector: the credential record at 0, the OTA record at kOtaOffset, the CA at kCaOffset.
+// An older image used 1024 bytes, so its sector reads erased (no CA) past them.
+constexpr size_t kEepromBytes = 2048;
 constexpr size_t kOtaOffset = 512;
+constexpr size_t kCaOffset = 1024;
 // OTA through Updater. The running sketch is copied to spare flash first, so rollback can stage it back.
 class Ota {
 public:

@@ -8,6 +8,10 @@
 extern const char kCaPem[] asm("_binary_certs_ca_pem_start");
 #include <iot_ota_key.h>  // kOtaKeyPem and the optional build key, from scripts/embed_ota_key.py
 
+// Arduino's 8 KB loopTask overflowed in the provisioning TLS handshake (ECDSA verify of a desktop CA under
+// WiFiManager and HTTPClient frames). 16 KB comes from the heap at boot, so the size gate does not see it.
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
 namespace {
 
 constexpr const char* kFw = IOT_FW_VERSION;  // iot_config.h
@@ -96,12 +100,13 @@ void setup() {
     iot::Credentials creds{};
     // A stored loop in loop mode scans while WiFi joins; an OTA download needs the network first.
     const bool background = iot::kFeatureLoop && !iot::loopStopped(iot::esp32::loopStore()) && u.booted() != iot::OtaBoot::Download;
-    if (iot::esp32::ensureProvisioned(creds, iot::kEsp32Devkit.id, kFw, kCaPem, background) != iot::Result::Ok) {
+    const char* ca = kCaPem;  // or the server's own CA from serial setup
+    if (iot::esp32::ensureProvisioned(creds, iot::kEsp32Devkit.id, kFw, ca, background) != iot::Result::Ok) {
         esp_restart();  // portal timed out or WiFi failed: try again from a clean boot
     }
     check(b.sys.begin(), __LINE__);
-    if (u.booted() == iot::OtaBoot::Download) { u.download(creds, kCaPem); }  // one TLS client at a time
-    check(b.net.begin(creds, kCaPem, &deliver, &runtime()), __LINE__);
+    if (u.booted() == iot::OtaBoot::Download) { u.download(creds, ca); }  // one TLS client at a time
+    check(b.net.begin(creds, ca, &deliver, &runtime()), __LINE__);
     // Budget 0: poll blocks on reconnects and HTTP requests (10b), so it is measured, never an overrun.
     check(b.device.scheduler().addTask("transport", 0, 0, &pollNet, &b.net), __LINE__);
     // Budget 0, like transport: a flash or NVS commit in a step can exceed 500 us.

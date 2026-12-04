@@ -26,4 +26,14 @@ struct Credentials {
 // An empty line is Ok. out is empty on any error.
 [[nodiscard]] Result takeLine(const char* raw, size_t n, char* out, size_t cap);
 
+// A server's own CA, sent in serial setup as one line of base64 DER (PEM armour spans lines). It replaces the
+// built-in CA, so a self-hosted server with a private CA (machiotd --desktop) works with release firmware.
+// 768 base64 characters hold a 576-byte certificate: an EC P-256 CA, not RSA.
+constexpr size_t kMaxCaB64 = 768;
+constexpr size_t kMaxCaPem = kMaxCaB64 + kMaxCaB64 / 64 + 55;  // + a newline per 64 characters, 54 of armour, NUL
+
+// Wraps b64 in PEM armour, 64 characters a line, into out. Invalid unless b64 is non-empty padded base64 of at
+// most kMaxCaB64 characters; NoSpace when out cannot hold it. out is empty on any error.
+[[nodiscard]] Result caPemFromBase64(const char* b64, char* out, size_t cap);
+
 }  // namespace iot

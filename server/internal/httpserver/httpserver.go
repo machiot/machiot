@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -112,12 +113,24 @@ func New(p serverParams) *http.Server {
 			if err != nil {
 				return err
 			}
-			p.Log.Info("http listening", "addr", ln.Addr().String(), "tls", !p.Cfg.Server.DevMode)
-			go func() {
-				if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-					p.Log.Error("http server stopped", "err", err)
+			lns := []net.Listener{ln}
+			if a := p.Cfg.Server.LocalAddr; a != "" { // plaintext, loopback only (config.Validate)
+				local, err := net.Listen("tcp", a)
+				if err != nil {
+					ln.Close()
+					return fmt.Errorf("httpserver: local: %w", err)
 				}
-			}()
+				lns = append(lns, local)
+				p.Log.Info("http listening", "addr", local.Addr().String(), "tls", false, "local", true)
+			}
+			p.Log.Info("http listening", "addr", ln.Addr().String(), "tls", !p.Cfg.Server.DevMode)
+			for _, l := range lns {
+				go func() {
+					if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+						p.Log.Error("http server stopped", "err", err)
+					}
+				}()
+			}
 			return nil
 		},
 		OnStop: srv.Shutdown,
@@ -159,4 +172,19 @@ func listen(cfg config.Config) (net.Listener, error) {
 		return nil, fmt.Errorf("httpserver: tls: %w", err)
 	}
 	return tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}), nil
+}
+
+// Local reports whether r came in on the loopback listener (server.local_addr): someone at this
+// computer, never a device or another machine on the LAN. The Host must be a loopback name too, so a web
+// page that rebinds its own domain to 127.0.0.1 is refused.
+func Local(r *http.Request, localAddr string) bool {
+	a, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	_, port, err := net.SplitHostPort(localAddr)
+	host, _, herr := net.SplitHostPort(r.Host)
+	if herr != nil {
+		host = r.Host
+	}
+	ip := net.ParseIP(host)
+	loopHost := host == "localhost" || (ip != nil && ip.IsLoopback())
+	return ok && err == nil && a.IP.IsLoopback() && strconv.Itoa(a.Port) == port && loopHost
 }

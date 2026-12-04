@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { createRoute, redirect, useRouter } from '@tanstack/react-router'
 import { meKey, meQuery } from '@/api/auth'
+import { ownerSetupQuery } from '@/api/desktop'
 import { rootRoute } from '@/app/root'
-import { LoginPage } from './LoginPage'
+import { CreateOwnerPage, LoginPage } from './LoginPage'
 
 export const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -20,5 +22,7 @@ export const loginRoute = createRoute({
 function LoginRoute() {
   const { redirect } = loginRoute.useSearch()
   const router = useRouter()
-  return <LoginPage onSignedIn={() => router.history.push(redirect ?? '/devices')} />
+  const { data: firstStart } = useQuery(ownerSetupQuery)
+  const done = () => router.history.push(redirect ?? '/devices')
+  return firstStart ? <CreateOwnerPage onSignedIn={done} /> : <LoginPage onSignedIn={done} />
 }

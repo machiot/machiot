@@ -125,6 +125,33 @@ void testTakeLine() {
     TEST_ASSERT_EQUAL_STRING("caf\xc3\xa9", out);
 }
 
+void testCaPemFromBase64() {
+    char out[iot::kMaxCaPem];
+    TEST_ASSERT_TRUE(iot::caPemFromBase64("QUJD", out, sizeof out) == Result::Ok);
+    TEST_ASSERT_EQUAL_STRING("-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n", out);
+    TEST_ASSERT_TRUE(iot::caPemFromBase64("QUI=", out, sizeof out) == Result::Ok);
+    TEST_ASSERT_TRUE(iot::caPemFromBase64("QQ==", out, sizeof out) == Result::Ok);
+    // 64 characters a line, the last line short.
+    const std::string b64(68, 'A');
+    TEST_ASSERT_TRUE(iot::caPemFromBase64(b64.c_str(), out, sizeof out) == Result::Ok);
+    const std::string want = "-----BEGIN CERTIFICATE-----\n" + std::string(64, 'A') + "\nAAAA\n-----END CERTIFICATE-----\n";
+    TEST_ASSERT_EQUAL_STRING(want.c_str(), out);
+    // The largest accepted CA fits kMaxCaPem exactly.
+    const std::string max(iot::kMaxCaB64, 'A');
+    TEST_ASSERT_TRUE(iot::caPemFromBase64(max.c_str(), out, sizeof out) == Result::Ok);
+    TEST_ASSERT_EQUAL_UINT32(sizeof out - 1, strlen(out));
+    const std::string over(iot::kMaxCaB64 + 4, 'A');
+    TEST_ASSERT_TRUE(iot::caPemFromBase64(over.c_str(), out, sizeof out) == Result::Invalid);
+    TEST_ASSERT_EQUAL_STRING("", out);
+    const char* bad[] = {"", "QUJ", "QU=D", "Q===", "=QUJ", "QUJ\n", "QU-D", "QU_D", "QUJD QUJD"};
+    for (const char* b : bad) {
+        TEST_ASSERT_TRUE_MESSAGE(iot::caPemFromBase64(b, out, sizeof out) == Result::Invalid, b);
+        TEST_ASSERT_EQUAL_STRING("", out);
+    }
+    TEST_ASSERT_TRUE(iot::caPemFromBase64("QUJD", out, 40) == Result::NoSpace);
+    TEST_ASSERT_EQUAL_STRING("", out);
+}
+
 }  // namespace
 
 void runProvisionTests() {
@@ -132,4 +159,5 @@ void runProvisionTests() {
     RUN_TEST(testProvisionResponse);
     RUN_TEST(testEndpointPerTransport);
     RUN_TEST(testTakeLine);
+    RUN_TEST(testCaPemFromBase64);
 }

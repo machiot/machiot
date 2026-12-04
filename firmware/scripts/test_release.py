@@ -104,6 +104,8 @@ class BuildTest(Fixture):
             d = pathlib.Path(cwd) / ".pio" / "build" / cmd[3]
             d.mkdir(parents=True, exist_ok=True)
             (d / "firmware.bin").write_bytes(body)
+            if cmd[3].startswith("esp32"):
+                (d / "factory.bin").write_bytes(b"factory" + body)
         return run, flags
 
     def test_build_stamps_copies_and_lists_ota_images(self):
@@ -114,6 +116,9 @@ class BuildTest(Fixture):
         self.assertEqual(self.build_keys, ["", ""])  # a release build never embeds the build key
         self.assertTrue((out / "iot-firmware-1.2.3-esp32-standard.bin").is_file())
         self.assertTrue((out / "iot-firmware-1.2.3-uno-standard.bin").is_file())
+        self.assertTrue((out / "iot-firmware-1.2.3-esp32-standard.factory.bin").read_bytes().startswith(b"factory"))
+        self.assertEqual((out / "iot-firmware-1.2.3-uno-standard.factory.bin").read_bytes(),
+                         (out / "iot-firmware-1.2.3-uno-standard.bin").read_bytes())
         self.assertEqual((out / "to-sign.txt").read_text(), "iot-firmware-1.2.3-esp32-standard.bin\n")
 
     def test_build_refuses_an_unstamped_image(self):

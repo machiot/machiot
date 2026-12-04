@@ -58,6 +58,9 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | `GET /api/v1/devices` | Viewer, `devices:read` | `200 {"devices": [Device]}`, oldest first, revoked included |
 | `GET /api/v1/devices/{id}` | Viewer, `devices:read` | `200 Device` |
 | `POST /api/v1/provisioning-tokens` `{"board", "name"}` | Admin, `devices:write` | `201 {"token", "expires_at"}`. The token is shown once; put it in the device's setup page |
+| `GET /api/v1/device-setup` | Admin, `devices:write` | `200 {"server_url", "ca"}`: what the USB flasher gives a device. `ca` is `server.tls.device_ca_file` as base64 DER, or empty for the firmware's built-in CA |
+| `GET /api/v1/wifi-networks` | Admin, `devices:write` | `200 {"networks": [...]}`: Wi-Fi names this computer sees (`netsh` on Windows, `nmcli` on Linux), offered in the USB flasher's Wi-Fi name field. Desktop mode only (`server.local_addr` set); otherwise, or when the scan fails, empty |
+| `GET /api/v1/firmware-images/{board}` | Admin, `devices:write` | The board's full flash image (offset 0). When deploys work (fwbuild and a build key), fwbuild builds the standard recipe accepting the build key, so the device takes deploys; cached per version in `ota.storage_dir/factory`, and the first build takes minutes. Otherwise the latest `firmware/v*` release, downloaded from GitHub once and cached there; offline, the newest cached one. `X-Firmware-Version` names it. `502 firmware_unavailable` when neither works or the build fails |
 | `DELETE /api/v1/devices/{id}` | Admin, `devices:write` | `204`. The device is disconnected and can never connect again |
 
 `Device`: `{"id", "name", "board", "fw_version", "status", "online", "last_seen", "created_at", "caps"}`. `caps` lists the features from the device's hello. `status` is `active` or `revoked`; `last_seen` is `null` until the first connection.
@@ -258,6 +261,9 @@ Owners and admins only, and only with a browser session: API tokens cannot manag
 | Method and path | Reply |
 |---|---|
 | `POST /api/v1/auth/login` | Signs in; sets the session cookie |
+| `GET /api/v1/setup/owner` | `200 {"needed"}`: whether no user exists yet. Desktop mode on `localhost:8444` only, otherwise `404` |
+| `POST /api/v1/setup/owner` | Creates the first user as owner and signs it in, like login. `409 owner_exists` once a user exists. Same restriction |
+| `GET /api/v1/desktop/status` | `200 {"ready", "tasks": [{"id", "label", "done", "total", "state", "error"}]}`: the downloads and installs in progress; `total` 0 means unknown. Same restriction |
 | `POST /api/v1/auth/logout` | `204`; ends the session |
 | `GET /api/v1/auth/me` | `200`, the current session and user |
 | `GET /api/v1/security-events?before=…&limit=…` | Admin, browser session only. `200 {"events": [...], "next"}`; `limit` is 1 to 100 |

@@ -1,6 +1,7 @@
 """fwbuild HTTP API. Internal network only; every call needs the shared token.
 
 Env: FWBUILD_TOKEN_FILE (the token), FWBUILD_VERSION (the base version, set in the image),
+FWBUILD_HOST and FWBUILD_PORT (default 0.0.0.0:8080),
 IOT_OTA_PUBKEY (read by firmware/scripts/embed_ota_key.py during each build).
 """
 import hmac
@@ -16,7 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import build
 import recipe
 
-PORT = 8080
+PORT = int(os.environ.get("FWBUILD_PORT", "8080"))
+HOST = os.environ.get("FWBUILD_HOST", "0.0.0.0")  # machiotd --desktop: 127.0.0.1
 MAX_BODY = 512 * 1024
 KEEP = 16  # finished builds kept in memory for machiotd to fetch
 MAX_QUEUED = 16  # pending builds; a POST beyond this gets 429
@@ -144,7 +146,7 @@ def main():
         sys.exit("fwbuild: FWBUILD_TOKEN_FILE is empty")
     base = os.environ["FWBUILD_VERSION"]
     ini_text = (build.FIRMWARE / "platformio.ini").read_text(encoding="utf-8")
-    srv = make_server(("0.0.0.0", PORT), token, base, ini_text, Builds(build.build))
+    srv = make_server((HOST, PORT), token, base, ini_text, Builds(build.build))
     print(f"fwbuild {base} listening on :{PORT}", flush=True)
     srv.serve_forever()
 

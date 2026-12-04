@@ -87,6 +87,11 @@ def asset(version, env):
     return "iot-firmware-%s-%s.bin" % (version, env)
 
 
+def factory_asset(version, env):
+    """The image a blank board is flashed with at offset 0 (the dashboard's USB flasher downloads it)."""
+    return "iot-firmware-%s-%s.factory.bin" % (version, env)
+
+
 def constants(config_h=CONFIG_H):
     """(protocol version, OTA rollback window in ms) as iot_config.h defines them."""
     text = pathlib.Path(config_h).read_text(encoding="utf-8")
@@ -112,6 +117,9 @@ def build(version, out, rows, fw=FW, run=subprocess.run):
         if version.encode() + b"\0" not in image.read_bytes():
             raise SystemExit("release: %s does not contain the version %r; kFw was not stamped" % (image, version))
         shutil.copyfile(image, out / asset(version, r["env"]))
+        # ESP32 builds write factory.bin (scripts/factory_image.py); elsewhere the app image starts at 0.
+        factory = image.with_name("factory.bin")
+        shutil.copyfile(factory if factory.is_file() else image, out / factory_asset(version, r["env"]))
         if r["ota"]:
             to_sign.append(asset(version, r["env"]) + "\n")
     (out / "to-sign.txt").write_text("".join(to_sign), encoding="utf-8")
@@ -127,6 +135,7 @@ def notes(version, rows, proto, window_ms):
         " signature under version `%s` exactly, with `board=` from the table (docs/firmware/ota.md)." % version,
         "- The device rollback window is %d s: keep the server's `ota.rollback_window` at `%ds`." % (s, s),
         "- Images trust ISRG Root X1 and the production OTA public key. For another CA or key, build from source.",
+        "- `.factory.bin` images are for a blank board: flash at offset 0 (the dashboard's USB flasher does).",
         "- `checksums.txt` has the SHA-256 of every file.",
         "",
         "| Env | Board | OTA | Image |",

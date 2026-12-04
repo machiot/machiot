@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Machiot is starting</title>
+<style>
+  /* The dashboard's neutral theme (web/src/index.css), without Tailwind: this page shows before the server runs. */
+  :root { color-scheme: light dark; --bg: #f5f5f5; --card: #fff; --fg: #262626; --muted: #5f5f5f; --track: rgb(0 0 0 / 4%); --bar: #262626; --border: rgb(0 0 0 / 8%); --bad: #ef4444; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f0f0f; --card: #141414; --fg: #f5f5f5; --muted: #8a8a8a; --track: rgb(255 255 255 / 4%); --bar: #f5f5f5; --border: rgb(255 255 255 / 6%); } }
+  body { margin: 0; min-height: 100svh; display: flex; align-items: center; justify-content: center; padding: 1rem; box-sizing: border-box;
+         background: var(--bg); color: var(--fg); font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  main { width: 100%; max-width: 24rem; background: var(--card); border: 1px solid var(--border); border-radius: 1rem; padding: 1.5rem; box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }
+  h1 { font-size: 1rem; font-weight: 600; margin: 0 0 .25rem; }
+  p { margin: 0 0 1rem; color: var(--muted); }
+  .task { display: grid; gap: .375rem; margin-top: .75rem; }
+  .label { display: flex; justify-content: space-between; gap: .5rem; color: var(--muted); font-size: 12px; }
+  .track { height: 6px; overflow: hidden; border-radius: 9999px; background: var(--track); }
+  .fill { height: 100%; border-radius: 9999px; background: var(--bar); transition: width .3s; }
+  .indeterminate .fill { width: 33%; animation: slide 1.2s ease-in-out infinite; }
+  .failed .fill { background: var(--bad); }
+  .error { color: var(--bad); font-size: 12px; }
+  @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  @media (prefers-reduced-motion: reduce) { .indeterminate .fill { animation: none; width: 100%; opacity: .4; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Machiot is starting</h1>
+  <p>The first start downloads the database. The dashboard opens here when it is ready.</p>
+  <div id="tasks" aria-live="polite"></div>
+</main>
+<script>
+  const box = document.getElementById('tasks')
+  const mb = (n) => (n / 1048576).toFixed(1) + ' MB'
+  function render(tasks) {
+    box.replaceChildren(...tasks.filter((t) => t.state !== 'done').map((t) => {
+      const known = t.total > 0
+      const pct = known ? Math.min(100, Math.round((t.done / t.total) * 100)) : 0
+      const el = document.createElement('div')
+      el.className = 'task' + (known ? '' : ' indeterminate') + (t.state === 'failed' ? ' failed' : '')
+      el.innerHTML = '<div class="label"><span></span><span></span></div><div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>'
+      el.querySelector('.label span').textContent = t.label
+      el.querySelector('.label span:last-child').textContent = known ? mb(t.done) + ' of ' + mb(t.total) : ''
+      const bar = el.querySelector('.track')
+      bar.setAttribute('aria-label', t.label)
+      if (known) { bar.setAttribute('aria-valuenow', pct); el.querySelector('.fill').style.width = pct + '%' }
+      if (t.error) { const e = document.createElement('div'); e.className = 'error'; e.textContent = t.error; el.append(e) }
+      return el
+    }))
+  }
+  async function poll() {
+    try {
+      const s = await (await fetch('/api/v1/desktop/status', { cache: 'no-store' })).json()
+      if (s.ready) return location.reload()
+      render(s.tasks)
+    } catch { /* between this page's server and the real one: try again */ }
+    setTimeout(poll, 700)
+  }
+  poll()
+</script>
+</body>
+</html>

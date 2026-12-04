@@ -199,6 +199,7 @@ def setup(console, ssid, password, server, token):
     console.answer("Wi-Fi password (empty for open)", password)
     console.answer("Server URL", server)
     console.answer("Token", token)
+    console.answer("CA certificate (base64, empty for built-in)", "")  # the built-in CA, as before
     if console.expect("provisioned as ", "failed", timeout=60) != "provisioned as ":
         sys.exit("\nsetup failed on the board (see its log above)")
     console.expect(", restarting", timeout=5)

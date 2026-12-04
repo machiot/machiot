@@ -1,9 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { renderSVG } from 'uqr'
-import { boardOf, boards } from '@/api/boards'
-import { createProvisioningToken, devicesKey } from '@/api/devices'
+import { boardOf, boards, type Board } from '@/api/boards'
+import { createProvisioningToken, devicesKey, getDeviceSetup, getFirmwareImage, listWifiNetworks } from '@/api/devices'
+import { ApiError } from '@/api/client'
+import { desktopTasksQuery, taskDetail } from '@/api/desktop'
 import { hasRole, useSession } from '@/app/session'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,7 +13,9 @@ import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/compo
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Progress } from '@/components/ui/progress'
 import { time } from '@/lib/format'
+import { canFlash, flashAndSetup } from './usbFlash'
 
 /** AddDevicePage is the wizard: board → one-time token and QR code → connection steps. */
 export function AddDevicePage() {
@@ -22,6 +26,7 @@ export function AddDevicePage() {
   const [name, setName] = useState('')
   // The token stays in this mutation's result, in memory, and leaves with the page.
   const create = useMutation({ mutationFn: createProvisioningToken })
+  const setup = useQuery({ queryKey: ['device-setup'], queryFn: getDeviceSetup, enabled: hasRole(session, 'admin') })
 
   if (!hasRole(session, 'admin')) {
     return (
@@ -42,9 +47,8 @@ export function AddDevicePage() {
   }
   const t = create.data
   const b = boardOf(board)
-  // ponytail: devices are told this page's origin. Behind a different public URL,
-  // or with `npm run dev` (Vite proxies /api only), use the machiotd URL instead.
-  const server = location.origin
+  // server.public_url: in desktop mode this page is on localhost, which a board cannot reach.
+  const server = setup.data?.server_url || location.origin
 
   return (
     <section className="max-w-xl space-y-4">
@@ -79,7 +83,9 @@ export function AddDevicePage() {
             </form>
           </CardPanel>
         </Card>
-      ) : (
+      ) : null}
+      {!t && b?.network?.includes('wifi') && <UsbSetup board={b} name={name} />}
+      {!t ? null : (
         <>
           <Card>
             <CardHeader>
@@ -118,6 +124,12 @@ export function AddDevicePage() {
                     Scan the QR code to copy the token.
                   </li>
                   <li>The board restarts, connects and appears in the fleet.</li>
+                  {setup.data?.ca && (
+                    <li>
+                      This server uses its own certificate, which the Wi-Fi portal cannot give the board, so the board
+                      will not connect this way. Use Flash over USB on the previous step instead.
+                    </li>
+                  )}
                 </ol>
               ) : (
                 <p className="text-sm">
@@ -136,5 +148,123 @@ export function AddDevicePage() {
         </>
       )}
     </section>
+  )
+}
+
+/** firmwareWhenReady gets the board's image, waiting while desktop mode still installs its builder. */
+async function firmwareWhenReady(board: string) {
+  for (;;) {
+    try {
+      return await getFirmwareImage(board)
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'builder_installing')) throw e
+      await new Promise((r) => setTimeout(r, 3000))
+    }
+  }
+}
+
+/** UsbSetup flashes the board over Web Serial and registers it in one go: token, firmware, Wi-Fi, server. */
+function UsbSetup({ board, name }: { board: Board; name: string }) {
+  const session = useSession()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const [ssid, setSsid] = useState('')
+  const [password, setPassword] = useState('')
+  const [status, setStatus] = useState<{ message: string; percent?: number }>()
+  const wifi = useQuery({ queryKey: ['wifi-networks'], queryFn: listWifiNetworks, enabled: canFlash })
+  const [fetching, setFetching] = useState(false)
+  // Desktop mode: what the server is downloading or building for this firmware, as bars.
+  const tasks = useQuery({ ...desktopTasksQuery(fetching ? 1000 : false), enabled: fetching })
+  const run = useMutation({
+    mutationFn: async () => {
+      const port = await navigator.serial.requestPort() // first: the browser allows it only right after the click
+      setStatus({ message: 'Getting the firmware (the first time builds or downloads it, which can take several minutes)…' })
+      setFetching(true)
+      const [tok, setup, fw] = await Promise.all([
+        createProvisioningToken({ board: board.id, name: name.trim() || undefined }),
+        getDeviceSetup(),
+        firmwareWhenReady(board.id),
+      ]).finally(() => setFetching(false))
+      const answers = { ssid, password, server: setup.server_url, token: tok.token, ca: setup.ca }
+      return flashAndSetup(port, board.mcu ?? '', fw.image, answers, (message, percent) => setStatus({ message, percent }))
+    },
+    onSuccess: (id) => {
+      void qc.invalidateQueries({ queryKey: devicesKey(session.user.org_id), exact: true })
+      void navigate({ to: '/devices/$id', params: { id } })
+    },
+    onSettled: () => setStatus(undefined),
+  })
+  const error = run.error?.name === 'NotFoundError' ? 'No board was selected.' : run.error?.message
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle render={<h2 />}>Or flash over USB</CardTitle>
+        <CardDescription>
+          Plug the {board.name} into this computer. The dashboard installs the firmware, sets the Wi-Fi and adds the
+          board, in one go. This erases everything on the board.
+        </CardDescription>
+      </CardHeader>
+      <CardPanel>
+        {!canFlash ? (
+          <p className="text-sm">To flash over USB, open this page in Chrome or Edge on a computer.</p>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              run.mutate()
+            }}
+          >
+            <div className="grid gap-1.5">
+              <Label htmlFor="usb-ssid">Wi-Fi name</Label>
+              <Input
+                id="usb-ssid"
+                required
+                maxLength={32}
+                list="usb-ssids"
+                placeholder={wifi.data?.length ? 'Pick a network or type its name' : undefined}
+                value={ssid}
+                onChange={(e) => setSsid(e.target.value)}
+              />
+              <datalist id="usb-ssids">
+                {wifi.data?.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="usb-pass">Wi-Fi password</Label>
+              <Input
+                id="usb-pass"
+                type="password"
+                pattern=".{8,63}"
+                title="Empty for an open network, otherwise 8 to 63 characters"
+                placeholder="Empty for an open network"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            {status && (
+              <div className="space-y-3" role="status">
+                <Progress label={status.message} value={status.percent} max={status.percent === undefined ? undefined : 100} />
+                {fetching &&
+                  tasks.data
+                    ?.filter((t) => t.state === 'running')
+                    .map((t) => <Progress key={t.id} label={t.label} value={t.done} max={t.total} detail={taskDetail(t)} />)}
+              </div>
+            )}
+            {error && (
+              <Alert variant="error">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <Button type="submit" disabled={run.isPending}>
+              Flash and add
+            </Button>
+          </form>
+        )}
+      </CardPanel>
+    </Card>
   )
 }
