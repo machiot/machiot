@@ -5,6 +5,7 @@ import { useOrgId } from '@/app/session'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Slider } from '@/components/ui/slider'
 import type { Row } from './PinsPage'
 
 /** PinControl sends pin commands for one pin and shows how the last one ended. */
@@ -23,7 +24,7 @@ export function PinControl({ deviceId, row }: { deviceId: string; row: Row }) {
   const run = (name: SendBody['name'], args: Record<string, unknown>) =>
     send.mutate({ name, args: { p: row.p, ...args } }, { onSuccess: (c) => setCmdId(c.id) })
   // Tab moving focus onto the slider fires keyup too: send only a real change.
-  const commitDuty = () => duty !== s?.value && run('pwm.set', { duty })
+  const commitDuty = (v: number) => v !== s?.value && run('pwm.set', { duty: v })
 
   return (
     <div className="mt-3 space-y-2 border-t pt-3">
@@ -47,17 +48,15 @@ export function PinControl({ deviceId, row }: { deviceId: string; row: Row }) {
           </Button>
         )}
         {mode === 'pwm' && (
-          <input
-            type="range"
-            aria-label="Duty"
+          <Slider
+            thumbLabel="Duty"
             min={0}
             max={1000}
             step={10}
             value={duty}
-            className="w-32 accent-warning"
-            onChange={(e) => setDuty(Number(e.target.value))}
-            onPointerUp={commitDuty}
-            onKeyUp={commitDuty}
+            className="w-32"
+            onValueChange={(v) => setDuty(v as number)}
+            onValueCommitted={(v) => commitDuty(v as number)}
           />
         )}
       </div>

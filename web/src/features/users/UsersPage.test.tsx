@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { User } from '@/api/users'
 import { json, member, mockApi, session } from '@/test/mockApi'
-import { renderApp } from '@/test/render'
+import { answer, renderApp } from '@/test/render'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -28,7 +28,6 @@ it('adds a user, changes a role, asks before a transfer and deletes after a conf
       return json(204, null)
     },
   })
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   renderApp('/users')
   const user = userEvent.setup()
 
@@ -49,13 +48,12 @@ it('adds a user, changes a role, asks before a transfer and deletes after a conf
   await user.selectOptions(screen.getByLabelText('Role of ops@example.com'), 'admin')
   await waitFor(() => expect(screen.getByLabelText('Role of ops@example.com')).toHaveValue('admin'))
 
-  confirm.mockReturnValueOnce(false)
   await user.selectOptions(screen.getByLabelText('Role of ops@example.com'), 'owner')
-  expect(confirm).toHaveBeenCalledWith('Make ops@example.com the owner? You become an admin.')
+  await answer(user, 'Make ops@example.com the owner?You become an admin.', false)
   expect(calls.filter((r) => r.method === 'PATCH')).toHaveLength(1)
 
   await user.click(screen.getByRole('button', { name: 'Delete new@example.com' }))
-  expect(confirm).toHaveBeenCalledWith('Delete new@example.com? Their sessions and API tokens end.')
+  await answer(user, 'Delete new@example.com?Their sessions and API tokens end.')
   await waitFor(() => expect(screen.queryByRole('row', { name: /new@example.com/ })).not.toBeInTheDocument())
 })
 

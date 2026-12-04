@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { OtaJob, Rollout } from '@/api/ota'
 import { sockets } from '@/test/fakeWs'
 import { device, job, json, mockApi, rollout, session } from '@/test/mockApi'
-import { renderApp } from '@/test/render'
+import { answer, renderApp } from '@/test/render'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -22,7 +22,6 @@ it('shows progress, updates job rows live, shows rollback reasons and cancels af
       return json(200, state)
     },
   })
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   const { queryClient } = renderApp('/ota/rollouts/r1')
   const user = userEvent.setup()
 
@@ -42,8 +41,8 @@ it('shows progress, updates job rows live, shows rollback reasons and cancels af
 
   const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
   await user.click(screen.getByRole('button', { name: 'Cancel rollout' }))
+  await answer(user, 'Cancel the rollout of 1.1.0?Updates already sent still finish.')
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['ota', 'o1', 'rollouts'], exact: true }))
-  expect(confirm).toHaveBeenCalledWith('Cancel the rollout of 1.1.0? Updates already sent still finish.')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel rollout' })).not.toBeInTheDocument())
   expect(await screen.findByText('2 of 2 finished')).toBeInTheDocument()
   expect(calls.some((r) => r.method === 'POST' && r.url.endsWith('/api/v1/rollouts/r1/cancel'))).toBe(true)

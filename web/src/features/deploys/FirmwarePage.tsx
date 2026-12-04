@@ -8,18 +8,19 @@ import { graphOf, loopQuery } from '@/api/loop'
 import { hasRole, useOrgId, useSession } from '@/app/session'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { DeployProgress } from './DeployProgress'
 
-/** Check is a native checkbox with its label; the browser's own control keeps it accessible and testable. */
+/** Check is a checkbox with its label. */
 function Check({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2 text-sm has-disabled:opacity-60">
-      <input type="checkbox" className="size-4 accent-primary" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    <Label className="flex items-center gap-2 font-normal text-sm has-data-disabled:opacity-64">
+      <Checkbox checked={checked} disabled={disabled} onCheckedChange={(on) => onChange(on)} />
       {label}
-    </label>
+    </Label>
   )
 }
 

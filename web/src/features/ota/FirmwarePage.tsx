@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { bytes, dateTime, version } from '@/lib/format'
+import { useConfirm } from '@/hooks/use-confirm'
 
 const why = (e: Error) =>
   e instanceof ApiError && e.code === 'no_devices' ? 'Every device is already on this version or updating.' : e.message
@@ -26,6 +27,7 @@ export function FirmwarePage({ id }: { id: string }) {
   const { data: images } = useSuspenseQuery(firmwareQuery(orgId))
   const { data: devices } = useSuspenseQuery(devicesQuery(orgId))
   const [picked, setPicked] = useState<string[]>([])
+  const confirm = useConfirm()
   const start = useMutation({
     mutationFn: (ids: string[]) => createRollout(id, ids),
     onSuccess: (r) => {
@@ -44,14 +46,15 @@ export function FirmwarePage({ id }: { id: string }) {
   // The server targets the same set when no devices are named (6d).
   const fleet = devices.filter((d) => d.board === fw.board && d.status === 'active')
   const toggle = (d: string) => setPicked((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d]))
-  const run = () => {
+  const run = async () => {
     const n = picked.length
     const who = n ? `${n} ${fw.board} device${n === 1 ? '' : 's'}` : `every ${fw.board} device`
-    if (window.confirm(`Update ${who} to ${fw.version}?`)) start.mutate(picked)
+    if (await confirm.ask({ title: `Update ${who} to ${fw.version}?`, action: 'Update' })) start.mutate(picked)
   }
 
   return (
     <div className="space-y-4">
+      {confirm.dialog}
       <h1 className="font-medium text-2xl">
         {fw.board} {fw.version}
       </h1>

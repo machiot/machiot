@@ -32,7 +32,7 @@ export function I2cPage({ id }: { id: string }) {
   return (
     <div className="space-y-6">
       <BusCard deviceId={id} i2c={i2c} bus={bus} canWrite={canWrite} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <ScanCard deviceId={id} on={on} attached={attached.map((d) => d.addr)} canWrite={canWrite} />
         <ConsoleCard deviceId={id} on={on} canWrite={canWrite} />
       </div>
@@ -54,7 +54,7 @@ export function I2cPage({ id }: { id: string }) {
             </EmptyHeader>
           </Empty>
         ) : (
-          <div className="grid items-start gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             {attached.map((d) => {
               const props = { deviceId: id, addr: d.addr, on, canWrite }
               switch (d.driver) {

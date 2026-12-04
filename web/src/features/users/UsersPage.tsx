@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { date } from '@/lib/format'
+import { useConfirm } from '@/hooks/use-confirm'
 
 const roles: Role[] = ['viewer', 'operator', 'admin']
 
@@ -40,14 +41,15 @@ function Users() {
       if (v.role === 'owner') void qc.invalidateQueries({ queryKey: meKey })
     },
   })
+  const confirm = useConfirm()
   const remove = useMutation({ mutationFn: deleteUser, onSettled: refresh })
 
-  const pick = (u: User, role: Role) => {
-    if (role === 'owner' && !window.confirm(`Make ${u.email} the owner? You become an admin.`)) return
+  const pick = async (u: User, role: Role) => {
+    if (role === 'owner' && !(await confirm.ask({ title: `Make ${u.email} the owner?`, description: 'You become an admin.', action: 'Make owner' }))) return
     change.mutate({ id: u.id, role })
   }
-  const drop = (u: User) => {
-    if (window.confirm(`Delete ${u.email}? Their sessions and API tokens end.`)) remove.mutate(u.id)
+  const drop = async (u: User) => {
+    if (await confirm.ask({ title: `Delete ${u.email}?`, description: 'Their sessions and API tokens end.', action: 'Delete', destructive: true })) remove.mutate(u.id)
   }
   // Only the owner can transfer ownership (4c3); the server checks every rule again.
   const options: Role[] = me.user.role === 'owner' ? [...roles, 'owner'] : roles
@@ -55,6 +57,7 @@ function Users() {
 
   return (
     <div className="space-y-6">
+      {confirm.dialog}
       <h1 className="font-medium text-2xl">Users</h1>
       <AddUser onAdded={refresh} />
       {error && (

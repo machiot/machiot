@@ -1,5 +1,6 @@
 import { createRoute, redirect, type ErrorComponentProps } from '@tanstack/react-router'
 import { ApiError } from '@/api/client'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { deviceQuery, devicesQuery } from '@/api/devices'
 import { loaderOrgId } from '@/app/session'
 import { authedRoute } from '@/app/root'
@@ -35,5 +36,9 @@ export const deviceIndexRoute = createRoute({
 
 function DeviceError({ error }: ErrorComponentProps) {
   const gone = error instanceof ApiError && error.status === 404
-  return <p role="alert">{gone ? 'No such device.' : error.message}</p>
+  return (
+    <Alert variant="error">
+      <AlertDescription>{gone ? 'No such device' : error.message}</AlertDescription>
+    </Alert>
+  )
 }

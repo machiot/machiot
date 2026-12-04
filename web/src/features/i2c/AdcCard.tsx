@@ -11,7 +11,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Gauge } from 'lucide-react'
+import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Switch } from '@/components/ui/switch'
 import { intervals, jobLimit, periodLabel, ranges, readOps, streamKeys, volts } from './ads1115'
 import { addrHex } from './chips'
 
@@ -86,17 +88,14 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
         )}
         {canWrite && (
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-            <label className="flex items-center gap-2 font-medium">
-              <input
-                type="checkbox"
-                role="switch"
-                className="size-4 accent-primary"
+            <Label className="flex items-center gap-2">
+              <Switch
                 checked={streaming}
                 disabled={!on || stream.isPending}
-                onChange={(e) => stream.mutate(e.target.checked ? { stream_ms: period, range: pga } : { stream_ms: null })}
+                onCheckedChange={(next) => stream.mutate(next ? { stream_ms: period, range: pga } : { stream_ms: null })}
               />
               Stream
-            </label>
+            </Label>
             <NativeSelect
               aria-label="Interval"
               value={shownPeriod} // while streaming the server's value, so a refused change snaps back

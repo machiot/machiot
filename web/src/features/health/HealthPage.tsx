@@ -49,7 +49,7 @@ export function HealthPage({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <Vitals deviceId={id} keys={keys} />
-      <div className="grid items-start gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
         <Tasks deviceId={id} keys={keys} />
         <Events deviceId={id} />
       </div>
@@ -199,14 +199,14 @@ function PeriodControl({ deviceId, name, limit }: { deviceId: string; name: stri
         </Button>
       </div>
       {outcome && (
-        <span role="status" className={cmd?.status === 'ok' ? 'text-muted-foreground' : 'text-destructive'}>
-          {outcome}
-        </span>
+        <Alert variant={cmd?.status === 'ok' ? 'success' : 'error'} role="status" className="basis-full">
+          <AlertDescription>{outcome}</AlertDescription>
+        </Alert>
       )}
       {send.isError && (
-        <span role="alert" className="text-destructive">
-          {send.error.message}
-        </span>
+        <Alert variant="error" className="basis-full">
+          <AlertDescription>{send.error.message}</AlertDescription>
+        </Alert>
       )}
     </form>
   )
@@ -300,7 +300,7 @@ function Charts({ deviceId, keys }: { deviceId: string; keys: string[] }) {
         </h2>
         <RangeSelect value={range} onChange={setRange} />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {shown.map((g) => (
           <Chart key={g.keys.join()} deviceId={deviceId} keys={g.keys} range={range} label={g.label} />
         ))}

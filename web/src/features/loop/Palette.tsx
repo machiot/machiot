@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { accent } from './OpNode'
@@ -24,16 +25,16 @@ export function Palette({ onAdd }: { onAdd: (type: string) => void }) {
               </h3>
               <div className="space-y-0.5">
                 {in_.map((o) => (
-                  <button
+                  <Button
                     key={o.name}
-                    type="button"
+                    variant="ghost"
                     title={o.hint}
-                    className="block w-full rounded-md px-2 py-1 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                    className="h-auto w-full flex-col items-start gap-0 whitespace-normal rounded-md px-2 py-1 text-left font-normal"
                     onClick={() => onAdd(o.name)}
                   >
                     <span className="block text-sm">{o.title}</span>
                     <span aria-hidden className="block truncate text-muted-foreground text-xs">{o.hint}</span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             </section>

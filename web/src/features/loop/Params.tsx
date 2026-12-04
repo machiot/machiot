@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { loopKey, putLoopParam, type Loop } from '@/api/loop'
 import { useOrgId } from '@/app/session'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,7 +27,7 @@ function ParamField({ deviceId, p, canEdit }: { deviceId: string; p: Loop['param
   })
   const id = `param-${p.name}`
   return (
-    <form className="flex items-end gap-2" onSubmit={(e) => (e.preventDefault(), set.mutate())}>
+    <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => (e.preventDefault(), set.mutate())}>
       <div className="space-y-1">
         <Label htmlFor={id}>{p.name}</Label>
         <Input id={id} type="number" className="w-28" required min={p.min} max={p.max} value={v} disabled={!canEdit} onChange={(e) => setV(e.target.value)} />
@@ -36,7 +37,11 @@ function ParamField({ deviceId, p, canEdit }: { deviceId: string; p: Loop['param
           Set
         </Button>
       )}
-      {set.error && <span className="text-destructive-foreground">{set.error.message}</span>}
+      {set.error && (
+        <Alert variant="error" className="basis-full">
+          <AlertDescription>{set.error.message}</AlertDescription>
+        </Alert>
+      )}
     </form>
   )
 }
