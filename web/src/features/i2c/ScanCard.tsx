@@ -23,7 +23,7 @@ export function ScanCard({ deviceId, on, attached, canWrite }: { deviceId: strin
           <Radar aria-hidden className="size-4 text-muted-foreground" />
           Scan
         </CardTitle>
-        <CardDescription>Find the chips that answer on the bus.</CardDescription>
+        <CardDescription>Find the chips that answer on the bus</CardDescription>
         {canWrite && (
           <CardAction>
             <Button

@@ -14,7 +14,7 @@ export function SettingsPage() {
   const panels = extensionPanels().filter((p) => !p.minRole || hasRole(session, p.minRole))
   return (
     <div className="max-w-xl space-y-6">
-      <h1 className="font-semibold text-2xl">Settings</h1>
+      <h1 className="font-medium text-2xl">Settings</h1>
       {session.totp_setup_required && (
         <Alert variant="warning" role="status">
           <AlertDescription>

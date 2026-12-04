@@ -37,7 +37,7 @@ export function DeviceLayout({ id }: { id: string }) {
   return (
     <section className="space-y-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="font-semibold text-2xl">{d.name || d.id}</h1>
+        <h1 className="font-medium text-2xl">{d.name || d.id}</h1>
         <Presence device={d} />
         <p className="w-full text-muted-foreground text-sm sm:w-auto">
           {boardOf(d.board)?.name ?? d.board} · firmware {d.fw_version ? version(d.fw_version) : 'unknown'}

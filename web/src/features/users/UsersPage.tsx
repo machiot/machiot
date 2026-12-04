@@ -55,7 +55,7 @@ function Users() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-semibold text-2xl">Users</h1>
+      <h1 className="font-medium text-2xl">Users</h1>
       <AddUser onAdded={refresh} />
       {error && (
         <Alert variant="error">

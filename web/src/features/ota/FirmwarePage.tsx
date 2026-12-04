@@ -52,7 +52,7 @@ export function FirmwarePage({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
-      <h1 className="font-semibold text-2xl">
+      <h1 className="font-medium text-2xl">
         {fw.board} {fw.version}
       </h1>
       <Card>
@@ -77,7 +77,7 @@ export function FirmwarePage({ id }: { id: string }) {
               <EmptyMedia variant="icon">
                 <Cpu />
               </EmptyMedia>
-              <EmptyTitle>No active {fw.board} device.</EmptyTitle>
+              <EmptyTitle>No active {fw.board} device</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (

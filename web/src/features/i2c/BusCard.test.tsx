@@ -28,7 +28,7 @@ it('enables the bus with the chosen pair and speed, then shows it pending', asyn
   const bus = await card()
   expect(screen.getByRole('link', { name: 'I2C' })).toBeInTheDocument()
   expect(within(bus).getByText('Off')).toBeInTheDocument()
-  expect(screen.getByText('No chips attached.')).toBeInTheDocument()
+  expect(screen.getByText('No chips attached')).toBeInTheDocument()
   expect(within(bus).getByRole('combobox', { name: 'Pins' })).toHaveDisplayValue('SDA 21 / SCL 22')
 
   await user.click(within(bus).getByRole('button', { name: '400 kHz' }))

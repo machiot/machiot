@@ -48,7 +48,7 @@ export function TokensPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-semibold text-2xl">API tokens</h1>
+        <h1 className="font-medium text-2xl">API tokens</h1>
         <p className="text-muted-foreground text-sm">
           A token lets a script or CI job call the API as you. It never does more than your role ({session.user.role})
           allows, and it expires.
@@ -116,7 +116,7 @@ export function TokensPage() {
         <Empty className="rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon"><KeyRound /></EmptyMedia>
-            <EmptyTitle>No tokens yet.</EmptyTitle>
+            <EmptyTitle>No tokens yet</EmptyTitle>
           </EmptyHeader>
         </Empty>
       ) : (

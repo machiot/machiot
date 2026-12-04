@@ -55,7 +55,7 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
           {name}
           {streamMs !== null && <Badge variant="info">{`streaming · ${periodLabel(streamMs)}`}</Badge>}
         </CardTitle>
-        <CardDescription>Four 16-bit inputs against GND, read on demand or streamed to telemetry.</CardDescription>
+        <CardDescription>Four 16-bit inputs against GND, read on demand or streamed to telemetry</CardDescription>
         {canWrite && (
           <CardAction>
             <Button size="sm" variant="destructive-outline" disabled={detach.isPending} onClick={() => detach.mutate(addr)}>
@@ -70,7 +70,7 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
           {vs.map((v, ch) => (
             <div key={ch} className={v === undefined ? 'rounded-xl border border-dashed bg-muted/30 p-3' : 'rounded-xl border bg-card p-3'}>
               <dt className="font-medium text-muted-foreground text-xs">{`A${ch}`}</dt>
-              <dd className="font-mono font-semibold text-lg tabular-nums">{v === undefined ? '—' : `${v.toFixed(4)} V`}</dd>
+              <dd className="font-mono font-medium text-lg tabular-nums">{v === undefined ? '—' : `${v.toFixed(4)} V`}</dd>
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
                 {v !== undefined && (
                   <div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.max(0, Math.min(100, (v / full) * 100))}%` }} />

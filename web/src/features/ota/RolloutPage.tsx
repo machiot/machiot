@@ -42,7 +42,7 @@ export function RolloutPage({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-semibold text-2xl">
+        <h1 className="font-medium text-2xl">
           Rollout of {r.version} to {r.board}
         </h1>
         <Badge variant={statusVariant(r.status)}>{statusText(r.status)}</Badge>

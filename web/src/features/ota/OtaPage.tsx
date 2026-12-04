@@ -36,7 +36,7 @@ export function OtaPage() {
   const { data: rollouts } = useSuspenseQuery(rolloutsQuery(orgId))
   return (
     <div className="space-y-6">
-      <h1 className="font-semibold text-2xl">OTA</h1>
+      <h1 className="font-medium text-2xl">OTA</h1>
       {canUpload && <UploadForm />}
       <section aria-labelledby="images" className="space-y-2">
         <h2 id="images" className="font-medium">
@@ -48,7 +48,7 @@ export function OtaPage() {
               <EmptyMedia variant="icon">
                 <HardDriveDownload />
               </EmptyMedia>
-              <EmptyTitle>No images yet.</EmptyTitle>
+              <EmptyTitle>No images yet</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -94,7 +94,7 @@ export function OtaPage() {
               <EmptyMedia variant="icon">
                 <Rocket />
               </EmptyMedia>
-              <EmptyTitle>No rollouts yet.</EmptyTitle>
+              <EmptyTitle>No rollouts yet</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (

@@ -65,7 +65,7 @@ export function AppShell() {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton size="lg" render={<Link to="/devices" />}>
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-semibold text-sidebar-primary-foreground text-xs">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-medium text-sidebar-primary-foreground text-xs">
                   iot
                 </span>
                 <span className="font-semibold text-sidebar-accent-foreground">Machiot</span>

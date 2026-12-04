@@ -8,6 +8,7 @@ import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
+import { Progress } from '@/components/ui/progress'
 import { MemoryStick } from 'lucide-react'
 import { dump, MAX_READ, PARTS, readAllOps, readOps, SIZE, textHex, writeOps } from './at24c32'
 import { addrHex, failure, parseHex } from './chips'
@@ -86,7 +87,7 @@ export function EepromCard({ deviceId, addr, on, canWrite }: Props) {
           <MemoryStick aria-hidden className="size-4 text-muted-foreground" />
           {name}
         </CardTitle>
-        <CardDescription>4 KB EEPROM: keeps its bytes without power.</CardDescription>
+        <CardDescription>4 KB EEPROM: keeps its bytes without power</CardDescription>
         {canWrite && (
           <CardAction>
             <Button size="sm" variant="destructive-outline" disabled={detach.isPending} onClick={() => detach.mutate(addr)}>
@@ -140,19 +141,7 @@ export function EepromCard({ deviceId, addr, on, canWrite }: Props) {
         )}
         {canWrite && !on && <p className="text-muted-foreground">Enable the bus to use the EEPROM.</p>}
         {read.parts > 1 && ok < read.parts && (
-          <div className="grid gap-1">
-            <span className="text-muted-foreground text-xs">{`Read ${ok} of ${read.parts} parts (${ok * 512} of ${SIZE} bytes)`}</span>
-            <div
-              role="progressbar"
-              aria-label="Reading the EEPROM"
-              aria-valuemin={0}
-              aria-valuemax={read.parts}
-              aria-valuenow={ok}
-              className="h-1.5 overflow-hidden rounded-full bg-muted"
-            >
-              <div className={failed ? 'h-full bg-destructive transition-all' : 'h-full bg-violet-500 transition-all'} style={{ width: `${(ok / read.parts) * 100}%` }} />
-            </div>
-          </div>
+          <Progress label="Reading the EEPROM" value={ok} max={read.parts} failed={failed} detail={`${ok} of ${read.parts} parts (${ok * 512} of ${SIZE} bytes)`} />
         )}
         {r && (
           <pre aria-label="Memory" className="max-h-72 overflow-auto rounded-lg border bg-muted/40 px-3 py-2 font-mono text-xs">

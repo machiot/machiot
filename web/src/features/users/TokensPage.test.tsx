@@ -60,7 +60,7 @@ it('asks for a scope before sending, for any role', async () => {
   })
   renderApp('/tokens')
   const user = userEvent.setup()
-  expect(await screen.findByText('No tokens yet.')).toBeInTheDocument()
+  expect(await screen.findByText('No tokens yet')).toBeInTheDocument()
   expect(screen.getByText(/never does more than your role \(viewer\)/)).toBeInTheDocument()
   await user.type(screen.getByLabelText('Your password'), 'my password')
   await user.type(screen.getByLabelText('Name'), 'script')

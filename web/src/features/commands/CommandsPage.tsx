@@ -28,8 +28,8 @@ export function CommandsPage({ id }: { id: string }) {
       <Empty className="rounded-xl border border-dashed">
         <EmptyHeader>
           <EmptyMedia variant="icon"><Terminal /></EmptyMedia>
-          <EmptyTitle>No commands yet.</EmptyTitle>
-          <EmptyDescription>Commands sent to this device appear here.</EmptyDescription>
+          <EmptyTitle>No commands yet</EmptyTitle>
+          <EmptyDescription>Commands sent to this device appear here</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )

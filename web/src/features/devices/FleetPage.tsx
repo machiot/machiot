@@ -72,7 +72,7 @@ export function FleetPage() {
     <section className="space-y-4">
       <div className="flex items-center gap-3">
         <div>
-          <h1 className="font-semibold text-2xl">Devices</h1>
+          <h1 className="font-medium text-2xl">Devices</h1>
           <p className="text-muted-foreground text-sm">{devices.length} in this organisation, {devices.filter((d) => d.online).length} online</p>
         </div>
         {canAdmin && (
@@ -114,7 +114,7 @@ export function FleetPage() {
             Reboot
           </Button>
           {canAdmin && (
-            <Button size="sm" variant="destructive" disabled={!chosen.length || busy} onClick={() => void bulk('Revoke', revokeDevice)}>
+            <Button size="sm" variant="destructive-outline" disabled={!chosen.length || busy} onClick={() => void bulk('Revoke', revokeDevice)}>
               Revoke
             </Button>
           )}
@@ -125,8 +125,8 @@ export function FleetPage() {
         <Empty className="rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon"><Cpu /></EmptyMedia>
-            <EmptyTitle>{!devices.length ? 'No devices yet.' : status === 'online' && !q && !board ? 'No device is online.' : 'No device matches.'}</EmptyTitle>
-            <EmptyDescription>{devices.length ? 'Try another search or filter.' : 'Add a device to see it here.'}</EmptyDescription>
+            <EmptyTitle>{!devices.length ? 'No devices yet' : status === 'online' && !q && !board ? 'No device is online' : 'No device matches'}</EmptyTitle>
+            <EmptyDescription>{devices.length ? 'Try another search or filter' : 'Add a device to see it here'}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

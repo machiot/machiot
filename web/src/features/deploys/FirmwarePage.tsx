@@ -51,7 +51,7 @@ export function FirmwarePage({ id }: { id: string }) {
       <Card>
         <CardHeader>
           <CardTitle>Firmware</CardTitle>
-          <CardDescription>Pick what this device's image carries, then build it and flash it over the air.</CardDescription>
+          <CardDescription>Pick what this device's image carries, then build it and flash it over the air</CardDescription>
         </CardHeader>
         <CardPanel className="space-y-4">
           <div className="flex flex-wrap gap-4">
