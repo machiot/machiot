@@ -20,4 +20,4 @@ Open [preview.html](preview.html) for the logo, mark and colour scheme side by s
 
 Yellow on white is 1.6:1, so on light backgrounds use the all-navy logo. The tokens live in `web/src/index.css` (`--color-navy`, `--color-signal`, …) and the React logo in `web/src/components/logo.tsx`.
 
-The wordmark is set in [Enigmatic](https://www.fontsquirrel.com/fonts/Enigmatic) by Darren Rigby (freeware), converted to outlines, so no font file ships.
+The wordmark is set in [Enigmatic](https://www.fontsquirrel.com/fonts/Enigmatic) Bold by Darren Rigby (freeware), converted to outlines, so no font file ships.
