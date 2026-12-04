@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useConfirm } from '@/hooks/use-confirm'
 
 export const statusText = (s: string) => s.replace('_', ' ')
 const bad = (s: string) => s === 'rolled_back' || s === 'failed'
@@ -27,6 +28,7 @@ export function RolloutPage({ id }: { id: string }) {
   const { data: jobs } = useSuspenseQuery(jobsQuery(orgId, id))
   const { data: devices } = useQuery(devicesQuery(orgId))
   const name = (d: string) => devices?.find((x) => x.id === d)?.name || d
+  const confirm = useConfirm()
   const cancel = useMutation({
     mutationFn: () => cancelRollout(id),
     onSuccess: (x) => {
@@ -37,12 +39,15 @@ export function RolloutPage({ id }: { id: string }) {
       void qc.invalidateQueries({ queryKey: rolloutsKey(orgId), exact: true })
     },
   })
-  const run = () => window.confirm(`Cancel the rollout of ${r.version}? Updates already sent still finish.`) && cancel.mutate()
+  const run = async () =>
+    (await confirm.ask({ title: `Cancel the rollout of ${r.version}?`, description: 'Updates already sent still finish.', action: 'Cancel rollout', destructive: true })) &&
+    cancel.mutate()
 
   return (
     <div className="space-y-4">
+      {confirm.dialog}
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-semibold text-2xl">
+        <h1 className="font-medium text-2xl">
           Rollout of {r.version} to {r.board}
         </h1>
         <Badge variant={statusVariant(r.status)}>{statusText(r.status)}</Badge>

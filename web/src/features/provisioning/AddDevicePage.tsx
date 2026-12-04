@@ -52,12 +52,12 @@ export function AddDevicePage() {
 
   return (
     <section className="max-w-xl space-y-4">
-      <h1 className="text-xl font-semibold">Add device</h1>
+      <h1 className="font-medium text-2xl">Add device</h1>
       {!t ? (
         <Card>
           <CardPanel>
             <form onSubmit={submit} className="space-y-4">
-              <h2 className="font-medium">1. Board</h2>
+              <h2 className="font-medium text-lg leading-none">1. Board</h2>
               <div className="grid gap-1.5">
                 <Label htmlFor="add-board">Board</Label>
                 <NativeSelect id="add-board" value={board} onChange={(e) => setBoard(e.target.value)} required>

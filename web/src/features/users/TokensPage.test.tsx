@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Token } from '@/api/users'
 import { json, mockApi, session, token } from '@/test/mockApi'
-import { renderApp } from '@/test/render'
+import { answer, renderApp } from '@/test/render'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -26,7 +26,6 @@ it('creates a token, shows its secret once and revokes after a confirm', async (
       return json(204, null)
     },
   })
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   renderApp('/tokens')
   const user = userEvent.setup()
 
@@ -49,7 +48,7 @@ it('creates a token, shows its secret once and revokes after a confirm', async (
   expect(document.body.innerHTML).not.toContain(secret)
 
   await user.click(screen.getByRole('button', { name: 'Revoke laptop' }))
-  expect(confirm).toHaveBeenCalledWith('Revoke laptop? Programs that use it stop working.')
+  await answer(user, 'Revoke laptop?Programs that use it stop working.')
   await waitFor(() => expect(screen.queryByRole('row', { name: /laptop/ })).not.toBeInTheDocument())
 })
 
@@ -60,7 +59,7 @@ it('asks for a scope before sending, for any role', async () => {
   })
   renderApp('/tokens')
   const user = userEvent.setup()
-  expect(await screen.findByText('No tokens yet.')).toBeInTheDocument()
+  expect(await screen.findByText('No tokens yet')).toBeInTheDocument()
   expect(screen.getByText(/never does more than your role \(viewer\)/)).toBeInTheDocument()
   await user.type(screen.getByLabelText('Your password'), 'my password')
   await user.type(screen.getByLabelText('Name'), 'script')

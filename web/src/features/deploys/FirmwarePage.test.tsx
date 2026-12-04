@@ -80,7 +80,7 @@ it('starts from the last deploy and shows it; a viewer cannot build', async () =
   renderApp('/devices/d1/firmware')
   expect(await screen.findByLabelText('Transport')).toHaveValue('http')
   expect(screen.getByLabelText('Preset')).toHaveValue('custom')
-  expect(box('Build in the saved loop')).toBeDisabled()
+  expect(box('Build in the saved loop')).toHaveAttribute('aria-disabled', 'true')
   expect(within(screen.getByRole('region', { name: 'Deploy' })).getByText('Done')).toHaveAttribute('aria-current', 'step')
   expect(screen.queryByRole('button', { name: 'Build & flash' })).not.toBeInTheDocument()
 })

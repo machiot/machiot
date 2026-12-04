@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { date, When } from '@/lib/format'
+import { useConfirm } from '@/hooks/use-confirm'
 
 const day = (s: string | null) => (s ? date(s) : 'never')
 
@@ -23,6 +24,7 @@ export function TokensPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: tokensKey(orgId) })
   // The secret lives only in this result. reset() on Done clears it; gcTime 0 drops it when the page unmounts.
   const create = useMutation({ mutationFn: createToken, onSuccess: refresh, gcTime: 0 })
+  const confirm = useConfirm()
   const revoke = useMutation({ mutationFn: revokeToken, onSettled: refresh })
   const [noScope, setNoScope] = useState(false)
 
@@ -39,16 +41,17 @@ export function TokensPage() {
       password: String(d.get('password')),
     })
   }
-  const drop = (t: Token) => {
-    if (window.confirm(`Revoke ${t.name}? Programs that use it stop working.`)) revoke.mutate(t.id)
+  const drop = async (t: Token) => {
+    if (await confirm.ask({ title: `Revoke ${t.name}?`, description: 'Programs that use it stop working.', action: 'Revoke', destructive: true })) revoke.mutate(t.id)
   }
   const made = create.data
   const error = noScope ? 'Pick at least one scope.' : (create.error ?? revoke.error)?.message
 
   return (
     <div className="space-y-6">
+      {confirm.dialog}
       <div>
-        <h1 className="font-semibold text-2xl">API tokens</h1>
+        <h1 className="font-medium text-2xl">API tokens</h1>
         <p className="text-muted-foreground text-sm">
           A token lets a script or CI job call the API as you. It never does more than your role ({session.user.role})
           allows, and it expires.
@@ -116,7 +119,7 @@ export function TokensPage() {
         <Empty className="rounded-xl border border-dashed">
           <EmptyHeader>
             <EmptyMedia variant="icon"><KeyRound /></EmptyMedia>
-            <EmptyTitle>No tokens yet.</EmptyTitle>
+            <EmptyTitle>No tokens yet</EmptyTitle>
           </EmptyHeader>
         </Empty>
       ) : (

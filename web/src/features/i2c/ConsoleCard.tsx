@@ -54,7 +54,7 @@ export function ConsoleCard({ deviceId, on, canWrite }: { deviceId: string; on: 
           <Terminal aria-hidden className="size-4 text-muted-foreground" />
           Console
         </CardTitle>
-        <CardDescription>Write and read raw bytes at one address.</CardDescription>
+        <CardDescription>Write and read raw bytes at one address</CardDescription>
       </CardHeader>
       <CardPanel className="space-y-3 text-sm">
         {canWrite && (

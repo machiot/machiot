@@ -3,3 +3,4 @@ node_modules/
 # before any npm build; public/.gitkeep puts it back after each build.
 dist/*
 !dist/.gitkeep
+*.tsbuildinfo

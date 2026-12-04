@@ -21,6 +21,7 @@ import {
 import { useLive } from '@/live/useLive'
 import { hasRole, useSession } from './session'
 import { extensionNav, type NavItem } from '@/extensions'
+import { Mark, Wordmark } from '@/components/logo'
 
 type Item = NavItem & { icon: LucideIcon }
 
@@ -64,11 +65,11 @@ export function AppShell() {
         <SidebarHeader>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton size="lg" render={<Link to="/devices" />}>
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary font-semibold text-sidebar-primary-foreground text-xs">
-                  iot
+              <SidebarMenuButton size="lg" className="h-14 gap-2.5" render={<Link to="/devices" />}>
+                <span className="flex size-9 shrink-0 items-center justify-center text-sidebar-primary group-data-[collapsible=icon]:size-8">
+                  <Mark className="size-full!" />
                 </span>
-                <span className="font-semibold text-sidebar-accent-foreground">Machiot</span>
+                <Wordmark className="h-5! w-auto! text-sidebar-accent-foreground" />
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

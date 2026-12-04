@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Role } from '@/api/auth'
 import type { Device } from '@/api/devices'
 import { command, device, json, mockApi, session } from '@/test/mockApi'
-import { renderApp } from '@/test/render'
+import { answer, renderApp } from '@/test/render'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -26,14 +26,13 @@ it('reboots and revokes the selected devices after confirming', async () => {
     'DELETE /api/v1/devices/d1': () => json(204, null),
     // DELETE d2 has no mock, so it answers 404.
   })
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
   renderApp('/devices')
   const user = userEvent.setup()
 
   await user.click(await screen.findByLabelText('Select all shown'))
   expect(screen.getByText('2 selected')).toBeInTheDocument() // "Old" is revoked
   await user.click(screen.getByRole('button', { name: 'Reboot' }))
-  expect(confirm).toHaveBeenCalledWith('Reboot 2 devices?')
+  await answer(user, 'Reboot 2 devices?')
   expect(await screen.findByText('Reboot: done for 2.')).toBeInTheDocument()
   expect(await posts(calls)).toEqual([{ name: 'reboot' }, { name: 'reboot' }])
   expect(screen.getByText('0 selected')).toBeInTheDocument()
@@ -41,6 +40,7 @@ it('reboots and revokes the selected devices after confirming', async () => {
   await user.click(screen.getByLabelText('Select Greenhouse'))
   await user.click(screen.getByLabelText('Select Garage'))
   await user.click(screen.getByRole('button', { name: 'Revoke' }))
+  await answer(user, 'Revoke 2 devices?')
   expect(await screen.findByText('Revoke: 1 of 2 failed.')).toBeInTheDocument()
   expect(calls.filter((r) => r.method !== 'GET').map((r) => r.headers.get('X-CSRF-Token'))).toEqual(Array(4).fill('csrf-1'))
 })
@@ -52,12 +52,13 @@ it('an operator reboots one device only after confirming; a viewer cannot', asyn
     'GET /api/v1/devices/d1/pins': () => json(200, { pins: [] }),
     'POST /api/v1/devices/d1/commands': () => json(201, command({ name: 'reboot' })),
   })
-  vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
   renderApp('/devices/d1/pins')
   const user = userEvent.setup()
   const reboot = await screen.findByRole('button', { name: 'Reboot' })
   await user.click(reboot)
+  await answer(user, 'Reboot', false)
   await user.click(reboot)
+  await answer(user, 'Reboot')
   await waitFor(async () => expect(await posts(calls)).toEqual([{ name: 'reboot' }]))
 })
 

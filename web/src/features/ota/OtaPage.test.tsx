@@ -77,5 +77,5 @@ it('shows no upload form below admin', async () => {
   renderApp('/ota')
   await screen.findByRole('region', { name: 'Firmware images' })
   expect(screen.queryByRole('button', { name: 'Upload' })).not.toBeInTheDocument()
-  expect(screen.getByText('No rollouts yet.')).toBeInTheDocument()
+  expect(screen.getByText('No rollouts yet')).toBeInTheDocument()
 })

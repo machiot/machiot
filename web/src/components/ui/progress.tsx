@@ -38,11 +38,13 @@ export function Progress({
       >
         <div
           className={cn(
-            "h-full rounded-full transition-all",
+            "h-full rounded-full",
             failed ? "bg-destructive" : "bg-primary",
+            known && "w-full transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
             !known && "w-1/3 animate-progress motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-40",
           )}
-          style={known ? { width: `${pct}%` } : undefined}
+          // Slide a full-width fill instead of animating width, which reflows on every frame.
+          style={known ? { transform: `translateX(${pct - 100}%)` } : undefined}
         />
       </div>
     </div>
