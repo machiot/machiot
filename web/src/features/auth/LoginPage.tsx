@@ -4,6 +4,7 @@ import { meKey, useLogin } from '@/api/auth'
 import { ApiError, api, setCsrf, unwrap } from '@/api/client'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Logo } from '@/components/logo'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -48,7 +49,8 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted p-4">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-4">
+      <Logo className="text-2xl text-navy dark:text-white" />
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Sign in</CardTitle>
@@ -102,7 +104,8 @@ export function CreateOwnerPage({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted p-4">
+    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-muted p-4">
+      <Logo className="text-2xl text-navy dark:text-white" />
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Create your account</CardTitle>
