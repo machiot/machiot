@@ -32,17 +32,39 @@ Download the installer for your computer from the [latest release](https://githu
 
 > **"Windows protected your PC"** or **"cannot be opened because it is from an unidentified developer"**: the installers aren't code signed yet. On Windows click **More info → Run anyway**. On macOS right-click the package and choose **Open**, or allow it in **System Settings → Privacy & Security**.
 
-Now start **Machiot**: from the Start menu on Windows, from Applications on macOS, or from the applications menu on Linux.
+### On Windows, step by step
+
+1. Double-click the setup file you downloaded. When Windows asks whether to let it make changes, click **Yes**: it installs into Program Files and lets your boards through the firewall.
+2. Choose **I accept the agreement** and click **Next**. Machiot is free software under the AGPL licence.
+
+   ![Setup: the licence agreement, with I accept the agreement chosen](img/install-windows-license.png)
+
+3. Keep the suggested folder and click **Next**.
+4. Tick **Create a desktop shortcut** if you want one, click **Next**, then **Install**.
+
+   ![Setup: the optional desktop shortcut](img/install-windows-tasks.png)
+
+5. Leave **Start Machiot now** ticked and click **Finish**.
+
+   ![Setup: the last page, with Start Machiot now ticked](img/install-windows-finish.png)
+
+### Start Machiot
+
+If it isn't running yet, start **Machiot**: from the Start menu on Windows, from Applications on macOS, or from the applications menu on Linux.
 
 A small terminal window opens. **Leave it open**: it is Machiot running, and closing it stops Machiot. Your browser opens by itself at <http://localhost:8444>.
 
 If your computer asks whether to let Machiot through the firewall, choose **Allow**, on private networks at least. Your board needs that to reach Machiot.
 
-The first start downloads Machiot's database and shows its progress in the browser. That takes a minute or two, once.
+The first start downloads Machiot's database and starts installing its firmware builder, with progress bars in the browser. That takes a minute or two, once.
+
+![Machiot is starting: progress bars for the database download and the firmware builder](img/first-start.png)
 
 ## 2. Create your account
 
 When the download is done, the browser asks you to create the first account. It is the owner account, which can do everything. Use a password of 12 characters or more.
+
+![Create your account: email, password and the password again](img/create-account.png)
 
 You're in. The dashboard is empty until you add a board.
 
