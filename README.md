@@ -1,4 +1,9 @@
-<h1 align="center">Machiot</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/machiot-logo.svg">
+    <img alt="Machiot" src="docs/brand/machiot-logo-light.svg" width="320">
+  </picture>
+</h1>
 
 <p align="center">
   Self-hosted IoT orchestration: control and monitor microcontroller I/O from a web dashboard.
@@ -38,13 +43,13 @@ flowchart LR
 
 ## Screenshots
 
-An ESP32 DevKitC connected to desktop mode:
+A simulated ESP32 DevKitC (`machiotsim`) connected to a local server:
 
 | | |
 |---|---|
 | ![The fleet: each device's presence, board, firmware and when it was last seen](docs/img/devices.png) | ![Live pin grid with the board's pinout](docs/img/pins.png) |
 | **Devices.** The fleet, live. | **Pins.** Live state of every pin, on the board's pinout. |
-| ![Loop editor: a digital input wired to a digital output, deployed and running](docs/img/loop.png) | ![Add device: flash a board over USB and set its Wi-Fi in one go](docs/img/add-device.png) |
+| ![Loop editor: a digital input wired to a digital output, ready to build and deploy](docs/img/loop.png) | ![Add device: flash a board over USB and set its Wi-Fi in one go](docs/img/add-device.png) |
 | **Loop.** Wire inputs to outputs, then build and deploy over the air. | **Add device.** Flash over USB from the browser and set the Wi-Fi. |
 
 ## Install
