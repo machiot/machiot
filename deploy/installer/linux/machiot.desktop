@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Machiot
+Comment=Start Machiot and open the dashboard
+Exec=machiotd --desktop serve
+Terminal=true
+Categories=Development;Electronics;

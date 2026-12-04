@@ -1,0 +1,181 @@
+# Installers for desktop mode: a Windows setup (Inno Setup) and a macOS .pkg. The Linux .deb and .rpm come
+# from GoReleaser (nfpms in .goreleaser.yaml).
+#
+# From release.yml on a vX.Y.Z tag: takes that release's archives and uploads the installers to it.
+# By hand (workflow_dispatch) with a tag: the same, for an existing release.
+# On a pull request that touches the installers: builds a snapshot and keeps the installers as artifacts.
+#
+# Unsigned unless the signing secrets exist (docs/server/installers.md#signing): Windows SmartScreen and
+# macOS Gatekeeper then warn on first open.
+name: installers
+
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Release tag, e.g. v1.2.3", type: string, required: true }
+  pull_request:
+    paths: [deploy/installer/**, .github/workflows/installers.yml, .goreleaser.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  archives:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Release archives
+        if: inputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -D dist \
+            -p '*_windows_amd64.zip' -p '*_darwin_amd64.tar.gz' -p '*_darwin_arm64.tar.gz'
+      - uses: actions/setup-go@v5
+        if: ${{ !inputs.tag }}
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        if: ${{ !inputs.tag }}
+        with:
+          node-version: 24
+      - uses: goreleaser/goreleaser-action@v6
+        if: ${{ !inputs.tag }}
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean
+      - id: v
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then v="${{ inputs.tag }}"; v="${v#v}"; else v=$(jq -r .version dist/metadata.json); fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archives
+          path: |
+            dist/*_windows_amd64.zip
+            dist/*_darwin_*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+
+  windows:
+    needs: archives
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.archives.outputs.version }}
+      WINDOWS_CERT_PFX: ${{ secrets.WINDOWS_CERT_PFX }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: dist
+      - name: Inno Setup
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe")) { choco install innosetup -y --no-progress }
+      - name: Unpack
+        shell: pwsh
+        run: Expand-Archive (Get-Item dist/*_windows_amd64.zip) -DestinationPath app
+      - name: Sign the binaries
+        if: env.WINDOWS_CERT_PFX != ''
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:WINDOWS_CERT_PFX))
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          & $signtool sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 app\machiotd.exe app\machiotsim.exe
+      - name: Build the setup
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" "/DAppVersion=$env:VERSION" "/DSrc=$PWD\app" "/O$PWD\out" deploy\installer\windows\machiot.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Sign the setup
+        if: env.WINDOWS_CERT_PFX != ''
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1).FullName
+          & $signtool sign /f "$env:RUNNER_TEMP\cert.pfx" /p $env:WINDOWS_CERT_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 (Get-Item out\*.exe)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup
+          path: out/*.exe
+      - name: Upload to the release
+        if: inputs.tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" (Get-Item out/*.exe) --clobber -R "${{ github.repository }}"
+
+  macos:
+    needs: archives
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.archives.outputs.version }}
+      MAC_APP_P12: ${{ secrets.MAC_APP_P12 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: dist
+      - name: Unpack
+        run: |
+          mkdir amd64 arm64
+          tar -xzf dist/*_darwin_amd64.tar.gz -C amd64
+          tar -xzf dist/*_darwin_arm64.tar.gz -C arm64
+      # Optional: Developer ID certificates (.p12, base64) and an App Store Connect API key for notarization.
+      - name: Import the signing certificates
+        if: env.MAC_APP_P12 != ''
+        env:
+          MAC_INSTALLER_P12: ${{ secrets.MAC_INSTALLER_P12 }}
+          MAC_P12_PASSWORD: ${{ secrets.MAC_P12_PASSWORD }}
+        run: |
+          kc="$RUNNER_TEMP/sign.keychain-db"; pw=$(uuidgen)
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          for p in MAC_APP_P12 MAC_INSTALLER_P12; do
+            eval "printenv $p" | base64 --decode > "$RUNNER_TEMP/$p.p12"
+            security import "$RUNNER_TEMP/$p.p12" -k "$kc" -P "$MAC_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productsign -T /usr/bin/pkgbuild
+          done
+          security set-key-partition-list -S apple-tool:,apple: -k "$pw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          echo "MAC_APP_IDENTITY=$(security find-identity -v -p codesigning "$kc" | grep -o '"Developer ID Application:[^"]*"' | head -1 | tr -d '"')" >> "$GITHUB_ENV"
+          echo "MAC_INSTALLER_IDENTITY=$(security find-identity -v "$kc" | grep -o '"Developer ID Installer:[^"]*"' | head -1 | tr -d '"')" >> "$GITHUB_ENV"
+      - name: Build the package
+        run: sh deploy/installer/macos/build.sh "$VERSION" amd64 arm64 out
+      - name: Notarize
+        if: env.MAC_APP_P12 != ''
+        env:
+          MAC_NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY }}
+          MAC_NOTARY_KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          MAC_NOTARY_ISSUER: ${{ secrets.MAC_NOTARY_ISSUER }}
+        run: |
+          printenv MAC_NOTARY_KEY > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit out/*.pkg --key "$RUNNER_TEMP/notary.p8" --key-id "$MAC_NOTARY_KEY_ID" --issuer "$MAC_NOTARY_ISSUER" --wait
+          xcrun stapler staple out/*.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-pkg
+          path: out/*.pkg
+      - name: Upload to the release
+        if: inputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" out/*.pkg --clobber -R "${{ github.repository }}"
