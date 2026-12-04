@@ -47,6 +47,10 @@ jobs:
         if: ${{ !inputs.tag }}
         with:
           node-version: 24
+      # Snapshot version from the latest server tag: firmware/ tags are not valid versions.
+      - name: Snapshot tag
+        if: ${{ !inputs.tag }}
+        run: echo "GORELEASER_CURRENT_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)" >> "$GITHUB_ENV"
       - uses: goreleaser/goreleaser-action@v6
         if: ${{ !inputs.tag }}
         with:
