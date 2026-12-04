@@ -1,4 +1,5 @@
-# Server release on a vX.Y.Z tag: GoReleaser binaries and the GHCR image.
+# Server release on a vX.Y.Z tag: GoReleaser binaries and Linux packages, the Windows and macOS
+# installers (installers.yml), and the GHCR image.
 # Firmware release on a firmware/vX.Y.Z tag: the firmware-* jobs.
 # Every job is gated on its tag prefix.
 name: release
@@ -40,6 +41,16 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  installers:
+    if: startsWith(github.ref_name, 'v')
+    needs: binaries
+    permissions:
+      contents: write
+    uses: ./.github/workflows/installers.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
 
   image:
     if: startsWith(github.ref_name, 'v')

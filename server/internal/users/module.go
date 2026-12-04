@@ -29,6 +29,8 @@ var Module = fx.Module("users",
 			return s
 		},
 		httpserver.AsRoute(loginRoute),
+		httpserver.AsRoute(ownerSetupGetRoute),
+		httpserver.AsRoute(ownerSetupPostRoute),
 		httpserver.AsRoute(logoutRoute),
 		httpserver.AsRoute(meRoute),
 		httpserver.AsRoute(totpSetupRoute),

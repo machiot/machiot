@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 export const statusText = (s: string) => s.replace('_', ' ')
@@ -15,14 +16,7 @@ export const statusVariant = (s: string) => (bad(s) ? 'error' : s === 'running' 
 
 export function RolloutProgress({ r }: { r: Rollout }) {
   const { done, total } = progress(r)
-  return (
-    <span className="flex items-center gap-2">
-      <progress aria-hidden className="h-2 w-32" value={done} max={total || 1} />
-      <span>
-        {done} of {total} finished
-      </span>
-    </span>
-  )
+  return <Progress className="w-48" label={`${done} of ${total} finished`} value={done} max={total || 1} />
 }
 
 export function RolloutPage({ id }: { id: string }) {

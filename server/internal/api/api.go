@@ -12,6 +12,7 @@ import (
 
 	"github.com/machiot/machiot/server/internal/alerts"
 	"github.com/machiot/machiot/server/internal/commands"
+	"github.com/machiot/machiot/server/internal/config"
 	"github.com/machiot/machiot/server/internal/deploys"
 	"github.com/machiot/machiot/server/internal/devices"
 	"github.com/machiot/machiot/server/internal/httpserver"
@@ -39,6 +40,7 @@ type Deps struct {
 	Hub       *live.Hub
 	Draining  httpserver.Draining
 	Log       *slog.Logger
+	Cfg       config.Config
 }
 
 // Routes returns every /api/v1 route of this package.
@@ -48,6 +50,10 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listDevices(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDevice(d))},
 		{Method: http.MethodPost, Pattern: "/api/v1/provisioning-tokens", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, createProvisioningToken(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/device-setup", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, deviceSetup(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/wifi-networks", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, wifiNetworks(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/firmware-images/{board}", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, factoryImage(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/desktop/status", Handler: desktopStatus(d)},
 		{Method: http.MethodDelete, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, revokeDevice(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/pins", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listPins(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/loop", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getLoop(d))},

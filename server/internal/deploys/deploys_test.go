@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -302,5 +303,29 @@ func TestDeployTimeout(t *testing.T) {
 	}
 	if _, err := r.svc.Start(ctx, r.org, r.dev, standard, false, "user:u"); err != nil {
 		t.Fatalf("Start after the timeout: %v (deploys_active not freed)", err)
+	}
+}
+
+// The USB flasher's image: the standard recipe with the build key, built once per version.
+func TestFactory(t *testing.T) {
+	fake := &fakeBuild{state: "done"}
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	var cfg config.Config
+	cfg.FWBuild.URL, cfg.FWBuild.Token, cfg.Version = srv.URL, "t", "1.2.0"
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	svc := deploys.New(nil, ota.New(nil, nil, t.TempDir()).WithBuildKey(key), nil, fwbuild.New(cfg), "1.2.0")
+	dir := t.TempDir()
+	for range 2 {
+		path, ver, err := svc.Factory(context.Background(), "esp32-devkit", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(path); string(b) != "an image" || !strings.HasPrefix(ver, "1.2.0+") {
+			t.Fatalf("%s %q %s", path, b, ver)
+		}
+	}
+	if fake.posts != 1 || fake.last["factory"] != true || fake.last["build_key"] == nil {
+		t.Fatalf("posts %d, last %v", fake.posts, fake.last)
 	}
 }

@@ -65,7 +65,7 @@ Every pull request builds every `<board> × <preset>` environment and compares f
 | Board | Preset | Flash limit | Static RAM limit |
 |---|---|---|---|
 | ESP32 | `minimal` | 55% (measured 54.4%) | 34% (measured 33.2%; the real-time scheduler costs about 1 KB of static RAM) |
-| ESP8266 | `minimal` | 52% (measured 51.3%) | 78% (measured 77.8%) |
+| ESP8266 | `minimal` | 52% (measured 51.3%) | 79% (measured 78.9%; was 78% until the 835-byte server CA buffer for serial setup) |
 | ESP8266 | `standard` | 60% | 86.5% |
 | ESP32 | `standard` | 58% | 50% |
 | ESP32 | `loop` | 58% (measured 54.9%) | 50% (measured 33.4%) |

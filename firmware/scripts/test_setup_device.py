@@ -16,6 +16,7 @@ class FakeBoard:
             ("Wi-Fi password (empty for open): ", "pass1234"),
             ("Server URL: ", "http://192.168.1.10:8443"),
             ("Token: ", "tok"),
+            ("CA certificate (base64, empty for built-in): ", ""),
         ]
         self.refuse = refuse
         self.out = b""
@@ -57,7 +58,7 @@ class SetupTest(unittest.TestCase):
         board = FakeBoard()
         got = setup_device.setup(setup_device.Console(board), "home", "pass1234", "http://192.168.1.10:8443", "tok")
         self.assertEqual(got, "01JDEVICE")
-        self.assertEqual(board.sent, ["s", "home", "pass1234", "http://192.168.1.10:8443", "tok"])
+        self.assertEqual(board.sent, ["s", "home", "pass1234", "http://192.168.1.10:8443", "tok", ""])
 
     def test_stops_when_the_board_refuses_an_answer(self):
         board = FakeBoard(refuse="Server URL")

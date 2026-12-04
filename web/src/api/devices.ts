@@ -36,3 +36,22 @@ export type ProvisioningToken = { token: string; expires_at: string }
 export async function createProvisioningToken(body: { board: string; name?: string }): Promise<ProvisioningToken> {
   return unwrap(await api.POST('/api/v1/provisioning-tokens', { body }))
 }
+
+/** DeviceSetup is what the USB flasher gives a board: the server URL, and a private CA (base64 DER) or "". */
+export type DeviceSetup = { server_url: string; ca: string }
+
+export async function getDeviceSetup(): Promise<DeviceSetup> {
+  return unwrap(await api.GET('/api/v1/device-setup'))
+}
+
+/** listWifiNetworks lists the Wi-Fi names the server's computer sees; empty outside desktop mode or when the scan fails. */
+export async function listWifiNetworks(): Promise<string[]> {
+  return unwrap(await api.GET('/api/v1/wifi-networks')).networks
+}
+
+/** getFirmwareImage fetches the board's full flash image from the latest firmware release (admin). */
+export async function getFirmwareImage(board: string): Promise<{ image: Uint8Array; version: string }> {
+  const res = await api.GET('/api/v1/firmware-images/{board}', { params: { path: { board } }, parseAs: 'arrayBuffer' })
+  const data = unwrap(res) as unknown as ArrayBuffer
+  return { image: new Uint8Array(data), version: res.response.headers.get('X-Firmware-Version') ?? '' }
+}

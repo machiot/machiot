@@ -4,6 +4,7 @@
 dist
 deploy/secrets
 deploy/tls
-firmware
+# machiotd embeds the firmware sources (sources.go); not the PlatformIO build cache
+**/.pio
 **/node_modules
 web/dist

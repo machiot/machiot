@@ -49,6 +49,8 @@ type Request struct {
 	// BuildKey is the PEM public key the image embeds next to the release key; nil when the
 	// recipe's accept_build_key is false.
 	BuildKey *string `json:"build_key"`
+	// Factory asks for the full flash image for offset 0 (the USB flasher) instead of the OTA app.
+	Factory bool `json:"factory,omitempty"`
 }
 
 // Status is a build's state: queued, building, done or failed.

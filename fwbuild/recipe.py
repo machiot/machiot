@@ -17,7 +17,8 @@ VERSION_RE = re.compile(r"([0-9A-Za-z.-]+)\+[0-9a-f]{8}")  # used with fullmatch
 # loopfmt/codegen.go emits one call of this form per EMIT_TELEM node.
 TELEM_EMIT = "op::telem("
 
-Request = collections.namedtuple("Request", "section flags version loop_cpp build_key", defaults=(None,))
+# factory: the image is the full flash for offset 0 (the USB flasher), not the OTA app.
+Request = collections.namedtuple("Request", "section flags version loop_cpp build_key factory", defaults=(None, False))
 
 
 class RecipeError(ValueError):
@@ -91,4 +92,7 @@ def request(body, ini_text, base):
             raise RecipeError("build_key must be the PEM public key when accept_build_key is true")
     elif bk is not None:
         raise RecipeError("build_key must be null when accept_build_key is false")
-    return Request(section, flags(body["recipe"], loop_cpp is not None), v, loop_cpp, bk)
+    factory = body.get("factory", False)
+    if not isinstance(factory, bool):
+        raise RecipeError("factory must be true or false")
+    return Request(section, flags(body["recipe"], loop_cpp is not None), v, loop_cpp, bk, factory)

@@ -51,7 +51,7 @@ Feature folders mirror the server's domain modules.
 
 | Route | Page | Roles |
 |---|---|---|
-| `/login` | Password, then TOTP if enabled | — |
+| `/login` | Password, then TOTP if enabled. On a first desktop start with no user: "Create your account" | — |
 | `/devices` | Fleet: live presence, board, firmware, last seen; search, filters, bulk actions | all |
 | `/devices/$id/pins` | Live pin grid with modes, values and controls. Reserved pins greyed out with the reason from the board profile, or "I2C bus" while the bus is on. Read-only on an image without the `gpio` cap (a loop build) | view: all; control: operator+ |
 | `/devices/$id/i2c` | Boards with the `i2c` cap. Bus on/off with pins and speed; scan with likely chips and attach; raw transfer console with a history for the visit; a card per attached chip: SSD1306 (8 lines, a 128×64 preview, Show, Clear display), HD44780, ADS1115, DS3231 clock and AT24C32 EEPROM, each with Detach. See [I²C](i2c.md) | view: all; change: operator+ |
@@ -119,6 +119,7 @@ The core app uses no edition conditionals. Call them before `createApp`. Extensi
 
 - Light and dark themes through CSS variables (shadcn convention); per-organisation themes are a SaaS extension.
 - Responsive down to phone width.
+- Long steps (downloads, installs, builds, flashing, rollouts) show `components/ui/progress.tsx`: a `role="progressbar"` bar with a label, a percent or size when known, and a sliding bar when not (a faint full bar under reduced motion).
 - Keyboard navigation and ARIA come from the Base UI primitives under the components. Charts have text alternatives (current values in tables).
 
 ## Development

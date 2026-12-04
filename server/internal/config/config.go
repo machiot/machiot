@@ -45,12 +45,18 @@ type Server struct {
 	TLS             TLS           `mapstructure:"tls"`
 	DevMode         bool          `mapstructure:"dev_mode"`
 	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout"`
+	// LocalAddr is an extra plaintext listener for a browser on this machine, loopback only. Desktop mode
+	// uses it: Web Serial (USB flashing) needs a secure origin, and http://localhost is one.
+	LocalAddr string `mapstructure:"local_addr"`
 }
 
 // TLS holds PEM file paths.
 type TLS struct {
 	CertFile string `mapstructure:"cert_file"`
 	KeyFile  string `mapstructure:"key_file"`
+	// DeviceCAFile is a private CA (PEM) that the dashboard's USB flasher gives a device in serial setup,
+	// for a certificate release firmware does not trust by default. Desktop mode sets it.
+	DeviceCAFile string `mapstructure:"device_ca_file"`
 }
 
 // DB is the PostgreSQL connection.
@@ -172,6 +178,8 @@ var defaults = map[string]any{
 	"server.public_url":              "",
 	"server.tls.cert_file":           "",
 	"server.tls.key_file":            "",
+	"server.tls.device_ca_file":      "",
+	"server.local_addr":              "",
 	"server.dev_mode":                false,
 	"server.shutdown_timeout":        "30s",
 	"db.url":                         "",
@@ -281,6 +289,12 @@ func (c Config) Validate() error {
 		bad("server.tls", "set both cert_file and key_file, or neither")
 	} else if !c.Server.DevMode && t.CertFile == "" {
 		bad("server.tls", "cert_file and key_file are required unless server.dev_mode is true")
+	}
+	if a := c.Server.LocalAddr; a != "" {
+		host, _, err := net.SplitHostPort(a)
+		if ip := net.ParseIP(host); err != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
+			bad("server.local_addr", "must be a loopback host:port such as 127.0.0.1:8444")
+		}
 	}
 	if c.DB.URL == "" {
 		bad("db.url", "is required (or set db.url_file)")

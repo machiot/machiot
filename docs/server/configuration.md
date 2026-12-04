@@ -40,6 +40,8 @@ Configuration is loaded once at startup into a typed `Config` struct and provide
 | `server.public_url` | — (required) | External URL, used in provisioning responses and links. Devices download OTA images from `<public_url>/v1/device/firmware/<id>`, so it must be reachable from the devices. |
 | `server.tls.cert_file` | — | TLS certificate (PEM). Required unless `dev_mode`; set both TLS files or neither |
 | `server.tls.key_file` | — | TLS private key (PEM). Required unless `dev_mode`; set both TLS files or neither |
+| `server.tls.device_ca_file` | — | A private CA (PEM) that the dashboard's USB flasher gives devices, for a certificate the firmware's built-in CA does not cover. `--desktop` sets it |
+| `server.local_addr` | — | Extra plaintext listener for a browser on this machine; loopback only (`127.0.0.1:8444`). The USB flasher needs a secure origin, and `http://localhost` is one. `--desktop` sets it |
 | `server.dev_mode` | `false` | Allow plaintext and relaxed cookies. Never use in production; the dashboard shows a warning banner |
 | `server.shutdown_timeout` | `30s` | Time to drain connections on shutdown |
 
@@ -93,7 +95,7 @@ Durations take Go units (`s`, `m`, `h`) or whole days (`90d`). Telemetry is kept
 | Key | Default | Description |
 |---|---|---|
 | `ota.public_key_file` | — | ECDSA P-256 public key (PEM) used to validate uploaded images. Required to enable OTA |
-| `ota.build_key_file` | — | machiotd's ECDSA P-256 private key (PKCS #8 PEM) for images it builds and flashes (deploys). Empty: deploys answer 503 `deploys_off`. Needs `fwbuild.url` too |
+| `ota.build_key_file` | — | machiotd's ECDSA P-256 private key (PKCS #8 PEM) for images it builds and flashes (deploys). Empty: deploys answer 503 `deploys_off`. Needs `fwbuild.url` too. `--desktop` creates one in `<data dir>/fwbuild` |
 | `ota.rollback_window` | `120s` | Time a device has to check in after an update. The server fails a job that has not checked in on the new image within 10 minutes plus this window. |
 | `ota.storage_dir` | `./data/firmware` | Where uploaded images are stored |
 | `ota.max_concurrent` | `50` | Maximum devices updating at once per organisation |
@@ -112,8 +114,8 @@ Create the build key with `machiotsign keygen -out ota-build`. `ota-build.pem` g
 
 | Key | Default | Description |
 |---|---|---|
-| `fwbuild.url` | — | Where machiotd reaches the fwbuild service (e.g. `http://fwbuild:8080`). Empty: loop deploys are off. |
-| `fwbuild.token_file` | — | File holding the token fwbuild expects. Required when `fwbuild.url` is set. |
+| `fwbuild.url` | — | Where machiotd reaches the fwbuild service (e.g. `http://fwbuild:8080`). Empty: loop deploys are off. `--desktop serve` runs fwbuild itself on loopback when Python 3.9+ is installed (PlatformIO in `<data dir>/fwbuild`), unless this is set |
+| `fwbuild.token_file` | — | File holding the token fwbuild expects. Required when `fwbuild.url` is set. `--desktop` creates it |
 
 machiotd and fwbuild must come from the same release. machiotd compares the two versions before each build and refuses to build while they differ; at start it logs a warning if they differ or fwbuild is unreachable.
 

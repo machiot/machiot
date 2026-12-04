@@ -100,7 +100,9 @@ void Ota::download(const Credentials& creds, const char* caPem) {
     const bool saved = saveRecord(rec_);
     if (kLog) { Serial.printf("ota: %s\n", ok ? "staged" : "failed"); Serial.flush(); }
     if (ok && !saved) { eboot_command_clear(); rollback(); }  // eboot would copy the image unguarded: stage the backup instead
-    if (ok) { noteRestart(ResetReason::Ota); }
+    // Also on failure: the hello then reports an OTA reset on the old version, and the server marks the job
+    // rolled back at once instead of waiting for its timeout.
+    noteRestart(ResetReason::Ota);
     ESP.restart();
 }
 bool Ota::fetch(const Credentials& creds, const char* caPem) {
