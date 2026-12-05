@@ -26,6 +26,7 @@ import (
 	"github.com/machiot/machiot/server/internal/openapi"
 	"github.com/machiot/machiot/server/internal/orgs"
 	"github.com/machiot/machiot/server/internal/ota"
+	"github.com/machiot/machiot/server/internal/panels"
 	"github.com/machiot/machiot/server/internal/pins"
 	"github.com/machiot/machiot/server/internal/store"
 	"github.com/machiot/machiot/server/internal/telemetry"
@@ -61,10 +62,11 @@ func Options(cfg config.Config) fx.Option {
 		loops.Module,
 		fwbuild.Module, // before deploys: deploys calls it
 		deploys.Module,
+		panels.Module,
 		// The services publish to the one hub that the live socket reads.
-		fx.Invoke(func(h *live.Hub, d *devices.Service, p *pins.Service, c *commands.Service, t *telemetry.Service, a *alerts.Service, r *ota.Rollouts, l *loops.Service, dp *deploys.Service) {
+		fx.Invoke(func(h *live.Hub, d *devices.Service, p *pins.Service, c *commands.Service, t *telemetry.Service, a *alerts.Service, r *ota.Rollouts, l *loops.Service, dp *deploys.Service, pn *panels.Service) {
 			d.Live, p.Live, c.Live, t.Events, a.Events, r.Live, l.Live, l.Alerts = h, h, h, h, h, h, h, a
-			dp.Live = h
+			dp.Live, pn.Live = h, h
 		}),
 		gateway.Module, // before every transport: its hook starts first and stops last
 		metrics.Module,

@@ -21,6 +21,7 @@ const (
 	TypeOTA       = "ota"       // Data: ota.Job; to every subscriber
 	TypeLoop      = "loop"      // Data: LoopStatus; to every subscriber
 	TypeDeploy    = "deploy"    // Data: Deploy; to every subscriber
+	TypePanel     = "panel"     // Data: panels.Event {id, op}; to every subscriber
 )
 
 // Event is one change to a device of the organisation. It carries IDs and
