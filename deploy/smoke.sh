@@ -60,7 +60,8 @@ MACHIOT_TOKEN=$(printf '%s' "$tok" | sed -E 's/.*"secret":"([^"]+)".*/\1/')
 mcp=$(curl -skf -X POST https://localhost:8443/mcp -H "Authorization: Bearer $MACHIOT_TOKEN" \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_devices","arguments":{}}}') || fail "POST /mcp"
-[[ $mcp == *'devices'* ]] || fail "MCP list_devices replied: $mcp"
+# The tool result's text is the API's JSON inside a JSON string, so its quotes are escaped.
+[[ $mcp == *'\"devices\":'* && $mcp != *'"isError":true'* ]] || fail "MCP list_devices replied: $mcp"
 
 owner=$(docker run --rm -v "${project}_firmware:/d" alpine stat -c %u:%g /d)
 [ "$owner" = 65532:65532 ] || fail "firmware volume owned by $owner, want 65532:65532"

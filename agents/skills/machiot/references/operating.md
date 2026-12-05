@@ -7,7 +7,7 @@
 - PWM: `pin.mode` `{p, m: "pwm"}`, then `pwm.set` `{p, duty: 0-1000}` (per mille, 500 = half; optional `freq`).
 - Inputs: `pin.mode` `{p, m: "input_pullup"}` (also `input`, `input_pulldown`) and `pin.read` `{p}`. Analog: `m: "adc"`.
 - `fs` is the fail-safe value the pin takes when the device loses the server or the loop faults. Set it for anything that should be off when things go wrong.
-- A device running a loop build refuses pin commands with 409 `feature_absent`: the loop owns the pins. Redeploy without the loop to drive pins by hand.
+- A device running a loop build refuses pin commands with 409 `feature_absent`: the loop owns the pins. Redeploy without the loop, with `pins` in features, to drive pins by hand.
 
 ## Commands
 
@@ -23,3 +23,11 @@
 3. `attach_i2c_device` `{addr, driver}`: `ssd1306` or `hd44780` displays, `ads1115` ADC, `ds3231` clock, `at24c32` EEPROM. `list_i2c_devices` shows what is attached; `detach_i2c_device` removes one.
 4. Displays: `write_display_text` `{addr, lines: ["Hello", "22.5 C"]}`.
 5. ADS1115: `configure_i2c_device` `{addr, stream_ms: 1000}` streams into telemetry (`stream_ms: null` stops it); `range` is the gain index 0-5.
+
+## Firmware rollouts
+
+1. `list_firmware` (optionally `{board}`) to find the image: `id`, `board`, `version`.
+2. Confirm with the user which image and which devices (`list_devices`, same board). Leaving out `devices` targets every active device of the image's board.
+3. `create_rollout` `{firmware_id, devices?}` (ask first: it updates real devices).
+4. Follow it with `get_rollout` (`status` running, done or cancelled; `jobs` counts per status) and `list_rollout_jobs` (per device: queued, sent, succeeded, rolled_back, failed, cancelled; `reason` on failure).
+5. `cancel_rollout` stops queued jobs if needed (ask first); jobs already sent finish.

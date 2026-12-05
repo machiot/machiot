@@ -4,7 +4,7 @@ machiotd serves the [Model Context Protocol](https://modelcontextprotocol.io) at
 
 ## Access
 
-Create an API token on the dashboard (**API tokens** page) and send it as `Authorization: Bearer iot_...`. The token's scopes and its user's role decide which tools work, exactly as for the [REST API](api.md). A tool the token may not use returns `HTTP 403: {"error": {"code": "insufficient_scope", ...}}`.
+Create an API token on the dashboard (**API tokens** page) and send it as `Authorization: Bearer iot_...`. The token's scopes and its user's role decide which tools work, exactly as for the [REST API](api.md). A tool the token may not use returns `HTTP 403: {"code": "insufficient_scope", ...}`.
 
 | To let an agent… | Scopes | Role |
 |---|---|---|
@@ -14,7 +14,9 @@ Create an API token on the dashboard (**API tokens** page) and send it as `Autho
 | Acknowledge alerts | + `devices:write` | Operator |
 | Provision and delete devices | + `devices:write` | Admin |
 
-Give an agent the smallest token that does the job. Each tool call is served as a request to the matching REST route, so it counts against `limits.api_requests_per_min` and is in the audit log under the token's user, like a REST call (`send_command` makes a second request when it reads the command back after the ack). `/mcp` takes bearer tokens only, no cookie, and refuses cross-site browser requests.
+`/mcp` itself needs `devices:read`: a token without it gets HTTP 403 before any tool runs. `check_loop` only compiles, but needs Operator and `commands:write` (REST serves it as `PUT .../loop?dry_run=1`).
+
+Give an agent the smallest token that does the job. Each tool call is served as a request to the matching REST route, so it counts against `limits.api_requests_per_min` and is in the audit log under the token's user, like a REST call (`send_command` makes a second request when it reads the command back after the ack). `/mcp` takes bearer tokens only, no cookie, and refuses cross-site browser requests. Its DNS-rebinding guard answers 403 to a request that arrives on a loopback address with a non-loopback `Host` header, so a reverse proxy that connects to machiotd over loopback and forwards the public `Host` cannot reach `/mcp`.
 
 ## Tools
 
@@ -35,7 +37,7 @@ Not available over MCP: users, API tokens and 2FA (browser only), firmware uploa
 
 ## Clients
 
-These are examples; any MCP client that supports Streamable HTTP and a bearer header works. Replace `https://iot.example.com` with your `server.public_url` (desktop mode: `https://localhost:8443`) and keep the token in the `MACHIOT_TOKEN` environment variable.
+These are examples; any MCP client that supports Streamable HTTP and a bearer header works. Replace `https://iot.example.com` with your `server.public_url` (desktop mode: `http://localhost:8444`, the loopback plaintext listener `server.local_addr`; MCP clients reject the HTTPS listener's private-CA certificate) and keep the token in the `MACHIOT_TOKEN` environment variable.
 
 **Claude Code**: install the plugin, which adds the server and the `machiot` skill:
 
