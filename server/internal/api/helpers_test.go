@@ -28,6 +28,7 @@ import (
 	"github.com/machiot/machiot/server/internal/loops"
 	"github.com/machiot/machiot/server/internal/orgs"
 	"github.com/machiot/machiot/server/internal/ota"
+	"github.com/machiot/machiot/server/internal/panels"
 	"github.com/machiot/machiot/server/internal/pins"
 	"github.com/machiot/machiot/server/internal/store/storetest"
 	"github.com/machiot/machiot/server/internal/telemetry"
@@ -81,6 +82,7 @@ func testAPI(t *testing.T) *fixture {
 	})
 	tel.Events = d.Hub
 	d.Loops = loops.NewService(pool, d.Commands)
+	d.Panels = panels.NewService(pool)
 	r := chi.NewRouter()
 	for _, rt := range Routes(d) {
 		r.Method(rt.Method, rt.Pattern, rt.Handler)

@@ -118,7 +118,32 @@
         "id": {"type": "string"}, "rollout_id": {"type": "string"}, "device_id": {"type": "string"},
         "status": {"type": "string", "enum": ["queued", "sent", "succeeded", "rolled_back", "failed", "cancelled"]},
         "from_version": {"type": "string"}, "command_id": {"type": "string"}, "reason": {"type": "string"},
-        "started_at": {"type": "string", "format": "date-time"}, "finished_at": {"type": "string", "format": "date-time"}}}
+        "started_at": {"type": "string", "format": "date-time"}, "finished_at": {"type": "string", "format": "date-time"}}},
+      "PanelTarget": {"type": "object", "required": ["device"], "additionalProperties": false,
+        "description": "A device plus exactly one source: pin, telemetry, presence, loop or param. value and pwm are what a button sends.",
+        "properties": {
+          "device": {"type": "string"}, "pin": {"type": "integer", "minimum": 0}, "telemetry": {"type": "string"},
+          "presence": {"type": "boolean"}, "loop": {"type": "boolean"}, "param": {"type": "string"},
+          "value": {"type": "integer"}, "pwm": {"type": "boolean"}}},
+      "PanelWidget": {"type": "object", "required": ["id", "type", "title", "layout", "targets"], "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string"},
+          "type": {"type": "string", "enum": ["value", "led", "gauge", "chart", "status", "switch", "button", "slider", "number", "text"]},
+          "title": {"type": "string", "maxLength": 64},
+          "layout": {"type": "object", "required": ["x", "y", "w", "h"], "additionalProperties": false, "properties": {
+            "x": {"type": "integer"}, "y": {"type": "integer"}, "w": {"type": "integer"}, "h": {"type": "integer"}}},
+          "targets": {"type": "array", "items": {"$ref": "#/components/schemas/PanelTarget"}},
+          "options": {"type": "object", "additionalProperties": true}}},
+      "PanelDoc": {"type": "object", "required": ["widgets"], "additionalProperties": false, "properties": {
+        "widgets": {"type": "array", "items": {"$ref": "#/components/schemas/PanelWidget"}}}},
+      "PanelSummary": {"type": "object", "required": ["id", "name", "icon", "position", "public", "public_controls"], "properties": {
+        "id": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"}, "position": {"type": "integer"},
+        "public": {"type": "boolean"}, "public_controls": {"type": "boolean"}}},
+      "Panel": {"type": "object", "required": ["id", "name", "icon", "position", "doc", "version", "updated_by", "updated_at", "public", "public_controls"], "properties": {
+        "id": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"}, "position": {"type": "integer"},
+        "doc": {"$ref": "#/components/schemas/PanelDoc"}, "version": {"type": "integer"},
+        "updated_by": {"type": "string"}, "updated_at": {"type": "string", "format": "date-time"},
+        "public": {"type": "boolean"}, "public_controls": {"type": "boolean"}}}
     }
   },
   "paths": {
@@ -232,6 +257,39 @@
       "delete": {"operationId": "deleteUser", "summary": "Delete a user and end their sessions and tokens (admin)", "security": [{"cookie": []}],
         "parameters": [{"$ref": "#/components/parameters/id"}],
         "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/panels": {
+      "get": {"operationId": "listPanels", "summary": "Panels of your organisation, in sidebar order", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "responses": {"200": {"description": "Panels", "content": {"application/json": {"schema": {"type": "object", "required": ["panels"], "properties": {
+          "panels": {"type": "array", "items": {"$ref": "#/components/schemas/PanelSummary"}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "createPanel", "summary": "Create an empty panel (operator)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name"], "additionalProperties": false, "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 64}, "icon": {"type": "string"}}}}}},
+        "responses": {"201": {"description": "Created", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Panel"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/panels/order": {
+      "put": {"operationId": "orderPanels", "summary": "Set the sidebar order; ids lists every panel once (operator)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["ids"], "additionalProperties": false, "properties": {
+          "ids": {"type": "array", "items": {"type": "string"}}}}}}},
+        "responses": {"204": {"description": "Ordered"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/panels/{id}": {
+      "get": {"operationId": "getPanel", "summary": "One panel with its doc", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Panel", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Panel"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "put": {"operationId": "savePanel", "summary": "Save name, icon and doc against the loaded version; 409 version_conflict when stale unless force (operator)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name", "doc", "version"], "additionalProperties": false, "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 64}, "icon": {"type": "string"},
+          "doc": {"$ref": "#/components/schemas/PanelDoc"}, "version": {"type": "integer"}, "force": {"type": "boolean"}}}}}},
+        "responses": {"200": {"description": "Saved", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Panel"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "delete": {"operationId": "deletePanel", "summary": "Delete a panel (operator)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"204": {"description": "Deleted"}, "default": {"$ref": "#/components/responses/Error"}}}
     },
     "/api/v1/devices": {
       "get": {"operationId": "listDevices", "summary": "Devices of your organisation", "security": [{"cookie": []}, {"token": ["devices:read"]}],

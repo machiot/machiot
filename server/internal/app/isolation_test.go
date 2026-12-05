@@ -49,7 +49,7 @@ type isoApp struct {
 type tenant struct {
 	org, owner, viewer, email, viewerEmail string
 	device, deviceSecret, command, token   string
-	alert, firmware, rollout               string
+	alert, firmware, rollout, panel        string
 	bearer                                 string       // "Bearer iot_...", every scope
 	csrf                                   string       // of the owner's session
 	client                                 *http.Client // carries the owner's session cookie
@@ -57,7 +57,7 @@ type tenant struct {
 
 // leaks are the strings no reply to another organisation may contain.
 func (tn *tenant) leaks() []string {
-	return []string{tn.org, tn.owner, tn.viewer, tn.email, tn.viewerEmail, tn.device, tn.command, tn.token, tn.alert, tn.firmware, tn.rollout}
+	return []string{tn.org, tn.owner, tn.viewer, tn.email, tn.viewerEmail, tn.device, tn.command, tn.token, tn.alert, tn.firmware, tn.rollout, tn.panel}
 }
 
 func startIsolation(t *testing.T) *isoApp { return startIsolationWith(t, nil) }
@@ -152,6 +152,14 @@ func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service
 	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO ota_rollouts (id, org_id, firmware_id, status, created_by, finished_at)
 			SELECT $1, org_id, id, 'done', 'isolation seed', now() FROM firmware WHERE id = $2`, tn.rollout, tn.firmware)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	tn.panel = ulid.Make().String()
+	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO panels (id, org_id, name, doc) VALUES ($1, $2, 'isolation seed', '{"widgets":[]}')`, tn.panel, tn.org)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -311,6 +319,13 @@ func isoCases(a *tenant) map[string]isoCase {
 		"GET /api/v1/rollouts/{id}":         {path: "/api/v1/rollouts/" + a.rollout, want: 404},
 		"GET /api/v1/rollouts/{id}/jobs":    {path: "/api/v1/rollouts/" + a.rollout + "/jobs", want: 404},
 		"POST /api/v1/rollouts/{id}/cancel": {path: "/api/v1/rollouts/" + a.rollout + "/cancel", want: 404},
+
+		"GET /api/v1/panels":         {path: "/api/v1/panels", want: 200},
+		"POST /api/v1/panels":        {path: "/api/v1/panels", body: `{"name":"x"}`, want: 201},
+		"PUT /api/v1/panels/order":   {path: "/api/v1/panels/order", body: `{"ids":["` + a.panel + `"]}`, want: 422},
+		"GET /api/v1/panels/{id}":    {path: "/api/v1/panels/" + a.panel, want: 404},
+		"PUT /api/v1/panels/{id}":    {path: "/api/v1/panels/" + a.panel, body: `{"name":"x","version":1,"doc":{"widgets":[]}}`, want: 404},
+		"DELETE /api/v1/panels/{id}": {path: "/api/v1/panels/" + a.panel, want: 404},
 
 		// deploys are off in this config (no fwbuild.url), so Start answers 503 before the org check
 		"POST /api/v1/devices/{id}/deploys": {path: "/api/v1/devices/" + a.device + "/deploys", body: `{"recipe":{"board":"esp32-devkit","transport":"ws","features":["pins"],"log":0}}`, want: 503},

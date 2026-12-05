@@ -19,6 +19,7 @@ import (
 	"github.com/machiot/machiot/server/internal/live"
 	"github.com/machiot/machiot/server/internal/loops"
 	"github.com/machiot/machiot/server/internal/ota"
+	"github.com/machiot/machiot/server/internal/panels"
 	"github.com/machiot/machiot/server/internal/pins"
 	"github.com/machiot/machiot/server/internal/telemetry"
 	"github.com/machiot/machiot/server/internal/users"
@@ -36,6 +37,7 @@ type Deps struct {
 	Firmware  *ota.Service
 	Rollouts  *ota.Rollouts
 	Loops     *loops.Service
+	Panels    *panels.Service
 	Deploys   *deploys.Service
 	Hub       *live.Hub
 	Draining  httpserver.Draining
@@ -87,6 +89,12 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/commands", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, sendCommand(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/commands", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listCommands(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/commands/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getCommand(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/panels", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listPanels(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/panels", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, createPanel(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/panels/order", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, orderPanels(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getPanel(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, savePanel(d))},
+		{Method: http.MethodDelete, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, deletePanel(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/live", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, liveEvents(d))},
 	}
 }
