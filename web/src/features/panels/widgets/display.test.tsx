@@ -1,15 +1,12 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { device, json, mockApi, pin, seriesReply } from '@/test/mockApi'
+import { wrap } from '../test'
 import { Chart } from './Chart'
 import { Led } from './Led'
 import { Value } from './Value'
 
 vi.mock('@/app/session', async (orig) => ({ ...(await orig<object>()), useOrgId: () => 'o1' }))
-
-const wrap = (ui: React.ReactElement) =>
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>)
 
 it('a value widget shows each target and dims an offline device', async () => {
   mockApi({

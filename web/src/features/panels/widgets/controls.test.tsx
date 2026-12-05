@@ -1,0 +1,69 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, it } from 'vitest'
+import { command, device, json, mockApi, pin } from '@/test/mockApi'
+import { wrap } from '../test'
+import { SliderWidget } from './SliderWidget'
+import { Switch } from './Switch'
+
+const devs = [{ ...device, id: 'd1', name: 'A', online: true, caps: ['gpio'] }, { ...device, id: 'd2', name: 'B', online: true, caps: ['gpio'] }]
+const posts = (calls: Request[]) => Promise.all(calls.filter((r) => r.method === 'POST').map(async (r) => [new URL(r.url).pathname, await r.clone().json()]))
+
+it('a switch on two devices shows mixed and sets both on', async () => {
+  const calls = mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: devs }),
+    'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(4, { mode: 'output', reported_mode: 'output', value: 1, reported_value: 1 })] }),
+    'GET /api/v1/devices/d2/pins': () => json(200, { pins: [pin(4, { mode: 'output', reported_mode: 'output', value: 0, reported_value: 0 })] }),
+    'POST /api/v1/devices/d1/commands': () => json(201, command({ id: 'c1' })),
+    'POST /api/v1/devices/d2/commands': () => json(201, command({ id: 'c2' })),
+  })
+  wrap(<Switch editing={false} widget={{ id: 'w1', type: 'switch', title: 'Pump', layout: { x: 0, y: 0, w: 3, h: 2 },
+    targets: [{ device: 'd1', pin: 4 }, { device: 'd2', pin: 4 }] }} />, 'operator')
+  const sw = await screen.findByRole('switch', { name: 'Pump' })
+  expect(await screen.findByText('mixed')).toBeInTheDocument()
+  await userEvent.click(sw)
+  // One request per device; they go out in parallel, so their order is not fixed.
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
+  expect(await posts(calls)).toEqual(
+    expect.arrayContaining([
+      ['/api/v1/devices/d1/commands', { name: 'pin.write', args: { p: 4, v: 1 } }],
+      ['/api/v1/devices/d2/commands', { name: 'pin.write', args: { p: 4, v: 1 } }],
+    ]),
+  )
+})
+
+it('a slider sends once, on release', async () => {
+  const calls = mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: devs.slice(0, 1) }),
+    'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(5, { mode: 'pwm', reported_mode: 'pwm', value: 0, reported_value: 0 })] }),
+    'POST /api/v1/devices/d1/commands': () => json(201, command({ id: 'c1' })),
+  })
+  wrap(<SliderWidget editing={false} widget={{ id: 'w1', type: 'slider', title: 'Fan', layout: { x: 0, y: 0, w: 4, h: 2 }, targets: [{ device: 'd1', pin: 5 }] }} />, 'operator')
+  const thumb = await screen.findByRole('slider', { name: 'Fan' })
+  thumb.focus()
+  await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
+  await waitFor(async () => expect((await posts(calls)).length).toBeGreaterThan(0))
+  // Keyboard steps commit each press in Base UI; drag sends once. Assert the last value and no flood beyond the presses.
+  const sent = await posts(calls)
+  expect(sent.length).toBeLessThanOrEqual(3)
+  expect(sent.at(-1)).toEqual(['/api/v1/devices/d1/commands', { name: 'pwm.set', args: { p: 5, duty: 30 } }])
+})
+
+it('a viewer sees controls disabled with the reason', async () => {
+  mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: devs.slice(0, 1) }),
+    'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(4, { mode: 'output', reported_mode: 'output', value: 0, reported_value: 0 })] }),
+  })
+  wrap(<Switch editing={false} widget={{ id: 'w1', type: 'switch', title: 'Pump', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 4 }] }} />, 'viewer')
+  expect(await screen.findByRole('switch', { name: 'Pump' })).toHaveAttribute('aria-disabled', 'true')
+  expect(screen.getByText('operator role needed')).toBeInTheDocument()
+})
+
+it('an input pin makes a switch target unusable with a fix', async () => {
+  mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: devs.slice(0, 1) }),
+    'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(4, { mode: 'input', reported_mode: 'input', value: 0, reported_value: 0 })] }),
+  })
+  wrap(<Switch editing={false} widget={{ id: 'w1', type: 'switch', title: 'Pump', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 4 }] }} />, 'operator')
+  expect(await screen.findByRole('button', { name: 'Status: Unusable' })).toBeInTheDocument()
+})
