@@ -145,3 +145,12 @@ it('deploy refetches the deploy, and on done the device and its loop', () => {
   expect(stale(deviceKey('o1', 'd1'))).toBe(true)
   expect(stale(loopKey('o1', 'd1'))).toBe(true)
 })
+
+it('a panel event refreshes the panel list and open panels', () => {
+  const qc = new QueryClient()
+  qc.setQueryData(['panels', 'o1'], [])
+  qc.setQueryData(['panels', 'o1', 'p1'], {})
+  applyEvent(qc, 'o1', { type: 'panel', device_id: '', data: { id: 'p1', op: 'upsert' } })
+  expect(qc.getQueryState(['panels', 'o1'])?.isInvalidated).toBe(true)
+  expect(qc.getQueryState(['panels', 'o1', 'p1'])?.isInvalidated).toBe(true)
+})

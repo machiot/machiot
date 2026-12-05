@@ -6,10 +6,13 @@ import { devicesKey } from '@/api/devices'
 import { otaKey } from '@/api/ota'
 import { useOrgId } from '@/app/session'
 import { applyEvent, type LiveEvent } from './events'
+import { useFollowed } from './follow'
 
-/** liveURL is the live endpoint on this origin; with a device it also streams that device's telemetry and stats. */
-export const liveURL = (device?: string) =>
-  `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/live${device ? `?device=${encodeURIComponent(device)}` : ''}`
+/** liveURL is the live endpoint on this origin; each device's telemetry and stats are streamed too (max 32). */
+export const liveURL = (devices: readonly string[] = []) => {
+  const q = new URLSearchParams(devices.slice(0, 32).map((d) => ['device', d]))
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/live${devices.length ? `?${q}` : ''}`
+}
 
 /** deviceOf is the device a dashboard path shows, if any. Device IDs are ULIDs, so none is "new". */
 export function deviceOf(path: string): string | undefined {
@@ -23,8 +26,10 @@ export function useLive(): void {
   const router = useRouter()
   const orgId = useOrgId()
   // Bulky events reach only a socket that follows a device (6a): follow the one on screen.
-  // ponytail: a device change reopens the socket, and the reopen refetches every ['devices', orgId] query.
   const device = useRouterState({ select: (s) => deviceOf(s.location.pathname) })
+  const extra = useFollowed()
+  // ponytail: a follow change reopens the socket, and the reopen refetches every ['devices', orgId] query.
+  const follow = [...new Set([...(device ? [device] : []), ...extra])].sort().join(',')
 
   useEffect(() => {
     let ws: WebSocket | undefined
@@ -37,7 +42,7 @@ export function useLive(): void {
     }
 
     const connect = () => {
-      ws = new WebSocket(liveURL(device))
+      ws = new WebSocket(liveURL(follow ? follow.split(',') : []))
       ws.onopen = () => {
         tries = 0
         // Events sent while no socket was open are lost: refetch what we show.
@@ -69,5 +74,5 @@ export function useLive(): void {
       clearTimeout(timer)
       ws?.close()
     }
-  }, [qc, router, orgId, device])
+  }, [qc, router, orgId, follow])
 }
