@@ -8,3 +8,8 @@ import "embed"
 //
 //go:embed firmware/platformio.ini firmware/certs firmware/lib firmware/scripts firmware/src fwbuild/*.py
 var Sources embed.FS
+
+// LoopDoc is docs/loop.md. The MCP tool loop_guide serves its format sections.
+//
+//go:embed docs/loop.md
+var LoopDoc string
