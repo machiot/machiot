@@ -108,7 +108,7 @@ function checkGraph(v: unknown): Graph {
     const bad = isObj(n.params) && opByName[n.type].fields.some((f) => {
       const v = (n.params as Record<string, unknown>)[f.name]
       if (v === undefined) return false
-      if (f.kind === 'int' || f.kind === 'pin') return typeof v !== 'number'
+      if (f.kind === 'int' || f.kind === 'hex' || f.kind === 'pin') return typeof v !== 'number'
       if (f.kind === 'source') return !isObj(v)
       return typeof v !== 'string'
     })

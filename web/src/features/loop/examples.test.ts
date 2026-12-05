@@ -21,6 +21,10 @@ it('builds every example on every loop board, fully wired, on distinct pins that
         const pin = board.pins.find((p) => p.p === n.params!.pin)!
         expect(pin.modes, `${ex.id} ${n.id} on ${board.id}`).toContain(pinMode(n.type, n.params))
       }
+      if (ex.i2c) { // Validate refuses a pin node on the bus pins in a loop with I2C nodes
+        const bus = [board.i2c!.pins[0].sda, board.i2c!.pins[0].scl]
+        expect(pins.filter((n) => bus.includes(n.params!.pin as number)), `${ex.id} on ${board.id}`).toEqual([])
+      }
     }
   }
 })
@@ -38,6 +42,11 @@ it('prefers the onboard LED and plain pins, and gives up when the board runs out
   const pick = pinPicker(board)
   expect([pick('led'), pick('out'), pick('out'), pick('out')]).toEqual([2, 5, 0, undefined])
   expect(exampleFor(examples.find((e) => e.id === 'fan')!, board)).toBeUndefined() // no adc pin
+})
+
+it('skips an I2C example on a board without a bus', () => {
+  const board: Board = { id: 'b', name: 'B', caps: ['loop'], adc: { bits: 10, max: 1023 }, pins: [{ p: 5, label: 'GPIO5', modes: ['output'] }] }
+  expect(exampleFor(examples.find((e) => e.id === 'ads1115')!, board)).toBeUndefined()
 })
 
 it('covers every node type in at least one example', () => {

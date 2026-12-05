@@ -8,9 +8,10 @@ const modeOf: Record<Role, string> = { led: 'output', out: 'output', button: 'in
 /**
  * pinPicker hands out distinct pins of board, one per call, that allow the role's mode. It prefers plain pins:
  * the onboard LED first for led and pwm, then pins that are not boot straps or I2C. undefined when none is left.
+ * avoid lists pins it must never hand out, such as the I2C bus's.
  */
-export function pinPicker(board: Board) {
-  const used = new Set<number>()
+export function pinPicker(board: Board, avoid: number[] = []) {
+  const used = new Set<number>(avoid)
   const rank = ({ label, input_only }: BoardPin, role: Role) =>
     ((role === 'led' || role === 'pwm') && /LED/.test(label) ? 0 : 2) + (/boot strap/.test(label) ? 2 : 0) + (/SDA|SCL/.test(label) ? 1 : 0) +
     (role === 'adc' && !input_only ? 1 : 0) // keep pins that can drive free
@@ -23,8 +24,8 @@ export function pinPicker(board: Board) {
   }
 }
 
-/** todo is a step the example leaves to you, such as picking a REMOTE's source device. */
-export type Example = { id: string; title: string; about: string; todo?: string; build: (pin: (r: Role) => number, board: Board) => Graph }
+/** todo is a step the example leaves to you, such as picking a REMOTE's source device. i2c: it reads or writes the board's I2C bus. */
+export type Example = { id: string; title: string; about: string; todo?: string; i2c?: true; build: (pin: (r: Role) => number, board: Board) => Graph }
 
 // x, y lay the nodes out left to right. Together the examples use every node type (examples.test.ts).
 const n = (id: string, type: string, label: string, col: number, row: number, params?: GraphNode['params']): GraphNode => ({
@@ -303,11 +304,33 @@ export const examples: Example[] = [
       wires: [w('remote', 'on', 0), w('zero', 'on', 1), w('remote', 'fresh'), w('on', 'both', 0), w('fresh', 'both', 1), w('both', 'light')],
     }),
   },
+  {
+    id: 'ads1115',
+    title: 'Relay on an ADS1115 reading',
+    about: 'Sets an ADS1115 at address 0x48 to read A0 continuously, then switches a relay on above about 2 V and off below about 1.5 V. A light shows whether the chip answers.',
+    todo: 'Turn the I2C bus on in the I2C tab first, at the board default SDA and SCL pins.',
+    i2c: true,
+    build: (pin) => ({
+      nodes: [
+        // config 0x4283: A0 against GND, ±4.096 V, continuous, 128 samples a second
+        n('config', 'CONST', 'ADS1115 config', 0, 0, { value: 0x4283 }),
+        n('setup', 'I2C_WR', 'Set up ADC', 1, 0, { addr: 0x48, reg: 1, format: 'u16be' }),
+        n('adc', 'I2C_RD', 'A0 reading', 0, 1, { addr: 0x48, reg: 0, format: 's16be', every_ms: 100 }),
+        n('hot', 'HYST', 'Above 2 V', 1, 1, { lo: 12000, hi: 16000 }), // 1 count = 0.125 mV at ±4.096 V
+        n('relay', 'DOUT', 'Relay', 2, 1, { pin: pin('out'), fail_safe: 0 }),
+        n('ok', 'I2C_OK', 'ADC answers', 1, 2),
+        n('led', 'DOUT', 'ADC light', 2, 2, { pin: pin('led'), fail_safe: 0 }),
+      ],
+      wires: [w('config', 'setup'), w('adc', 'hot'), w('hot', 'relay'), w('adc', 'ok'), w('ok', 'led')],
+    }),
+  },
 ]
 
-/** exampleFor builds ex on board's pins, or undefined when the board lacks a pin it needs. */
+/** exampleFor builds ex on board's pins, or undefined when the board lacks a pin it needs, or an I2C bus for an I2C example. */
 export function exampleFor(ex: Example, board: Board): Graph | undefined {
-  const pick = pinPicker(board)
+  const bus = board.i2c?.pins[0]
+  if (ex.i2c && !bus) return undefined
+  const pick = pinPicker(board, ex.i2c && bus ? [bus.sda, bus.scl] : [])
   const none = new Error('no pin')
   try {
     return ex.build((r) => {
