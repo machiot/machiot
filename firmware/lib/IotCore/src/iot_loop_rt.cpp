@@ -41,7 +41,7 @@ bool intArg(ArduinoJson::JsonObjectConst a, const char* k, int64_t lo, int64_t h
 }  // namespace
 
 LoopRuntime::LoopRuntime(Device& device, Sampler& sampler, const LoopStore& store)
-    : device_(device), sampler_(sampler), store_(store) {
+    : device_(device), sampler_(sampler), store_(store), i2c_(device, kMeta) {
     device_.setLoopOwner(this);  // pin.write, pin.mode, pwm.set ack busy while running
     IOT_ASSERT(store.load != nullptr && store.save != nullptr);
     memset(watcher_, -1, sizeof watcher_);
@@ -200,6 +200,7 @@ void LoopRuntime::enter() {
     if (!startPins()) {
         fault("assert");
     }
+    i2c_.start();
 }
 
 void LoopRuntime::task(void* ctx, uint32_t nowMs) {
@@ -227,11 +228,13 @@ void LoopRuntime::scan(uint32_t nowMs) {
         in_.value[i] = (pinIdx_[i] >= 0 && sampler_.level(static_cast<uint8_t>(pinIdx_[i]), v)) ? v : 0;
         in_.fired[i] = watcher_[i] >= 0 ? sampler_.take(watcher_[i]) : 0U;
     }
+    i2c_.service(nowMs, in_);  // the bus work: last scan's writes, then due reads into in_
     loop::gen::run(in_, c_);
     const loop::ScanResult& r = c_.out;
     for (uint8_t i = 0; i < r.writeCount; ++i) {
         device_.loopOut(r.writes[i].pin, r.writes[i].v, 0U);
     }
+    i2c_.queue(r);
     for (uint8_t i = 0; i < r.eventCount; ++i) {
         push(LoopEvent{LoopEventKind::Emit, r.events[i].node, r.events[i].v, nullptr}, nowMs, true);
     }

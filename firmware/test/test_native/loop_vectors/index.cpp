@@ -24,6 +24,11 @@ extern const Meta kMeta;
 void restart(Ctx& c);
 void run(const Inputs& in, Ctx& c);
 }  // namespace scan_emit
+namespace scan_i2c {
+extern const Meta kMeta;
+void restart(Ctx& c);
+void run(const Inputs& in, Ctx& c);
+}  // namespace scan_i2c
 namespace scan_io_dout {
 extern const Meta kMeta;
 void restart(Ctx& c);
@@ -94,6 +99,7 @@ const LoopVector kLoopVectors[] = {
     {"scan-ctu-sr", &iot::loop::vec::scan_ctu_sr::kMeta, iot::loop::vec::scan_ctu_sr::restart, iot::loop::vec::scan_ctu_sr::run},
     {"scan-edges-hyst", &iot::loop::vec::scan_edges_hyst::kMeta, iot::loop::vec::scan_edges_hyst::restart, iot::loop::vec::scan_edges_hyst::run},
     {"scan-emit", &iot::loop::vec::scan_emit::kMeta, iot::loop::vec::scan_emit::restart, iot::loop::vec::scan_emit::run},
+    {"scan-i2c", &iot::loop::vec::scan_i2c::kMeta, iot::loop::vec::scan_i2c::restart, iot::loop::vec::scan_i2c::run},
     {"scan-io-dout", &iot::loop::vec::scan_io_dout::kMeta, iot::loop::vec::scan_io_dout::restart, iot::loop::vec::scan_io_dout::run},
     {"scan-io-pwm", &iot::loop::vec::scan_io_pwm::kMeta, iot::loop::vec::scan_io_pwm::restart, iot::loop::vec::scan_io_pwm::run},
     {"scan-logic", &iot::loop::vec::scan_logic::kMeta, iot::loop::vec::scan_logic::restart, iot::loop::vec::scan_logic::run},
@@ -107,5 +113,5 @@ const LoopVector kLoopVectors[] = {
     {"scan-tp", &iot::loop::vec::scan_tp::kMeta, iot::loop::vec::scan_tp::restart, iot::loop::vec::scan_tp::run},
     {"scan-triggers", &iot::loop::vec::scan_triggers::kMeta, iot::loop::vec::scan_triggers::restart, iot::loop::vec::scan_triggers::run},
 };
-const uint8_t kLoopVectorCount = 16;
+const uint8_t kLoopVectorCount = 17;
 }  // namespace testsupport

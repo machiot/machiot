@@ -30,7 +30,7 @@
   - remote configuration
   - a device task manager (CPU, cycle time, latency, memory)
   - signed OTA updates
-- **Loops.** Logic the board runs on its own, online or offline. You draw it as a node graph, and the server compiles it into the firmware and deploys it over Wi-Fi. Start from 18 ready-made examples that between them use every node type, and export or import loops as JSON files ([Loops](docs/loop.md)).
+- **Loops.** Logic the board runs on its own, online or offline. You draw it as a node graph, and the server compiles it into the firmware and deploys it over Wi-Fi. Start from 19 ready-made examples that between them use every node type, and export or import loops as JSON files ([Loops](docs/loop.md)).
 - **Three transports.** MQTT, WebSocket and HTTP polling, with one protocol over all of them ([spec](docs/protocol.md)).
 - **Simulator.** `machiotsim` acts as one device or a fleet of thousands, for development, load and chaos tests.
 - **Operations.** Prometheus metrics, Grafana dashboards, an audit log, roles and 2FA.

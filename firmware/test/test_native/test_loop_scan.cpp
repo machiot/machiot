@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kScanVectors = 16;  // spec/loop/scan-*.json; update when it grows
+constexpr int kScanVectors = 17;  // spec/loop/scan-*.json; update when it grows
 
 using iot::loop::Node;
 using iot::loop::Op;
@@ -83,8 +83,9 @@ std::string build(JsonArrayConst nodes, const std::map<std::string, uint8_t>& co
     return "";
 }
 
-// The latched inputs for one scan: levels by pin for DIN/AIN nodes, fired by node.
-std::string latch(const Program& prog, const std::map<int32_t, int32_t>& levels, JsonObjectConst fired, uint32_t t,
+// The latched inputs for one scan: levels by pin for DIN/AIN nodes, fired by node, held reads for I2C_RD nodes.
+std::string latch(const Program& prog, const std::map<int32_t, int32_t>& levels,
+                  const std::map<int, std::pair<int32_t, bool>>& i2c, JsonObjectConst fired, uint32_t t,
                   iot::loop::Inputs& in) {
     in.nowMs = t;
     for (uint8_t i = 0; i < prog.count; ++i) {
@@ -93,6 +94,12 @@ std::string latch(const Program& prog, const std::map<int32_t, int32_t>& levels,
         const auto it = levels.find(nd.p[0]);
         in.value[i] = (reads && it != levels.end()) ? it->second : 0;
         in.fired[i] = 0;
+        in.ok[i] = false;
+        const auto r = i2c.find(i);
+        if (nd.op == static_cast<uint8_t>(Op::I2cRd) && r != i2c.end()) {
+            in.value[i] = r->second.first;
+            in.ok[i] = r->second.second;
+        }
     }
     for (JsonPairConst kv : fired) {
         const int node = atoi(kv.key().c_str());
@@ -116,7 +123,7 @@ std::string pairs(const char* what, const JsonDocument& got, JsonVariantConst wa
 
 std::string checkExpect(JsonObjectConst e, const Program& prog, const int32_t* slots,
                         const iot::loop::ScanResult& r) {
-    std::string why = unknownKey(e, {"slots", "writes", "events", "telem"}, "expect.");
+    std::string why = unknownKey(e, {"slots", "writes", "events", "telem", "i2c"}, "expect.");
     for (JsonPairConst kv : e["slots"].as<JsonObjectConst>()) {
         const int s = atoi(kv.key().c_str());
         if (!why.empty()) break;
@@ -143,6 +150,14 @@ std::string checkExpect(JsonObjectConst e, const Program& prog, const int32_t* s
         x.add(r.events[k].v);
     }
     if (why.empty()) why = pairs("events", ev, e["events"]);
+    JsonDocument iw;
+    JsonArray ia = iw.to<JsonArray>();
+    for (uint8_t k = 0; k < r.i2cCount; ++k) {
+        JsonArray x = ia.add<JsonArray>();
+        x.add(r.i2c[k].node);
+        x.add(r.i2c[k].v);
+    }
+    if (why.empty()) why = pairs("i2c", iw, e["i2c"]);
     if (!why.empty() || e["telem"].isNull()) return why;
     JsonDocument tm;
     JsonArray ta = tm.to<JsonArray>();
@@ -201,6 +216,7 @@ std::string runGen(JsonArrayConst scans, const Program& prog, const testsupport:
     iot::loop::start(c, *v.meta);
     v.restart(c);
     std::map<int32_t, int32_t> levels;
+    std::map<int, std::pair<int32_t, bool>> i2c;
     iot::loop::Inputs in{};
     int k = 0;
     for (JsonObjectConst sc : scans) {
@@ -208,9 +224,19 @@ std::string runGen(JsonArrayConst scans, const Program& prog, const testsupport:
         for (JsonPairConst kv : sc["levels"].as<JsonObjectConst>()) {
             levels[atoi(kv.key().c_str())] = kv.value().as<int32_t>();
         }
-        std::string why = unknownKey(sc, {"t", "levels", "fired", "params", "remote", "unlink", "expect"}, "scans[].");
+        for (JsonPairConst kv : sc["i2c"].as<JsonObjectConst>()) {
+            const int node = atoi(kv.key().c_str());
+            if (node < 0 || node >= prog.count || prog.nodes[node].op != static_cast<uint8_t>(Op::I2cRd)) {
+                return at + "i2c names no I2C_RD node " + std::string(kv.key().c_str());
+            }
+            auto& held = i2c[node];
+            const bool ok = kv.value()[1].as<int32_t>() != 0;
+            if (ok) held.first = kv.value()[0].as<int32_t>();
+            held.second = ok;
+        }
+        std::string why = unknownKey(sc, {"t", "levels", "i2c", "fired", "params", "remote", "unlink", "expect"}, "scans[].");
         if (why.empty()) why = commandsGen(sc, c, *v.meta);
-        if (why.empty()) why = latch(prog, levels, sc["fired"], sc["t"].as<uint32_t>(), in);
+        if (why.empty()) why = latch(prog, levels, i2c, sc["fired"], sc["t"].as<uint32_t>(), in);
         if (!why.empty()) return at + why;
         v.run(in, c);
         why = checkExpect(sc["expect"], prog, c.slot, c.out);

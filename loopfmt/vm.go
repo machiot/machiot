@@ -14,11 +14,18 @@ const (
 	FiredDown uint8 = 0x02
 )
 
+// I2CRead is one I2C_RD node's latched read: the last good value, and whether the last read succeeded.
+type I2CRead struct {
+	V  int32
+	OK bool
+}
+
 // Inputs is what one scan reads.
 type Inputs struct {
 	Now    uint32          // monotonic ms; may roll over
 	Levels map[int32]int32 // pin → debounced level (DIN) or raw ADC (AIN); missing reads 0
 	Fired  map[int]uint8   // trigger node index → FiredUp|FiredDown since the last scan
+	I2C    map[int]I2CRead // I2C_RD node index → its read; missing reads {0, false}
 }
 
 // Write is an output change: node, pin and the new level or duty.
@@ -37,6 +44,7 @@ type Emit struct {
 type Result struct {
 	Writes []Write
 	Events []Emit
+	I2C    []Emit // I2C_WR changes: node and the value to write
 }
 
 // state is per-node memory, zero when a loop starts.
@@ -303,6 +311,18 @@ func (m *VM) eval(i int, nd Node, in Inputs, r *Result) int32 {
 		return rm.v
 	case OpRemoteOk:
 		return boolv(m.remotes[m.idx[nd.In[0]]].ok)
+	case OpI2cRd:
+		return in.I2C[i].V
+	case OpI2cOk:
+		return boolv(in.I2C[int(nd.In[0])].OK)
+	case OpI2cWr:
+		_, _, f := UnpackI2C(nd.P[0])
+		v := min(max(a, 0), I2CMax(f))
+		if !s.written || s.q != v {
+			r.I2C = append(r.I2C, Emit{Node: i, V: v})
+			s.q, s.written = v, true
+		}
+		return v
 	case OpEmitEvt:
 		if !s.written || s.q != a {
 			r.Events = append(r.Events, Emit{Node: i, V: a})

@@ -77,6 +77,26 @@ function FieldInput({ id, self, f, v, disabled, onSet }: {
       </NativeSelect>
     )
   if (f.kind === 'source') return <SourcePicker id={id} self={self} value={v as Source | undefined} disabled={disabled} onSet={onSet} />
+  if (f.kind === 'hex') {
+    const n = (s: string) => (/^[0-9a-f]{1,2}$/i.test(s) ? parseInt(s, 16) : undefined) // only what fits a byte
+    return (
+      <div className="flex items-center gap-1">
+        <span className="text-sm text-muted-foreground">0x</span>
+        <Input
+          id={id}
+          value={typeof v === 'number' ? v.toString(16) : ''}
+          placeholder="48"
+          required={f.required}
+          disabled={disabled}
+          onChange={(e) => {
+            const s = e.target.value
+            if (s !== '' && n(s) === undefined) return // not a byte: keep the previous value
+            onSet(n(s))
+          }}
+        />
+      </div>
+    )
+  }
   const num = f.kind === 'int'
   return (
     <Input

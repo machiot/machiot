@@ -93,6 +93,7 @@ void restart(Ctx& c) { g = State{}; c.booted = false; }
 void run(const Inputs& in, Ctx& c) {
     c.out.writeCount = 0;
     c.out.eventCount = 0;
+    c.out.i2cCount = 0;
     scan(g, in, c);
     c.booted = true;
 }
@@ -172,6 +173,13 @@ func expr(i int, n Node, k *counters) (string, string, error) {
 			return "", "", fmt.Errorf("%w: node %d: REMOTE_OK input %d is not a REMOTE", ErrGenerate, i, n.In[0])
 		}
 		return fmt.Sprintf("op::boolv(c.remotes[%d].ok)", r), "", nil
+	case OpI2cRd:
+		return fmt.Sprintf("in.value[%d]", i), "", nil
+	case OpI2cOk:
+		return fmt.Sprintf("op::boolv(in.ok[%d])", n.In[0]), "", nil
+	case OpI2cWr:
+		_, _, f := UnpackI2C(n.P[0])
+		return fmt.Sprintf("op::i2cw(%s, c, %d, %s, %d)", s, i, a, I2CMax(f)), "Out", nil
 	case OpEmitEvt:
 		return fmt.Sprintf("op::emit(%s, c, %d, %s)", s, i, a), "Out", nil
 	case OpEmitTelem:

@@ -84,8 +84,8 @@ func TestMigrationsAreRepeatableAndReversible(t *testing.T) {
 		t.Fatalf("retry columns before down = %d, want 2", n)
 	}
 
-	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops) and 00024 (device caps) are newer still.
-	for _, v := range []string{"00024", "00023", "00022", "00021"} {
+	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops), 00024 (device caps) and 00025 (loop i2c) are newer still.
+	for _, v := range []string{"00025", "00024", "00023", "00022", "00021"} {
 		if err := store.MigrateDown(ctx, pool); err != nil {
 			t.Fatalf("down %s: %v", v, err)
 		}
@@ -322,8 +322,8 @@ func TestUsersMigration(t *testing.T) {
 		t.Errorf("%d sessions left, want 1", n)
 	}
 
-	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops) and 00024 (device caps) are newer still.
-	for _, v := range []string{"00024", "00023", "00022", "00021"} {
+	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops), 00024 (device caps) and 00025 (loop i2c) are newer still.
+	for _, v := range []string{"00025", "00024", "00023", "00022", "00021"} {
 		if err := store.MigrateDown(ctx, pool); err != nil {
 			t.Fatalf("down %s: %v", v, err)
 		}
@@ -439,8 +439,8 @@ func TestTOTPAndTokensMigration(t *testing.T) {
 		t.Errorf("%d tokens left, want 1", n)
 	}
 
-	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops) and 00024 (device caps) are newer still.
-	for _, v := range []string{"00024", "00023", "00022", "00021"} {
+	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops), 00024 (device caps) and 00025 (loop i2c) are newer still.
+	for _, v := range []string{"00025", "00024", "00023", "00022", "00021"} {
 		if err := store.MigrateDown(ctx, pool); err != nil {
 			t.Fatalf("down %s: %v", v, err)
 		}

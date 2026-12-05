@@ -144,6 +144,10 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 	}
 	var l Loop
 	err = store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		// The device row serialises Save with turning the bus off (pins changeBus): one sees the other's result.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM devices WHERE id = $1 FOR UPDATE`, deviceID); err != nil {
+			return err
+		}
 		c, err := compileFor(ctx, tx, orgID, deviceID, g)
 		if err != nil {
 			return err
@@ -161,14 +165,14 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 		if err != nil {
 			return err
 		}
-		l, err = scanLoop(tx.QueryRow(ctx, `INSERT INTO loops (device_id, org_id, graph, params, slots, source_id, pins, updated_by)
-			VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8)
+		l, err = scanLoop(tx.QueryRow(ctx, `INSERT INTO loops (device_id, org_id, graph, params, slots, source_id, pins, updated_by, i2c)
+			VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8, $9)
 			ON CONFLICT (device_id) DO UPDATE SET graph = excluded.graph, params = excluded.params, slots = excluded.slots,
 				firmware_id = CASE WHEN loops.source_id = excluded.source_id THEN loops.firmware_id END,
 				emitted = CASE WHEN loops.source_id = excluded.source_id THEN loops.emitted ELSE '{}' END,
-				source_id = excluded.source_id, pins = excluded.pins, updated_by = excluded.updated_by, updated_at = now()
+				source_id = excluded.source_id, pins = excluded.pins, updated_by = excluded.updated_by, i2c = excluded.i2c, updated_at = now()
 			RETURNING `+loopCols, deviceID, orgID, string(graph), string(params), string(slots),
-			fmt.Sprintf("%08x", c.SourceID), PinsOf(c.Nodes), by))
+			fmt.Sprintf("%08x", c.SourceID), PinsOf(c.Nodes), by, loopfmt.UsesI2C(c.Nodes)))
 		if err != nil {
 			return err
 		}
@@ -233,15 +237,21 @@ func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph)
 	if err != nil {
 		return Compiled{}, err
 	}
+	ids := make(map[int]string, len(c.Slots))
+	for id, i := range c.Slots {
+		ids[i] = id
+	}
 	if b := bus.Desired; b != nil { // the bus owns its pins (protocol §3.2)
-		ids := make(map[int]string, len(c.Slots))
-		for id, i := range c.Slots {
-			ids[i] = id
-		}
 		on := pins.OnBus(c.Nodes, *b)
 		for _, i := range slices.Sorted(maps.Keys(on)) { // node order, so the errors are stable
 			errs = append(errs, Error{Node: ids[i], Reason: string(msg.ReasonReservedPin),
 				Msg: fmt.Sprintf("pin %d is on the I2C bus; turn the bus off or pick another pin", on[i])})
+		}
+	} else if loopfmt.UsesI2C(c.Nodes) { // the server never turns the bus on itself
+		for i, nd := range c.Nodes {
+			if nd.Op == loopfmt.OpI2cRd || nd.Op == loopfmt.OpI2cWr {
+				errs = append(errs, Error{Node: ids[i], Reason: "bus_off", Msg: "turn the device's I2C bus on first (I2C tab)"})
+			}
 		}
 	}
 	if len(c.Remotes) > 0 {
@@ -291,7 +301,17 @@ func StoredSource(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Compi
 	if err != nil {
 		return Compiled{}, err
 	}
-	return compileFor(ctx, tx, orgID, deviceID, g)
+	c, err := compileFor(ctx, tx, orgID, deviceID, g)
+	if err != nil {
+		return Compiled{}, err
+	}
+	// A newer server can generate different code from the same graph: store its id, or MarkDeployed
+	// never matches and the loop stays "pending deploy" until it is saved again.
+	if _, err := tx.Exec(ctx, `UPDATE loops SET source_id = $2 WHERE device_id = $1 AND source_id <> $2`,
+		deviceID, fmt.Sprintf("%08x", c.SourceID)); err != nil {
+		return Compiled{}, err
+	}
+	return c, nil
 }
 
 // MarkDeployed records that the device runs the image firmwareID built from the stored graph,

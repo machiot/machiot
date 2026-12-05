@@ -10,9 +10,9 @@ using iot::loop::PinUse;
 
 constexpr uint8_t code(Op op) { return static_cast<uint8_t>(op); }
 
-static_assert(sizeof(kOps) / sizeof(kOps[0]) == 36, "one entry per opcode, plus entry 0");
+static_assert(sizeof(kOps) / sizeof(kOps[0]) == 39, "one entry per opcode, plus entry 0");
 static_assert(!kOps[0].known, "opcode 0 is never valid");
-static_assert(code(Op::EmitTelem) == 35 && kOps[code(Op::EmitTelem)].known, "last opcode");
+static_assert(code(Op::I2cWr) == 38 && kOps[code(Op::I2cWr)].known, "last opcode");
 static_assert(kOps[code(Op::And)].in == 2 && kOps[code(Op::And)].opt == 1, "AND takes 2 or 3 inputs");
 static_assert(kOps[code(Op::TEdge)].pin == PinUse::DigitalIn && kOps[code(Op::TEdge)].limit == Limit::Triggers,
               "T_EDGE reads a pin and uses a watcher");

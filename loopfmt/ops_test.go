@@ -44,7 +44,7 @@ func TestOpsMatchSpec(t *testing.T) {
 	}
 	flags := map[string]uint8{
 		"pull_mask": FlagPullMask, "pull_up": FlagPullUp, "pull_down": FlagPullDown,
-		"up": FlagUp, "down": FlagDown, "fallback": FlagFallback,
+		"up": FlagUp, "down": FlagDown, "fallback": FlagFallback, "raw": FlagRaw,
 	}
 	if !maps.Equal(s.Flags, flags) {
 		t.Errorf("flags %v, want %v", s.Flags, flags)
@@ -68,6 +68,25 @@ func TestLookup(t *testing.T) {
 	}
 	if o, _ := Lookup(OpTEdge); o.Name != "T_EDGE" || o.Limit != LimitTriggers {
 		t.Errorf("OpTEdge = %+v", o)
+	}
+}
+
+func TestPackI2C(t *testing.T) {
+	p := PackI2C(0x48, 0x01, I2CU16BE)
+	if p != 0x20148 {
+		t.Fatalf("PackI2C = %#x, want 0x20148", p)
+	}
+	if a, r, f := UnpackI2C(p); a != 0x48 || r != 1 || f != I2CU16BE {
+		t.Fatalf("UnpackI2C = %#x %d %d", a, r, f)
+	}
+	if I2CFormats[I2CS16LE] != "s16le" || len(I2CFormats) != 6 {
+		t.Fatalf("I2CFormats = %v", I2CFormats)
+	}
+	if I2CMax(I2CU8) != 255 || I2CMax(I2CU16LE) != 65535 {
+		t.Fatal("I2CMax")
+	}
+	if UsesI2C([]Node{{Op: OpConst}}) || !UsesI2C([]Node{{Op: OpConst}, {Op: OpI2cWr}}) {
+		t.Fatal("UsesI2C")
 	}
 }
 

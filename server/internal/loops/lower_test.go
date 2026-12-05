@@ -43,6 +43,10 @@ func TestLower(t *testing.T) {
 		{"PARAM", `{"name":"setpoint","default":30,"min":0,"max":100}`, rec(loopfmt.OpParam, 0, 30, loopfmt.Pack16(0, 100))},
 		{"REMOTE", `{"fallback":7,"on_stale":"fallback","source":{"device":"d","emit":"n1"}}`, rec(loopfmt.OpRemote, loopfmt.FlagFallback, 7, 0)},
 		{"REMOTE", `{"source":{"device":"d","pin":4}}`, rec(loopfmt.OpRemote, 0, 0, 0)},
+		{"I2C_RD", `{"addr":72,"format":"s16be","every_ms":250}`, rec(loopfmt.OpI2cRd, 0, loopfmt.PackI2C(0x48, 0, loopfmt.I2CS16BE), 250)},
+		{"I2C_RD", `{"addr":32,"mode":"raw"}`, rec(loopfmt.OpI2cRd, loopfmt.FlagRaw, loopfmt.PackI2C(0x20, 0, loopfmt.I2CU8), 100)},
+		{"I2C_WR", `{"addr":72,"reg":1,"format":"u16be"}`, rec(loopfmt.OpI2cWr, 0, loopfmt.PackI2C(0x48, 1, loopfmt.I2CU16BE), 0)},
+		{"I2C_OK", `{}`, rec(loopfmt.OpI2cOk, 0, 0, 0)},
 		{"AND", `{}`, rec(loopfmt.OpAnd, 0, 0, 0)},
 	}
 	for _, tc := range cases {
@@ -82,6 +86,13 @@ func TestLowerErrors(t *testing.T) {
 		{"REMOTE", `{}`, []string{"n|invalid|param source is missing"}},
 		{"REMOTE", `{"source":{"device":"d","pin":4,"emit":"x"}}`, []string{"n|invalid|" + sourceMsg}},
 		{"REMOTE", `{"source":{"pin":4}}`, []string{"n|invalid|" + sourceMsg}},
+		{"I2C_RD", `{}`, []string{"n|invalid|param addr is missing"}},
+		{"I2C_RD", `{"addr":200}`, []string{"n|out_of_range|param addr must be within 8..119"}},
+		{"I2C_RD", `{"addr":72,"reg":256}`, []string{"n|out_of_range|param reg must be within 0..255"}},
+		{"I2C_RD", `{"addr":72,"every_ms":5}`, []string{"n|out_of_range|param every_ms must be within 10..60000"}},
+		{"I2C_RD", `{"addr":"48"}`, []string{"n|invalid|param addr must be a 32-bit integer"}},
+		{"I2C_WR", `{"addr":72,"format":"s16be"}`, []string{"n|invalid|param format must be one of u8, u16be, u16le"}},
+		{"I2C_WR", `{"addr":72,"every_ms":100}`, []string{`n|invalid|unknown param "every_ms" for I2C_WR`}},
 	}
 	for _, tc := range cases {
 		_, es := lowerJSON(t, tc.typ, tc.params)

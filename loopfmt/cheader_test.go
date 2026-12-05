@@ -26,8 +26,12 @@ func TestCHeaderContent(t *testing.T) {
 		"constexpr uint16_t kMagic = 0x504C;\r\n",
 		"    TEdge = 27,\r\n",
 		"    RemoteOk = 33,\r\n",
-		"inline constexpr OpInfo kOps[36] = {\r\n",
+		"constexpr uint8_t kMaxI2c = 8;\r\n",
+		"constexpr uint8_t kFlagRaw = 0x01;\r\n",
+		"    I2cWr = 38,\r\n",
+		"inline constexpr OpInfo kOps[39] = {\r\n",
 		"    {true, 2, 1, 0, 0x00, PinUse::None, Limit::None},  // AND\r\n",
+		"    {true, 0, 0, 2, 0x01, PinUse::None, Limit::I2c},  // I2C_RD\r\n",
 		"    {true, 0, 0, 1, 0x0F, PinUse::DigitalIn, Limit::Triggers},  // T_EDGE\r\n",
 	} {
 		if !strings.Contains(h, want) {
