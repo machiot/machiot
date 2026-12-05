@@ -15,7 +15,7 @@ void LoopI2c::start() {
         }
         IOT_ASSERT(count_ < loop::kMaxI2c);  // loopfmt.Validate allows kMaxI2c
         if (count_ < loop::kMaxI2c) {
-            slot_[count_++] = Slot{i, op == static_cast<uint8_t>(loop::Op::I2cRd), false, false, false, 0, 0};
+            slot_[count_++] = Slot{i, op == static_cast<uint8_t>(loop::Op::I2cRd), false, false, false, 0, 0, false};
         }
     }
     const BoardProfile& p = device_.profile();
@@ -26,6 +26,10 @@ void LoopI2c::start() {
 
 void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
     uint8_t budget = device_.i2cBus().running() ? kLoopI2cPerScan : 0U;
+    bool busError = false;
+    for (uint8_t k = 0; k < count_; ++k) {
+        slot_[k].got = false;
+    }
     // ponytail: a nacked write retries every scan until it acks or a newer value replaces it; add backoff if a
     // missing chip starves the reads
     for (uint8_t k = 0; k < count_ && budget > 0U; ++k) {
@@ -38,6 +42,7 @@ void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
         s.pending = r != I2cResult::Ok;
         if (r == I2cResult::BusError) {
             budget = 0;
+            busError = true;
         }
     }
     const uint8_t base = next_;
@@ -51,8 +56,11 @@ void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
         s.seen = true;
         s.last = nowMs;
         next_ = static_cast<uint8_t>((k + 1U) % count_);
-        if (read(s) == I2cResult::BusError) {
+        const I2cResult r = read(s);
+        s.got = r == I2cResult::Ok;
+        if (r == I2cResult::BusError) {
             budget = 0;
+            busError = true;
         }
     }
     const bool up = device_.i2cBus().running();
@@ -60,7 +68,7 @@ void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
         const Slot& s = slot_[k];
         if (s.read) {
             in.value[s.node] = s.v;
-            in.ok[s.node] = up && s.ok;
+            in.ok[s.node] = up && s.ok && (!busError || s.got);  // a BusError scan leaves unread slots not current
         }
     }
 }

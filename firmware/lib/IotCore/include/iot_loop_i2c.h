@@ -8,7 +8,9 @@
 
 namespace iot {
 
-// ponytail: 4 transactions keep a scan inside kLoopBudgetUs at 100 kHz; raise it with the bus speed if reads lag
+// ponytail: 4 transactions keep a scan inside kLoopBudgetUs at 100 kHz; raise it with the bus speed if reads lag.
+// The cap holds the budget only when transactions complete: a bus that hangs (no Wire timeout is set) can overrun
+// kLoopBudgetUs and fault the loop to fail-safe; set a Wire timeout in the HAL if that shows on hardware.
 constexpr uint8_t kLoopI2cPerScan = 4;
 
 class LoopI2c {
@@ -33,6 +35,7 @@ private:
         bool ok;       // I2C_RD: the last read succeeded
         int32_t v;     // I2C_RD: the last good reading; I2C_WR: the value to write
         uint32_t last; // I2C_RD: when it was last read
+        bool got;      // I2C_RD: read successfully in this service
     };
 
     I2cResult read(Slot& s);

@@ -120,7 +120,30 @@ void testCapsTransactionsAndStopsOnBusError() {
     li.service(20, in);
     TEST_ASSERT_EQUAL_STRING("r32:1 ", r.i2c.log.c_str());  // a BusError ends the scan's bus work
     TEST_ASSERT_FALSE(in.ok[0]);
-    TEST_ASSERT_TRUE(in.ok[1]);
+    TEST_ASSERT_FALSE(in.ok[1]);  // not read this scan, and a BusError ended it: not current
+}
+
+void testStuckWriteBusErrorDoesNotFreezeReadsAsOk() {
+    static Rig r;
+    r.i2c.chips[0x48] = {0xFF, 0x88};
+    r.i2c.chips[0x20] = {0xA5};
+    iot::LoopI2c li{r.dev, kMixedMeta};
+    li.start();
+    static iot::loop::Inputs in{};
+    li.service(0, in);
+    TEST_ASSERT_TRUE(in.ok[0]);
+    static iot::loop::ScanResult out{};
+    out.i2c[0] = iot::loop::Emit{2, 500};
+    out.i2cCount = 1;
+    li.queue(out);
+    for (uint32_t t = 10; t <= 30; t += 10) {
+        r.i2c.busErrorAt = r.i2c.calls;  // the pending write fails first, every scan
+        li.service(t, in);
+        TEST_ASSERT_FALSE(in.ok[0]);
+        TEST_ASSERT_FALSE(in.ok[3]);
+        TEST_ASSERT_EQUAL_INT32(-120, in.value[0]);  // last good value kept
+        TEST_ASSERT_EQUAL_INT32(0xA5, in.value[3]);
+    }
 }
 
 void testNoBusMeansNotOk() {
@@ -155,6 +178,7 @@ void runLoopI2cTests() {
     RUN_TEST(testStartsTheBusAndReadsWhenDue);
     RUN_TEST(testWritesRetryUntilAcked);
     RUN_TEST(testCapsTransactionsAndStopsOnBusError);
+    RUN_TEST(testStuckWriteBusErrorDoesNotFreezeReadsAsOk);
     RUN_TEST(testNoBusMeansNotOk);
     RUN_TEST(testNoI2cNodesLeavesTheBusAlone);
 }
