@@ -102,6 +102,14 @@ func (s *Service) changeBus(ctx context.Context, orgID, deviceID string, want *m
 			}
 		}
 		if want == nil { // the bus off ends every stream
+			var i2c bool
+			err := tx.QueryRow(ctx, `SELECT i2c FROM loops WHERE device_id = $1`, deviceID).Scan(&i2c)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if i2c {
+				return badBus("the device's loop uses the I2C bus; save and deploy a loop without I2C nodes first")
+			}
 			if _, err := tx.Exec(ctx, `UPDATE device_i2c_devices SET stream_ms = NULL
 				WHERE org_id = $1 AND device_id = $2 AND stream_ms IS NOT NULL`, orgID, deviceID); err != nil {
 				return err

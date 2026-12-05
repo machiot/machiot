@@ -161,14 +161,14 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 		if err != nil {
 			return err
 		}
-		l, err = scanLoop(tx.QueryRow(ctx, `INSERT INTO loops (device_id, org_id, graph, params, slots, source_id, pins, updated_by)
-			VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8)
+		l, err = scanLoop(tx.QueryRow(ctx, `INSERT INTO loops (device_id, org_id, graph, params, slots, source_id, pins, updated_by, i2c)
+			VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8, $9)
 			ON CONFLICT (device_id) DO UPDATE SET graph = excluded.graph, params = excluded.params, slots = excluded.slots,
 				firmware_id = CASE WHEN loops.source_id = excluded.source_id THEN loops.firmware_id END,
 				emitted = CASE WHEN loops.source_id = excluded.source_id THEN loops.emitted ELSE '{}' END,
-				source_id = excluded.source_id, pins = excluded.pins, updated_by = excluded.updated_by, updated_at = now()
+				source_id = excluded.source_id, pins = excluded.pins, updated_by = excluded.updated_by, i2c = excluded.i2c, updated_at = now()
 			RETURNING `+loopCols, deviceID, orgID, string(graph), string(params), string(slots),
-			fmt.Sprintf("%08x", c.SourceID), PinsOf(c.Nodes), by))
+			fmt.Sprintf("%08x", c.SourceID), PinsOf(c.Nodes), by, loopfmt.UsesI2C(c.Nodes)))
 		if err != nil {
 			return err
 		}

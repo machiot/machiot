@@ -40,3 +40,27 @@ func TestLoopI2cNeedsTheBus(t *testing.T) {
 		t.Fatalf("bus on: %v", err)
 	}
 }
+
+func TestBusStaysOnUnderAnI2cLoop(t *testing.T) {
+	r := setup(t)
+	bus := pins.NewService(r.pool)
+	prof, err := profiles.Load("esp32-devkit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bus.PutBus(ctx, r.org, r.dev, prof, msg.I2CBus{SDA: 21, SCL: 22, HZ: 100000}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, i2cLoop), "user:u"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bus.DeleteBus(ctx, r.org, r.dev); !errors.Is(err, pins.ErrBusInvalid) {
+		t.Fatalf("bus off under an I2C loop: %v, want ErrBusInvalid", err)
+	}
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, golden), "user:u"); err != nil { // the upsert clears the flag
+		t.Fatal(err)
+	}
+	if _, err := bus.DeleteBus(ctx, r.org, r.dev); err != nil {
+		t.Fatalf("bus off under a pin loop: %v", err)
+	}
+}
