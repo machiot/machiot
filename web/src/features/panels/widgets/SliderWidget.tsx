@@ -15,7 +15,10 @@ export function SliderWidget({ widget, editing }: WidgetProps) {
   const [drag, setDrag] = useState<number>()
   // After release the thumb stays where it was sent until the device's reported value moves, so it doesn't snap back.
   const [held, setHeld] = useState<{ v: number; from?: number }>()
-  const settled = held && held.from === shown ? held.v : shown
+  // The reported value moving away from where the send began, or a failed target, ends the hold.
+  if (held && held.from !== shown) setHeld(undefined)
+  const failed = c.status.list.some((x) => x.state === 'failed')
+  const settled = held && !failed ? held.v : shown
   return (
     <WidgetFrame widget={widget} status={{ ...c.status, labels }}>
       <Slider thumbLabel={widget.title || 'Slider'} min={min} max={max} step={opt(widget, 'step', 10)}

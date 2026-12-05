@@ -1,8 +1,9 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import { command, device, json, mockApi, pin } from '@/test/mockApi'
 import { wrap } from '../test'
+import { Button } from './Button'
 import { SliderWidget } from './SliderWidget'
 import { Switch } from './Switch'
 
@@ -66,4 +67,60 @@ it('an input pin makes a switch target unusable with a fix', async () => {
   })
   wrap(<Switch editing={false} widget={{ id: 'w1', type: 'switch', title: 'Pump', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 4 }] }} />, 'operator')
   expect(await screen.findByRole('button', { name: 'Status: Unusable' })).toBeInTheDocument()
+})
+
+const btn = (options: Record<string, unknown>) => (
+  <Button editing={false} widget={{ id: 'w1', type: 'button', title: 'Hold', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 4, value: 1 }], options }} />
+)
+const pump = () => ({
+  'GET /api/v1/devices': () => json(200, { devices: devs.slice(0, 1) }),
+  'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(4, { mode: 'output', reported_mode: 'output', value: 0, reported_value: 0 })] }),
+  'POST /api/v1/devices/d1/commands': () => json(201, command({ id: 'c1' })),
+})
+
+it('a momentary press released by pointercancel and lost capture sends one release', async () => {
+  const calls = mockApi(pump())
+  wrap(btn({ momentary: true }), 'operator')
+  const b = await screen.findByRole('button', { name: 'Hold' })
+  fireEvent.pointerDown(b)
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(1))
+  fireEvent.pointerCancel(b)
+  fireEvent.lostPointerCapture(b)
+  fireEvent.pointerUp(b)
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(await posts(calls)).toEqual([
+    ['/api/v1/devices/d1/commands', { name: 'pin.write', args: { p: 4, v: 1 } }],
+    ['/api/v1/devices/d1/commands', { name: 'pin.write', args: { p: 4, v: 0 } }],
+  ])
+})
+
+it('a momentary release skips the confirm dialog', async () => {
+  const calls = mockApi(pump())
+  wrap(btn({ momentary: true, confirm: true }), 'operator')
+  const b = await screen.findByRole('button', { name: 'Hold' })
+  fireEvent.pointerDown(b)
+  await userEvent.click(await screen.findByRole('button', { name: 'Send' }))
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(1))
+  fireEvent.pointerUp(b)
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
+  expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
+})
+
+it('a slider thumb returns to the reported value when the send fails', async () => {
+  mockApi({ ...pump(), 'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(5, { mode: 'pwm', reported_mode: 'pwm', value: 0, reported_value: 0 })] }),
+    'POST /api/v1/devices/d1/commands': () => json(500, { code: 'internal', message: 'boom' }) })
+  wrap(<SliderWidget editing={false} widget={{ id: 'w1', type: 'slider', title: 'Fan', layout: { x: 0, y: 0, w: 4, h: 2 }, targets: [{ device: 'd1', pin: 5 }] }} />, 'operator')
+  const thumb = (await screen.findByRole('slider', { name: 'Fan' })) as HTMLInputElement
+  thumb.focus()
+  await userEvent.keyboard('{ArrowRight}')
+  expect(await screen.findByRole('button', { name: 'Status: Failed' })).toBeInTheDocument()
+  expect(thumb.value).toBe('0')
+})
+
+it('a command the device rejects marks its target failed', async () => {
+  mockApi({ ...pump(), 'POST /api/v1/devices/d1/commands': () => json(201, command({ id: 'c1', status: 'rejected', reason: 'bad pin' })) })
+  wrap(btn({}), 'operator')
+  await userEvent.click(await screen.findByRole('button', { name: 'Hold' }))
+  expect(await screen.findByRole('button', { name: 'Status: Failed' })).toBeInTheDocument()
 })
