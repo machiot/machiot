@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { DeployProgress } from '@/features/deploys/DeployProgress'
 import { cn } from '@/lib/utils'
 import { byNode, compileErrors, missingInputs, nodeName, statusOf, type NodeError } from './issues'
+import type { Example } from './examples'
 import { ExamplesSheet } from './ExamplesSheet'
 import { LoopEditor } from './LoopEditor'
 import { useLiveValues } from './liveValues'
@@ -110,10 +111,10 @@ export function LoopPage({ id }: { id: string }) {
     await load(f.graph, file.name, 'Import', `Imported ${file.name}. Save or deploy to keep it.`,
       other ? [`This file was made for ${boardOf(f.board!)?.name ?? f.board}. Validate it to check its pins on this board.`] : [])
   }
-  const pickExample = (title: string, eg: Graph) => {
+  const pickExample = ({ title, todo }: Example, eg: Graph) => {
     const pins = eg.nodes.filter((n) => typeof n.params?.pin === 'number').map((n) => `${n.label ?? n.id} on ${pinLabel(Number(n.params!.pin))}`)
     void load(eg, `the ${title} example`, 'Use example', `Loaded the ${title} example. Save or deploy to keep it.`,
-      pins.length ? [`Check your wiring: ${pins.join(', ')}.`] : [])
+      [...(todo ? [todo] : []), ...(pins.length ? [`Check your wiring: ${pins.join(', ')}.`] : [])])
   }
   // load puts g on the canvas in place of what is there, asking first if that has unsaved changes.
   const load = async (lg: Graph, what: string, action: string, ok: string, warnings: string[]) => {

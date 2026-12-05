@@ -3,10 +3,11 @@ import type { Board } from '@/api/boards'
 import type { Graph } from '@/api/loop'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { exampleFor, examples } from './examples'
+import { exampleFor, examples, type Example } from './examples'
+import { titleOf } from './ops'
 
 /** ExamplesSheet lists the ready-made loops that fit board, wired to its pins; onPick gets the one chosen. */
-export function ExamplesSheet({ board, disabled, onPick }: { board: Board | undefined; disabled?: boolean; onPick: (title: string, g: Graph) => void }) {
+export function ExamplesSheet({ board, disabled, onPick }: { board: Board | undefined; disabled?: boolean; onPick: (ex: Example, g: Graph) => void }) {
   const [open, setOpen] = useState(false)
   const fit = board ? examples.flatMap((ex) => {
     const g = exampleFor(ex, board)
@@ -30,6 +31,7 @@ export function ExamplesSheet({ board, disabled, onPick }: { board: Board | unde
                   <div>
                     <h3 className="font-medium text-sm">{ex.title}</h3>
                     <p className="mt-0.5 text-muted-foreground text-xs">{ex.about}</p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">Uses: {[...new Set(ex.g.nodes.map((n) => titleOf(n.type)))].join(', ')}</p>
                   </div>
                   <Button
                     size="sm"
@@ -37,7 +39,7 @@ export function ExamplesSheet({ board, disabled, onPick }: { board: Board | unde
                     aria-label={`Use ${ex.title}`}
                     onClick={() => {
                       setOpen(false)
-                      onPick(ex.title, ex.g)
+                      onPick(ex, ex.g)
                     }}
                   >
                     Use

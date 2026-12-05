@@ -406,3 +406,12 @@ it('loads a ready-made example onto the board\'s pins', async () => {
   await screen.findByText('Saved')
   expect((body as Graph).nodes.map((n) => n.type)).toEqual(['T_TICK', 'TP', 'DOUT'])
 })
+
+it('says what an example leaves to do, such as picking a remote source', async () => {
+  server()
+  renderApp('/devices/d1/loop')
+  await userEvent.click(await screen.findByRole('button', { name: 'Examples' }))
+  await userEvent.click(within(await screen.findByRole('list', { name: 'Examples' })).getByRole('button', { name: 'Use Follow another device' }))
+  expect(await screen.findByTestId('rf__node-remote')).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Result' })).toHaveTextContent('Warning: Select Remote switch and pick the device and pin to follow')
+})

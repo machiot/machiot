@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { boards, type Board } from '@/api/boards'
 import { exampleFor, examples, pinPicker } from './examples'
 import { missingInputs } from './issues'
-import { opByName, pinMode } from './ops'
+import { opByName, ops, pinMode } from './ops'
 
 // The server compiles each of these too; a pin or param it would refuse is caught here only by its mode.
 it('builds every example on every loop board, fully wired, on distinct pins that allow the mode', () => {
@@ -36,4 +36,10 @@ it('prefers the onboard LED and plain pins, and gives up when the board runs out
   const pick = pinPicker(board)
   expect([pick('led'), pick('out'), pick('out'), pick('out')]).toEqual([2, 5, 0, undefined])
   expect(exampleFor(examples.find((e) => e.id === 'fan')!, board)).toBeUndefined() // no adc pin
+})
+
+it('covers every node type in at least one example', () => {
+  const board = boards.find((b) => b.id === 'esp32-devkit')!
+  const used = new Set(examples.flatMap((ex) => exampleFor(ex, board)!.nodes.map((n) => n.type)))
+  expect(ops.map((o) => o.name).filter((t) => !used.has(t))).toEqual([])
 })

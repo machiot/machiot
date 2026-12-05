@@ -33,11 +33,12 @@ does the same.
 - The device's recipe itself (features, transport, log, build key) is set on the **Firmware** tab, which
   can also build the saved loop in.
 
-**Examples.** **Examples** (operators and above) lists ready-made loops: Blink, Timed light, Start and stop buttons,
-Fan on a high reading, Dimmer (a live `PARAM`) and Press counter. Each one is put on this device's board pins, on
+**Examples.** **Examples** (operators and above) lists 18 ready-made loops, from Blink to a proportional heater.
+Between them they use every node type, and each card lists the nodes it uses. Each one is put on this device's board pins, on
 the onboard LED where there is one and away from boot-strap and I2C pins. **Use** puts it on the canvas in place
 of what is there, asking first if the canvas has unsaved changes. The result lists the pins it chose, so you can
-check them against your wiring. Change a pin in the inspector, then save or deploy as usual. The examples live in
+check them against your wiring. Change a pin in the inspector, then save or deploy as usual. **Follow another device**
+leaves its `REMOTE` source empty: pick the device and pin in the inspector before it compiles. The examples live in
 `web/src/features/loop/examples.ts`.
 
 **Export and import.** **Export** downloads the canvas as it stands, saved or not, as `<device>-loop.json`:
