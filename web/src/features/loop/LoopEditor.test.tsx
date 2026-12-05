@@ -32,6 +32,12 @@ it('groups the palette and adds a node from it', async () => {
   expect(g.wires).toEqual(doorLamp.wires)
 })
 
+it('adds nothing while a save or deploy is running', async () => {
+  render(<LoopEditor deviceId="d1" boardId="esp32-devkit" graph={doorLamp} canEdit busy />)
+  await userEvent.click(within(screen.getByRole('region', { name: 'Logic' })).getByRole('button', { name: 'All of' }))
+  expect(screen.queryByTestId('rf__node-and1')).not.toBeInTheDocument()
+})
+
 it('shows a viewer the graph without the palette', () => {
   render(<LoopEditor deviceId="d1" boardId="esp32-devkit" graph={doorLamp} canEdit={false} />)
   expect(screen.getByTestId('rf__node-door')).toBeInTheDocument()

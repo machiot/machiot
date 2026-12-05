@@ -61,4 +61,11 @@ it('reads a loop file or a bare graph, and refuses a malformed one', () => {
   expect(() => parse({ nodes: [{ id: 'a', type: 'DIN' }, { id: 'a', type: 'DIN' }], wires: [] })).toThrow('used twice')
   expect(() => parse({ nodes: [{ id: 'a', type: 'DIN', x: '1' }], wires: [] })).toThrow('malformed')
   expect(() => parse({ nodes: [{ id: 'a', type: 'DIN' }], wires: [{ from: 'a', to: 'b', port: 0 }] })).toThrow('missing node')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'NOPE' }], wires: [] })).toThrow('unknown type')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'DOUT', params: { pin: { p: 2 } } }], wires: [] })).toThrow('malformed setting')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'DIN', params: { pull: 1 } }], wires: [] })).toThrow('malformed setting')
+  const two = [{ id: 'a', type: 'DIN' }, { id: 'b', type: 'DOUT' }]
+  expect(() => parse({ nodes: two, wires: [{ from: 'a', to: 'b', port: 1 }] })).toThrow('cannot be drawn')
+  expect(() => parse({ nodes: two, wires: [{ from: 'b', to: 'b', port: 0 }] })).toThrow('cannot be drawn')
+  expect(() => parse({ nodes: two, wires: [{ from: 'a', to: 'b', port: 0 }, { from: 'a', to: 'b', port: 0 }] })).toThrow('cannot be drawn')
 })

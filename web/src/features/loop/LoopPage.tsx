@@ -89,8 +89,10 @@ export function LoopPage({ id }: { id: string }) {
     const a = document.createElement('a')
     a.href = url
     a.download = `${device.name || id}-loop.json`.replace(/[^\w.-]+/g, '_')
+    document.body.append(a)
     a.click()
-    URL.revokeObjectURL(url)
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000) // some browsers fetch the URL after click returns
   }
   // The editor's first onChange is its start graph through toGraph, so the start goes through it too before comparing.
   const edited = () => {
@@ -274,9 +276,10 @@ export function LoopPage({ id }: { id: string }) {
         boardId={device.board}
         graph={shown}
         canEdit={canEdit}
+        busy={busy}
         onChange={setDraft}
         errors={errors}
-        values={values}
+        values={imported ? undefined : values} // live values are keyed by the saved loop's node ids
       />
     </div>
   )

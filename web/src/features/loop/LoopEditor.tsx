@@ -19,12 +19,15 @@ const legend = [['bg-info', 'on / off'], ['bg-warning', 'number'], ['bg-muted-fo
  * are ignored: remount it with a key). onChange gets the graph after every change, including the first
  * render, and must be stable (a useState setter), or each call re-renders into another.
  */
-export function LoopEditor({ deviceId, boardId, graph, canEdit, onChange, errors, values }: {
+export function LoopEditor({ deviceId, boardId, graph, canEdit, busy, onChange, errors, values }: {
   deviceId: string; boardId: string; graph: Graph; canEdit: boolean; onChange?: (g: Graph) => void
+  /** busy locks the canvas while a save or deploy runs: its success remounts the editor, which would drop edits. */
+  busy?: boolean
   /** Display only, graph id → text: an error outlines the node, a value shows under its name. */
   errors?: Record<string, string>; values?: Record<string, string>
 }) {
   const [start] = useState(() => fromGraph(graph))
+  const edit = canEdit && !busy
   const [nodes, setNodes, onNodesChange] = useNodesState<OpNode>(start.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState(start.edges)
   useEffect(() => onChange?.(toGraph(nodes, edges)), [nodes, edges, onChange])
@@ -36,7 +39,7 @@ export function LoopEditor({ deviceId, boardId, graph, canEdit, onChange, errors
 
   // A new node lands selected, in a grid beside the others, so the inspector opens on it.
   const add = (type: string) =>
-    setNodes((ns) => [
+    edit && setNodes((ns) => [
       ...ns.map((n) => ({ ...n, selected: false })),
       { ...newNode(type, ns, { x: 40 + (ns.length % 4) * 200, y: 40 + (Math.floor(ns.length / 4) % 6) * 110 }), selected: true },
     ])
@@ -61,9 +64,9 @@ export function LoopEditor({ deviceId, boardId, graph, canEdit, onChange, errors
           onEdgesChange={onEdgesChange}
           onConnect={(c) => setEdges((es) => [...es, wireEdge({ from: c.source, to: c.target, port: portOf(c.targetHandle) })])}
           isValidConnection={(c) => canConnect(nodes, edges, c)}
-          nodesDraggable={canEdit}
-          nodesConnectable={canEdit}
-          deleteKeyCode={canEdit ? ['Backspace', 'Delete'] : null}
+          nodesDraggable={edit}
+          nodesConnectable={edit}
+          deleteKeyCode={edit ? ['Backspace', 'Delete'] : null}
           fitView
           fitViewOptions={{ maxZoom: 1 }}
         >
@@ -88,7 +91,7 @@ export function LoopEditor({ deviceId, boardId, graph, canEdit, onChange, errors
         node={selected}
         board={boardOf(boardId)}
         deviceId={deviceId}
-        canEdit={canEdit}
+        canEdit={edit}
         onChange={(d) => selected && update(selected.id, d)}
         onDelete={() => selected && remove(selected.id)}
       />

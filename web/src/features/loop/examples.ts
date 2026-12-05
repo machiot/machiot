@@ -308,13 +308,15 @@ export const examples: Example[] = [
 /** exampleFor builds ex on board's pins, or undefined when the board lacks a pin it needs. */
 export function exampleFor(ex: Example, board: Board): Graph | undefined {
   const pick = pinPicker(board)
+  const none = new Error('no pin')
   try {
     return ex.build((r) => {
       const p = pick(r)
-      if (p === undefined) throw new Error(`no ${r} pin`)
+      if (p === undefined) throw none
       return p
     }, board)
-  } catch {
-    return undefined
+  } catch (e) {
+    if (e === none) return undefined
+    throw e // a bug in build, not a board that lacks a pin
   }
 }

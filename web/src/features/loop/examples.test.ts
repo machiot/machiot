@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { boards, type Board } from '@/api/boards'
 import { exampleFor, examples, pinPicker } from './examples'
+import { loopFile, parseLoopFile } from './graph'
 import { missingInputs } from './issues'
 import { opByName, ops, pinMode } from './ops'
 
@@ -11,6 +12,7 @@ it('builds every example on every loop board, fully wired, on distinct pins that
       const g = exampleFor(ex, board)
       expect(g, `${ex.id} on ${board.id}`).toBeDefined()
       expect(missingInputs(g!)).toEqual([])
+      expect(parseLoopFile(JSON.stringify(loopFile(g!, board.id))).graph).toEqual(g) // its export imports again
       const pins = g!.nodes.filter((n) => n.params?.pin !== undefined)
       expect(new Set(pins.map((n) => n.params!.pin)).size).toBe(pins.length)
       for (const n of g!.nodes) {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { Board } from '@/api/boards'
 import type { Graph } from '@/api/loop'
 import { Button } from '@/components/ui/button'
@@ -9,12 +9,17 @@ import { titleOf } from './ops'
 /** ExamplesSheet lists the ready-made loops that fit board, wired to its pins; onPick gets the one chosen. */
 export function ExamplesSheet({ board, disabled, onPick }: { board: Board | undefined; disabled?: boolean; onPick: (ex: Example, g: Graph) => void }) {
   const [open, setOpen] = useState(false)
-  const fit = board ? examples.flatMap((ex) => {
+  const fit = useMemo(() => board ? examples.flatMap((ex) => {
     const g = exampleFor(ex, board)
     return g ? [{ ...ex, g }] : []
-  }) : []
+  }) : [], [board])
+  // The pick runs once the sheet has closed, so a confirm it opens keeps focus instead of losing it to the trigger.
+  const picked = useRef<() => void>(undefined)
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
+    <Sheet open={open} onOpenChange={setOpen} onOpenChangeComplete={(o) => {
+      if (!o) picked.current?.()
+      picked.current = undefined
+    }}>
       <SheetTrigger render={<Button variant="ghost" disabled={disabled || !fit.length} />}>Examples</SheetTrigger>
       <SheetPopup>
         <SheetHeader>
@@ -38,8 +43,8 @@ export function ExamplesSheet({ board, disabled, onPick }: { board: Board | unde
                     variant="outline"
                     aria-label={`Use ${ex.title}`}
                     onClick={() => {
+                      picked.current = () => onPick(ex, ex.g)
                       setOpen(false)
-                      onPick(ex, ex.g)
                     }}
                   >
                     Use
