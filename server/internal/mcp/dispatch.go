@@ -15,14 +15,27 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/machiot/machiot/server/internal/api"
+	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
 // dispatcher serves internal requests through the /api/v1 routes, in process.
 type dispatcher struct{ h http.Handler }
 
-func newDispatcher(d api.Deps) dispatcher {
+func newDispatcher(d api.Deps) dispatcher { return routesDispatcher(api.Routes(d)) }
+
+// routesDispatcher serves routes with the outer router's panic recovery (a
+// tool handler's panic would otherwise crash machiotd) and flat JSON errors
+// for unknown paths and methods.
+func routesDispatcher(routes []httpserver.Route) dispatcher {
 	r := chi.NewRouter()
-	for _, rt := range api.Routes(d) {
+	r.Use(httpserver.RecoverJSON)
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such route")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		httpserver.WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+	})
+	for _, rt := range routes {
 		if rt.Method == "" {
 			r.Handle(rt.Pattern, rt.Handler)
 			continue
@@ -44,7 +57,7 @@ func (x dispatcher) do(ctx context.Context, authz, method, target string, body [
 	ctx = context.WithValue(ctx, chi.RouteCtxKey, nil)
 	req, err := http.NewRequestWithContext(ctx, method, target, rd)
 	if err != nil {
-		return http.StatusBadRequest, []byte(`{"error":{"code":"invalid_request","message":"bad path"}}`)
+		return http.StatusBadRequest, []byte(`{"code":"invalid_request","message":"bad path","details":{}}`)
 	}
 	if authz != "" {
 		req.Header.Set("Authorization", authz)

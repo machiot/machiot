@@ -90,10 +90,11 @@ var tools = []tool{
 
 	// Deploys
 	{name: "deploy_device", method: "POST", path: "/api/v1/devices/{device_id}/deploys", write: true,
-		props: pDevice + `, "recipe": {"type": "object", "description": "{board, transport, features: [...], log, accept_build_key}; reuse get_deploy's recipe when unsure"}, ` +
+		props: pDevice + `, "recipe": {"type": "object", "description": "{board, transport, features, log, accept_build_key}: board from get_device; transport mqtt, ws or http; features any of pins, telem, taskman, i2c; log 0 or 1"}, ` +
 			`"loop": {"type": "boolean", "description": "Build the saved loop in"}`,
 		required: []string{"device_id", "recipe"},
-		desc:     "Build firmware for a device and flash it over the air. Returns 202 with the deploy; follow it with get_deploy (stages queued, building, signing, flashing, verifying, done). Reflashes real hardware: ask the user first."},
+		desc: "Build firmware for a device and flash it over the air. Start from get_deploy's recipe (if none, 404, build one from get_device's board). With loop true, drop pins from features (the loop owns the pins) and keep telem if the loop emits telemetry; without a loop, include pins to drive pins by hand. " +
+			"Returns 202 with the deploy; follow it with get_deploy (stages queued, building, signing, flashing, verifying, done). Reflashes real hardware: ask the user first."},
 	{name: "get_deploy", method: "GET", path: "/api/v1/devices/{device_id}/deploy", props: pDevice, required: []string{"device_id"},
 		desc: "Get a device's latest deploy: stage, version, error and build log. 404 when it has none."},
 
@@ -177,7 +178,7 @@ func (t tool) request(raw json.RawMessage) (method, target string, body []byte, 
 	path := paramRE.ReplaceAllStringFunc(t.path, func(m string) string {
 		name := m[1 : len(m)-1]
 		v, ok := args[name]
-		if !ok {
+		if !ok || v == nil || v == "" {
 			missing = append(missing, name)
 			return m
 		}

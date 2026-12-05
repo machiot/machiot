@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/machiot/machiot/server/internal/config"
 	"github.com/machiot/machiot/server/internal/httpserver"
 	"github.com/machiot/machiot/server/internal/msg"
+	"github.com/machiot/machiot/server/internal/users"
 )
 
 // headerRT adds an Authorization header to every request.
@@ -75,6 +77,25 @@ func TestCallListDevices(t *testing.T) {
 	}
 	if r.IsError || !strings.Contains(text(r), "kitchen") {
 		t.Fatalf("%v %s", r.IsError, text(r))
+	}
+}
+
+// Tool calls count against the API rate limit; /mcp itself does not.
+func TestToolCallsCountAgainstAPILimit(t *testing.T) {
+	f := newFixture(t)
+	f.deps.Users.APILimit = httpserver.NewLimiter(1, 1)
+	cs := connect(t, f.serve(t), f.token(t, "viewer", "devices:read"))
+	for i, wantErr := range []bool{false, true} {
+		r, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "list_devices"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.IsError != wantErr || (wantErr && !strings.Contains(text(r), "429")) {
+			t.Fatalf("call %d: %v %s", i, r.IsError, text(r))
+		}
+	}
+	if _, err := cs.ListTools(ctx, nil); err != nil {
+		t.Fatalf("tools/list after the limit: %v", err)
 	}
 }
 
@@ -172,10 +193,14 @@ func TestRefusesCookieAndCrossOrigin(t *testing.T) {
 		res.Body.Close()
 		return res.StatusCode
 	}
-	if got := post(map[string]string{"Cookie": "machiot_session=x"}); got != http.StatusUnauthorized {
+	tok := f.token(t, "viewer", "devices:read")
+	sess, _, err := f.deps.Users.Login(ctx, fmt.Sprintf("u%d@example.com", f.n), testPW, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := post(map[string]string{"Cookie": users.CookieName + "=" + sess}); got != http.StatusUnauthorized {
 		t.Errorf("cookie: %d", got)
 	}
-	tok := f.token(t, "viewer", "devices:read")
 	if got := post(map[string]string{"Authorization": tok, "Origin": "https://evil.example", "Sec-Fetch-Site": "cross-site"}); got != http.StatusForbidden {
 		t.Errorf("cross-origin: %d", got)
 	}

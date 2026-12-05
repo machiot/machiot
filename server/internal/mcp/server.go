@@ -22,7 +22,7 @@ const instructions = `Machiot controls ESP32 and ESP8266 boards: pins, I2C chips
 
 Rules:
 1. Find devices with list_devices. Before acting on one, check with get_device that online is true; commands to an offline device wait and then expire.
-2. These tools move real hardware or change a fleet. Ask the user before calling them, saying what will happen: send_command with pin.write, pin.mode, pwm.set, config.set, reboot or i2c.xfer; save_loop, run_loop, delete_loop, set_loop_param; deploy_device; create_rollout; delete_device.
+2. Every tool that changes state moves real hardware or changes the fleet: all tools except get_*, list_*, check_loop and loop_guide, and send_command except pin.read, ping and i2c.scan. Ask the user before calling one, saying what will happen.
 3. Before save_loop, call loop_guide once, then check_loop until it compiles without errors.
 4. A failed call returns "HTTP <status>: <error JSON>". 403 insufficient_scope means the token lacks a scope; tell the user which one. 409 feature_absent means the device's build lacks the feature (a loop build has no pin commands).
 5. send_command waits up to 10 s. If it returns status pending, the device has not answered yet: check later with get_command, do not resend.`
@@ -70,7 +70,7 @@ func (s *server) restTool(t tool) sdk.ToolHandler {
 
 // invalidArguments is the tool error for arguments that map to no request.
 func invalidArguments(err error) *sdk.CallToolResult {
-	b, _ := json.Marshal(map[string]any{"error": map[string]string{"code": "invalid_arguments", "message": err.Error()}})
+	b, _ := json.Marshal(map[string]any{"code": "invalid_arguments", "message": err.Error(), "details": map[string]any{}})
 	return result(http.StatusBadRequest, b)
 }
 

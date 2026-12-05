@@ -35,6 +35,9 @@ func TestToolsHitRoutes(t *testing.T) {
 // Every schema must be a valid JSON object schema, and every path parameter
 // must be a required property.
 func TestToolSchemas(t *testing.T) {
+	if len(tools) != 36 { // + loop_guide = 37 over MCP; docs/server/mcp.md lists them
+		t.Errorf("%d REST tools, want 36", len(tools))
+	}
 	for _, tl := range tools {
 		var s struct {
 			Type       string                     `json:"type"`
@@ -47,10 +50,20 @@ func TestToolSchemas(t *testing.T) {
 		if s.Type != "object" {
 			t.Errorf("%s: type %q", tl.name, s.Type)
 		}
+		for _, name := range s.Required {
+			if _, ok := s.Properties[name]; !ok {
+				t.Errorf("%s: required %s has no property", tl.name, name)
+			}
+		}
 		for _, m := range paramRE.FindAllStringSubmatch(tl.path, -1) {
 			if _, ok := s.Properties[m[1]]; !ok {
 				t.Errorf("%s: path param %s has no property", tl.name, m[1])
 			}
+		}
+		// The instructions' confirmation rule names the read-only tools by this shape.
+		readOnly := strings.HasPrefix(tl.name, "get_") || strings.HasPrefix(tl.name, "list_") || tl.name == "check_loop"
+		if tl.write == readOnly {
+			t.Errorf("%s: write %v breaks the get_/list_ naming rule", tl.name, tl.write)
 		}
 		if len(tl.desc) < 20 {
 			t.Errorf("%s: description too short", tl.name)
@@ -83,7 +96,9 @@ func TestRequest(t *testing.T) {
 			t.Errorf("%s: got %s %s %s", c.tool, m, target, body)
 		}
 	}
-	if _, _, _, err := byName["get_device"].request(json.RawMessage(`{}`)); err == nil {
-		t.Error("missing device_id: no error")
+	for _, args := range []string{`{}`, `{"device_id":null}`, `{"device_id":""}`} {
+		if _, _, _, err := byName["get_device"].request(json.RawMessage(args)); err == nil {
+			t.Errorf("%s: no error", args)
+		}
 	}
 }
