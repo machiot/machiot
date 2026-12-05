@@ -21,6 +21,7 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 	"github.com/machiot/machiot/server/internal/live"
 	"github.com/machiot/machiot/server/internal/loops"
+	"github.com/machiot/machiot/server/internal/mcp"
 	"github.com/machiot/machiot/server/internal/metrics"
 	"github.com/machiot/machiot/server/internal/openapi"
 	"github.com/machiot/machiot/server/internal/orgs"
@@ -73,6 +74,7 @@ func Options(cfg config.Config) fx.Option {
 		audit.Module,
 		users.Module,
 		api.Module,
+		mcp.Module,
 		openapi.Module,
 		httpserver.Module,
 	)

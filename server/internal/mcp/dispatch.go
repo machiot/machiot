@@ -39,6 +39,9 @@ func (x dispatcher) do(ctx context.Context, authz, method, target string, body [
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
+	// Drop the outer router's route context: chi treats a request that has
+	// one as already routed and would match /mcp's method and path again.
+	ctx = context.WithValue(ctx, chi.RouteCtxKey, nil)
 	req, err := http.NewRequestWithContext(ctx, method, target, rd)
 	if err != nil {
 		return http.StatusBadRequest, []byte(`{"error":{"code":"invalid_request","message":"bad path"}}`)
