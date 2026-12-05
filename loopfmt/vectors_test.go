@@ -21,16 +21,18 @@ type vecExpect struct {
 	Writes [][2]int32       `json:"writes"`
 	Events [][2]int32       `json:"events"`
 	Telem  *[][2]int32      `json:"telem"`
+	I2C    [][2]int32       `json:"i2c"`
 }
 
 type vecScan struct {
-	T      uint32           `json:"t"`
-	Levels map[string]int32 `json:"levels"`
-	Fired  map[string]uint8 `json:"fired"`
-	Params [][2]int32       `json:"params"`
-	Remote [][3]int32       `json:"remote"`
-	Unlink bool             `json:"unlink"`
-	Expect vecExpect        `json:"expect"`
+	T      uint32              `json:"t"`
+	Levels map[string]int32    `json:"levels"`
+	Fired  map[string]uint8    `json:"fired"`
+	Params [][2]int32          `json:"params"`
+	Remote [][3]int32          `json:"remote"`
+	Unlink bool                `json:"unlink"`
+	I2C    map[string][2]int32 `json:"i2c"`
+	Expect vecExpect           `json:"expect"`
 }
 
 type vector struct {
@@ -92,6 +94,7 @@ func runVector(t *testing.T, path string) {
 	}
 	m := New(nodes)
 	levels := map[int32]int32{}
+	i2c := map[int]I2CRead{}
 	for k, sc := range v.Scans {
 		for pin, x := range sc.Levels {
 			levels[int32(atoi(t, pin))] = x
@@ -117,7 +120,19 @@ func runVector(t *testing.T, path string) {
 			}
 			fired[n] = f
 		}
-		res := m.Scan(Inputs{Now: sc.T, Levels: levels, Fired: fired})
+		for node, rv := range sc.I2C {
+			n := atoi(t, node)
+			if n < 0 || n >= len(nodes) || nodes[n].Op != OpI2cRd {
+				t.Fatalf("scan %d: i2c names no I2C_RD node %s", k, node)
+			}
+			r := i2c[n]
+			if rv[1] != 0 {
+				r.V = rv[0]
+			}
+			r.OK = rv[1] != 0
+			i2c[n] = r
+		}
+		res := m.Scan(Inputs{Now: sc.T, Levels: levels, Fired: fired, I2C: i2c})
 		for slot, want := range sc.Expect.Slots {
 			if got := m.Slot(atoi(t, slot)); got != want {
 				t.Errorf("scan %d (t=%d): slot %s = %d, want %d", k, sc.T, slot, got, want)
@@ -136,6 +151,13 @@ func runVector(t *testing.T, path string) {
 		}
 		if !slices.Equal(events, sc.Expect.Events) {
 			t.Errorf("scan %d (t=%d): events %v, want %v", k, sc.T, events, sc.Expect.Events)
+		}
+		var i2cw [][2]int32
+		for _, e := range res.I2C {
+			i2cw = append(i2cw, [2]int32{int32(e.Node), e.V})
+		}
+		if !slices.Equal(i2cw, sc.Expect.I2C) {
+			t.Errorf("scan %d (t=%d): i2c %v, want %v", k, sc.T, i2cw, sc.Expect.I2C)
 		}
 		if sc.Expect.Telem != nil {
 			var telem [][2]int32
