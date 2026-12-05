@@ -1,6 +1,7 @@
 # REST API
 
 Everything is under `/api/v1` and speaks JSON. The organisation is always the caller's own; IDs from another organisation answer `404 not_found`, exactly like IDs that do not exist.
+nAI agents can use the same API through MCP ([MCP](mcp.md)).
 
 ## Calling the API
 

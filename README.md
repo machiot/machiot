@@ -97,7 +97,7 @@ There are ten envs in all; [`firmware/platformio.ini`](firmware/platformio.ini) 
 | [Protocol](docs/protocol.md) | Device ↔ server protocol (normative) |
 | [Security](docs/security.md) | Threat model and controls |
 | [Roadmap](docs/roadmap.md) | v1 and v2 scope |
-| [Server configuration](docs/server/configuration.md) · [Deployment](docs/server/deployment.md) · [Installers](docs/server/installers.md) · [API](docs/server/api.md) | Running the server |
+| [Server configuration](docs/server/configuration.md) · [Deployment](docs/server/deployment.md) · [Installers](docs/server/installers.md) · [API](docs/server/api.md) · [MCP](docs/server/mcp.md) | Running the server |
 | [Frontend](docs/frontend.md) | Dashboard |
 | [I²C](docs/i2c.md) | Wiring, the I²C tab, adding a chip driver |
 | [Firmware coding standard](docs/firmware/coding-standard.md) · [Size and performance](docs/firmware/size-and-performance.md) · [Task manager](docs/firmware/task-manager.md) · [Porting a board](docs/firmware/porting-a-board.md) · [Deviations](docs/firmware/deviations.md) | Firmware |
