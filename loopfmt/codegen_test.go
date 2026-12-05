@@ -123,3 +123,27 @@ func TestGenerateRejects(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateI2C(t *testing.T) {
+	src, _, err := Generate(Program{Namespace: "iot::loop::test", Nodes: []Node{
+		n(OpI2cRd, 0, PackI2C(0x48, 0, I2CS16BE), 100),
+		n(OpI2cOk, 0, 0, 0, 0),
+		n(OpI2cWr, 0, PackI2C(0x48, 1, I2CU16BE), 0, 0),
+		n(OpI2cWr, FlagRaw, PackI2C(0x20, 0, I2CU8), 0, 0),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"const int32_t n0 = in.value[0];",
+		"const int32_t n1 = op::boolv(in.ok[0]);",
+		"const int32_t n2 = op::i2cw(s.n2, c, 2, n0, 65535);",
+		"const int32_t n3 = op::i2cw(s.n3, c, 3, n0, 255);",
+		"    op::Out n2;\r\n",
+		"    c.out.i2cCount = 0;\r\n",
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("source lacks %q", want)
+		}
+	}
+}
