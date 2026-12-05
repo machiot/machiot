@@ -32,6 +32,9 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | 409 | `email_taken` | The email is already in use |
 | 409 | `owner_exists` | Adding a second owner; transfer ownership with `PATCH` instead |
 | 409 | `addr_taken` | An I²C device is already attached at that address |
+| 400 | `too_many_devices` | `/api/v1/live` with more than 32 `device` parameters |
+| 409 | `version_conflict` | A panel save on a stale `version`; `details.version` is the current one |
+| 422 | `invalid_panel` | A panel name, icon, order or document the server cannot use; `details.errors` lists `{widget, message}` |
 | 413 | `body_too_large` | Body over the endpoint's limit |
 | 415 | `unsupported_media_type` | Body not `application/json` |
 | 422 | `unknown_board` | Board not in the board registry |
@@ -150,6 +153,23 @@ The loop run, stop and param routes, like the commands, answer 409 `feature_abse
 
 `Deploy`: `{"id", "device_id", "recipe", "loop", "version", "stage", "log_tail", "error"?, "created_by", "created_at", "updated_at"}`. `stage` moves through `queued`, `building`, `signing`, `flashing`, `verifying` to `done`, or ends at `failed` with `error`. A deploy that is still unfinished 60 minutes after it was created fails with `error` `timeout`, and a rollout it started is cancelled. Only one deploy per device runs at a time.
 
+## Panels
+
+Org-shared pages of widgets. See [Panels](../panels.md) for the widget rules.
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/panels` | Viewer, `devices:read` | `200 {"panels": [PanelSummary]}` in sidebar order |
+| `POST /api/v1/panels` `{"name", "icon"}` | Operator, `devices:write` | `201 Panel`, empty |
+| `PUT /api/v1/panels/order` `{"ids": [...]}` | Operator, `devices:write` | `204`. `ids` must list every panel once, else `422 invalid_panel` |
+| `GET /api/v1/panels/{id}` | Viewer, `devices:read` | `200 Panel` |
+| `PUT /api/v1/panels/{id}` `{"name", "icon", "doc", "version", "force"}` | Operator, `devices:write` | `200 Panel` with the new `version`. The body is at most 256 KiB |
+| `DELETE /api/v1/panels/{id}` | Operator, `devices:write` | `204` |
+
+`Panel`: `{"id", "name", "icon", "position", "doc", "version", "updated_by", "updated_at", "public", "public_controls"}`. `PanelSummary` is the same without `doc`, `version`, `updated_by` and `updated_at`. `doc` is `{"widgets": [{"id", "type", "title", "layout": {"x", "y", "w", "h"}, "targets", "options"}]}`.
+
+A save sends the `version` you loaded. If another save came first, the reply is `409 version_conflict` with `details.version` set to the current version, unless `force` is true. The name is 1 to 64 characters. A bad document is `422 invalid_panel` with `details.errors: [{"widget", "message"}]`: an unknown type, a layout off the 12-column grid or under the minimum size, a wrong target count or source, more than 100 widgets, or a device that is not in your organisation. Unknown panel: `404 not_found`. Each save, delete and reorder sends a `panel` live event.
+
 ## Telemetry
 
 | Method and path | Role and scope | Reply |
@@ -235,9 +255,10 @@ At most `ota.max_concurrent` devices of an organisation update at once; the rest
 | `ota` | an `OtaJob` | A job is sent or ends | updates the rollout's row |
 | `loop` | `{"id", "state", "r"}` | A device reports its loop state | updates the loop's state |
 | `deploy` | `{"id", "stage", "version", "error"}` | A deploy changes stage | updates the deploy's row |
+| `panel` | `{"id", "op"}`, `op` is `upsert`, `delete` or `order` | A panel is saved, deleted or reordered | refetches the panel and the sidebar list |
 | `stats` | like `telemetry` | A device sends a task and memory report | updates the device's stats; followers only |
 
-Telemetry is bulky, so only a socket opened with `?device=<id>` receives it, and only for that device: `GET /api/v1/live?device=<id>` needs `telemetry:read` too, and answers `403` `insufficient_scope` without it. Plain sockets never get telemetry. `stats` events (a device's task and memory report) are followers-only too: as built, only a socket opened with `?device=<id>` receives them, and they need `telemetry:read` like telemetry.
+Telemetry is bulky, so only a socket opened with `?device=<id>` receives it, and only for that device: `GET /api/v1/live?device=<id>` needs `telemetry:read` too, and answers `403` `insufficient_scope` without it. Plain sockets never get telemetry. `device` may be repeated, up to 32 times (a panel follows each device with a telemetry target); more is `400 too_many_devices`. `stats` events (a device's task and memory report) are followers-only too: as built, only a socket opened with `?device=<id>` receives them, and they need `telemetry:read` like telemetry.
 
 Every event also has `device_id`. Events are not stored or replayed: after a reconnect, refetch what you show.
 

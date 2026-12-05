@@ -543,8 +543,8 @@
           "default": {"$ref": "#/components/responses/Error"}}}
     },
     "/api/v1/live": {
-      "get": {"operationId": "live", "summary": "WebSocket of the organisation's device events (presence, pins, command, alert, telemetry, stats, ota); see docs/server/api.md", "security": [{"cookie": []}, {"token": ["devices:read"]}],
-        "parameters": [{"name": "device", "in": "query", "description": "Also stream this device's telemetry; needs telemetry:read, else 403 insufficient_scope", "schema": {"type": "string"}}],
+      "get": {"operationId": "live", "summary": "WebSocket of the organisation's device events (presence, pins, command, alert, telemetry, stats, ota, panel); see docs/server/api.md", "security": [{"cookie": []}, {"token": ["devices:read"]}],
+        "parameters": [{"name": "device", "in": "query", "description": "Also stream this device's telemetry; needs telemetry:read, else 403 insufficient_scope. May be repeated, up to 32 (else 400 too_many_devices)", "schema": {"type": "array", "items": {"type": "string"}}, "style": "form", "explode": true}],
         "responses": {"101": {"description": "Switching to WebSocket; one JSON event per text message"},
           "403": {"$ref": "#/components/responses/Error"},
           "426": {"description": "Not a WebSocket upgrade request"},

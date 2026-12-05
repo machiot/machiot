@@ -823,7 +823,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** WebSocket of the organisation's device events (presence, pins, command, alert, telemetry, stats, ota); see docs/server/api.md */
+        /** WebSocket of the organisation's device events (presence, pins, command, alert, telemetry, stats, ota, panel); see docs/server/api.md */
         get: operations["live"];
         put?: never;
         post?: never;
@@ -2793,8 +2793,8 @@ export interface operations {
     live: {
         parameters: {
             query?: {
-                /** @description Also stream this device's telemetry; needs telemetry:read, else 403 insufficient_scope */
-                device?: string;
+                /** @description Also stream this device's telemetry; needs telemetry:read, else 403 insufficient_scope. May be repeated, up to 32 (else 400 too_many_devices) */
+                device?: string[];
             };
             header?: never;
             path?: never;

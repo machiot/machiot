@@ -24,7 +24,7 @@ web/
   src/
     app/            Router, providers, layout shell, navigation
     api/            Generated client and query hooks, one file per domain
-    live/           The single live WebSocket and its cache updates
+    live/           The single live WebSocket and its cache updates; follow.ts asks it for the telemetry of extra devices
     features/
       auth/         Login page
       devices/      Fleet list, device detail shell
@@ -35,6 +35,7 @@ web/
       health/       Vitals, task table, events timeline
       telemetry/    Telemetry chart
       charts/       Grafana charts page
+      panels/       Panels: shared pages of widgets and controls, builder with save conflicts ([Panels](panels.md))
       commands/     Command history
       ota/          Firmware upload and rollouts
       provisioning/ Add-device wizard
@@ -61,6 +62,7 @@ Feature folders mirror the server's domain modules.
 | `/devices/$id/charts` | Grafana's IoT pins dashboard for the device, framed, with "Open in Grafana". Shown only when the server serves Grafana. See [Telemetry charts](telemetry-charts.md) | all |
 | `/devices/$id/commands` | Command history: status, latency, failure reasons | all |
 | `/devices/new` | Wizard: choose board → one-time token and QR code → connection instructions → Done returns to the fleet, where the device appears when it connects (presence event) | admin+ |
+| `/panels/$id` | A panel: live widgets and controls across devices. Edit (md screens and up) adds, moves and configures widgets, with save conflicts and an unsaved-changes guard. See [Panels](panels.md) | view: all; build and control: operator+ |
 | `/ota` | Firmware images (upload a signed image: admin+) and rollouts with progress | view: all; upload: admin+ |
 | `/ota/firmware/$id` | One image and the active devices of its board; roll out to all or a selection, with a confirmation | view: all; roll out: operator+ |
 | `/ota/rollouts/$id` | Rollout progress, per-device jobs, rollback and failure reasons, live; cancel | view: all; cancel: operator+ |
