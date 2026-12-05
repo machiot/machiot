@@ -30,6 +30,7 @@
   - remote configuration
   - a device task manager (CPU, cycle time, latency, memory)
   - signed OTA updates
+- **Loops.** Logic the board runs on its own, online or offline. You draw it as a node graph, and the server compiles it into the firmware and deploys it over Wi-Fi. Start from 18 ready-made examples that between them use every node type, and export or import loops as JSON files ([Loops](docs/loop.md)).
 - **Three transports.** MQTT, WebSocket and HTTP polling, with one protocol over all of them ([spec](docs/protocol.md)).
 - **Simulator.** `machiotsim` acts as one device or a fleet of thousands, for development, load and chaos tests.
 - **Operations.** Prometheus metrics, Grafana dashboards, an audit log, roles and 2FA.
@@ -63,7 +64,7 @@ Other ways to run it:
 | ![The fleet: each device's presence, board, firmware and when it was last seen](docs/img/devices.png) | ![Live pin grid with the board's pinout](docs/img/pins.png) |
 | **Devices.** Every board, online or not, with its firmware. | **Pins.** Switch outputs and read inputs, on the board's pinout. |
 | ![Loop editor: a digital input wired to a digital output](docs/img/loop.png) | ![Add device: flash a board over USB and set its Wi-Fi in one go](docs/img/add-device.png) |
-| **Loop.** Draw what the board does on its own, then deploy it over Wi-Fi. | **Add device.** Flash a board from the browser and set its Wi-Fi. |
+| **Loop.** Draw what the board does on its own, or start from an example, then deploy it over Wi-Fi. | **Add device.** Flash a board from the browser and set its Wi-Fi. |
 
 ## Supported hardware
 

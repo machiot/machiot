@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Graph } from '@/api/loop'
 import { doorLamp } from '@/test/mockApi'
-import { canConnect, fromGraph, newNode, toGraph, wireEdge, type OpNode } from './graph'
+import { canConnect, fromGraph, loopFile, newNode, parseLoopFile, toGraph, wireEdge, type OpNode } from './graph'
 
 const g: Graph = {
   nodes: [...doorLamp.nodes, { id: 'both', type: 'AND', x: 140, y: 200 }],
@@ -46,4 +46,26 @@ it('names a new node after its type with the first free number', () => {
   expect(newNode('DIN', [node('din1', 'DIN'), node('din3', 'DIN')], { x: 5, y: 6 })).toEqual({
     id: 'din2', type: 'op', position: { x: 5, y: 6 }, data: { type: 'DIN', params: {}, label: '' },
   })
+})
+
+it('reads a loop file or a bare graph, and refuses a malformed one', () => {
+  const parse = (v: unknown) => parseLoopFile(JSON.stringify(v))
+  expect(parse(loopFile(g, 'esp32-devkit'))).toEqual({ graph: g, board: 'esp32-devkit' })
+  expect(parse(g)).toEqual({ graph: g })
+  expect(() => parseLoopFile('nope')).toThrow('not JSON')
+  expect(() => parse({ ...loopFile(g, 'b'), format: 'other' })).toThrow('unknown format')
+  expect(() => parse({ ...loopFile(g, 'b'), version: 2 })).toThrow('version 2')
+  expect(() => parse({ format: 'machiot-loop', version: 1, graph: g })).toThrow('needs a board')
+  expect(() => parse({ nodes: [] })).toThrow('nodes and wires')
+  expect(() => parse({ nodes: [{ id: 'a' }], wires: [] })).toThrow('id and a type')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'DIN' }, { id: 'a', type: 'DIN' }], wires: [] })).toThrow('used twice')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'DIN', x: '1' }], wires: [] })).toThrow('malformed')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'DIN' }], wires: [{ from: 'a', to: 'b', port: 0 }] })).toThrow('missing node')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'NOPE' }], wires: [] })).toThrow('unknown type')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'DOUT', params: { pin: { p: 2 } } }], wires: [] })).toThrow('malformed setting')
+  expect(() => parse({ nodes: [{ id: 'a', type: 'DIN', params: { pull: 1 } }], wires: [] })).toThrow('malformed setting')
+  const two = [{ id: 'a', type: 'DIN' }, { id: 'b', type: 'DOUT' }]
+  expect(() => parse({ nodes: two, wires: [{ from: 'a', to: 'b', port: 1 }] })).toThrow('cannot be drawn')
+  expect(() => parse({ nodes: two, wires: [{ from: 'b', to: 'b', port: 0 }] })).toThrow('cannot be drawn')
+  expect(() => parse({ nodes: two, wires: [{ from: 'a', to: 'b', port: 0 }, { from: 'a', to: 'b', port: 0 }] })).toThrow('cannot be drawn')
 })
