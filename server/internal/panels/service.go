@@ -201,7 +201,11 @@ func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (
 		if !in.Force && in.Version != cur.Version {
 			return &ConflictError{Current: cur.Version}
 		}
-		if errs := s.checkDevices(ctx, tx, in.Doc, Devices(cur.Doc)); len(errs) > 0 {
+		errs, err := s.checkDevices(ctx, tx, in.Doc, Devices(cur.Doc))
+		if err != nil {
+			return err
+		}
+		if len(errs) > 0 {
 			return errs
 		}
 		p, err = scan(tx.QueryRow(ctx, `UPDATE panels SET name = $3, icon = $4, doc = $5::jsonb,
@@ -223,18 +227,18 @@ func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (
 }
 
 // checkDevices names every widget whose target is neither an org device nor already on the panel.
-func (s *Service) checkDevices(ctx context.Context, tx pgx.Tx, d Doc, kept []string) Errors {
+func (s *Service) checkDevices(ctx context.Context, tx pgx.Tx, d Doc, kept []string) (Errors, error) {
 	want := Devices(d)
 	if len(want) == 0 {
-		return nil
+		return nil, nil
 	}
 	rows, err := tx.Query(ctx, `SELECT id FROM devices WHERE id = ANY($1)`, want)
 	if err != nil {
-		return Errors{{Message: "could not check devices"}}
+		return nil, fmt.Errorf("check devices: %w", err)
 	}
 	known, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return Errors{{Message: "could not check devices"}}
+		return nil, fmt.Errorf("check devices: %w", err)
 	}
 	known = append(known, kept...)
 	var errs Errors
@@ -246,7 +250,7 @@ func (s *Service) checkDevices(ctx context.Context, tx pgx.Tx, d Doc, kept []str
 			}
 		}
 	}
-	return errs
+	return errs, nil
 }
 
 func (s *Service) Delete(ctx context.Context, orgID, id string) error {
