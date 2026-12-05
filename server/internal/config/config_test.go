@@ -47,6 +47,7 @@ func TestDefaults(t *testing.T) {
 		{"limits.api_requests_per_min", c.Limits.APIRequestsPerMin, 600},
 		{"transport.ws.enabled", c.Transport.WS.Enabled, true},
 		{"transport.httppoll.enabled", c.Transport.HTTPPoll.Enabled, true},
+		{"mcp.enabled", c.MCP.Enabled, true},
 		{"transport.httppoll.max_wait", c.Transport.HTTPPoll.MaxWait, 60 * time.Second},
 		{"transport.httppoll.max_batch", c.Transport.HTTPPoll.MaxBatch, 16},
 		{"devices.offline_after", c.Devices.OfflineAfter, 90 * time.Second},

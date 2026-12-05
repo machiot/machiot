@@ -22,6 +22,7 @@
 **Platform**
 - Community edition: self-hosted single binary + PostgreSQL, Docker Compose
 - Dashboard: fleet, pins, I2C, loops, telemetry, task manager, commands, provisioning, OTA, users and tokens
+- MCP server at `/mcp` for AI agents, with a `machiot` agent skill ([MCP](server/mcp.md))
 - Device simulator `machiotsim` for testing and demos
 
 ## Known limitations of 1.0
@@ -48,6 +49,7 @@
 
 ## Later
 
+- MCP: OAuth sign-in, a stdio server for clients without remote MCP, and the dashboard's loop examples as a tool
 - Fuzz tests for the envelope decoder and the transports' parsing
 - End-to-end browser tests (Playwright) against a Compose stack
 - Supply-chain scans in CI (govulncheck, gosec, npm audit, Dependabot)

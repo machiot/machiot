@@ -208,3 +208,95 @@ func TestCreateTokenNeedsPassword(t *testing.T) {
 		t.Fatalf("refused creates left %v, want only the first token", r.body["tokens"])
 	}
 }
+
+// tokenOnlyFixture returns a service and the secret of a viewer's token with
+// devices:read.
+func tokenOnlyFixture(t *testing.T) (*Service, string) {
+	t.Helper()
+	ctx := context.Background()
+	s, org := testService(t)
+	if _, err := s.Add(ctx, org, "viewer@example.com", pw, Viewer); err != nil {
+		t.Fatal(err)
+	}
+	_, sess, err := s.Login(ctx, "viewer@example.com", pw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, secret, err := s.CreateToken(ctx, sess, "t", []Scope{ScopeDevicesRead}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, secret
+}
+
+func TestTokenOnly(t *testing.T) {
+	s, tok := tokenOnlyFixture(t)
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sess, _ := FromContext(r.Context()); sess.TokenID == "" {
+			t.Error("no token session in context")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	r := chi.NewRouter()
+	r.Use(httpserver.WithClientIP)
+	r.Method("POST", "/mcp", s.TokenOnly(Viewer, ScopeDevicesRead, ok))
+	r.Method("POST", "/write", s.TokenOnly(Viewer, ScopeCommandsWrite, ok))
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+
+	cases := []struct {
+		name, path, authz string
+		want              int
+	}{
+		{"token", "/mcp", "Bearer " + tok, http.StatusNoContent},
+		{"no header", "/mcp", "", http.StatusUnauthorized},
+		{"not bearer", "/mcp", "Basic abc", http.StatusUnauthorized},
+		{"unknown token", "/mcp", "Bearer iot_nope", http.StatusUnauthorized},
+		{"missing scope", "/write", "Bearer " + tok, http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req, _ := http.NewRequest("POST", srv.URL+c.path, nil)
+			if c.authz != "" {
+				req.Header.Set("Authorization", c.authz)
+			}
+			res, err := srv.Client().Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+			if res.StatusCode != c.want {
+				t.Fatalf("status %d, want %d", res.StatusCode, c.want)
+			}
+		})
+	}
+}
+
+// TestTokenOnlySkipsAPILimit: with a one-request budget Allow refuses the
+// second call, TokenOnly never counts.
+func TestTokenOnlySkipsAPILimit(t *testing.T) {
+	s, tok := tokenOnlyFixture(t)
+	s.APILimit = httpserver.NewLimiter(1, 1)
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	r := chi.NewRouter()
+	r.Use(httpserver.WithClientIP)
+	r.Method("POST", "/mcp", s.TokenOnly(Viewer, ScopeDevicesRead, ok))
+	r.Method("POST", "/api", s.Allow(Viewer, ScopeDevicesRead, ok))
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	b := "Bearer " + tok
+
+	// Allow's budget is spent on the token's own bucket; TokenOnly goes first
+	// so a counted call would have used it up.
+	for i := range 3 {
+		if got := bearerCall(t, srv, "POST", "/mcp", b); got.status != http.StatusNoContent {
+			t.Fatalf("TokenOnly call %d: status %d", i, got.status)
+		}
+	}
+	if got := bearerCall(t, srv, "POST", "/api", b); got.status != http.StatusNoContent {
+		t.Fatalf("Allow call 1: status %d, want 204", got.status)
+	}
+	if got := bearerCall(t, srv, "POST", "/api", b); got.status != http.StatusTooManyRequests {
+		t.Fatalf("Allow call 2: status %d, want 429", got.status)
+	}
+}

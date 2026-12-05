@@ -97,6 +97,7 @@ server/
     orgs/                Organisations
     api/                 REST handlers for devices, pins, commands (server/api.md); chi router + dashboard live WebSocket
     live/                In-process hub of org events for the live socket
+    mcp/                 MCP endpoint (/mcp): tools dispatched to the REST routes
     store/               pgx pool, migrations, org-scoped query helpers
     config/              Viper → typed Config
     ...                  Also alerts, audit, deploys, loops, i2c, fwbuild, sim, loadtest and others
