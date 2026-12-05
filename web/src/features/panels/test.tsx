@@ -7,5 +7,5 @@ import { session } from '@/test/mockApi'
 export function wrap(ui: React.ReactElement, role: Role = 'owner') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   qc.setQueryData(meKey, { ...session, user: { ...session.user, role } })
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>)
+  return render(ui, { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> })
 }

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 import { Button as UiButton } from '@/components/ui/button'
 import { useControl } from '../useControl'
 import { useLabels } from '../useTargetData'
@@ -22,6 +22,11 @@ export function Button({ widget, editing }: WidgetProps) {
     held.current = undefined
     if (p) void p.then((sent) => sent && c.send(values.map((v, i) => (widget.targets[i].pwm ? 0 : v ? 0 : 1)), true))
   }
+  // The browser may drop pointer and blur events when the button is disabled or removed mid-hold; release then too.
+  const latest = useRef(release)
+  latest.current = release
+  useEffect(() => { if (c.blocked) latest.current() }, [c.blocked])
+  useEffect(() => () => latest.current(), [])
   const keyed = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter'
   const hold = momentary
     ? {

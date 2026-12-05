@@ -78,21 +78,81 @@ const pump = () => ({
   'POST /api/v1/devices/d1/commands': () => json(201, command({ id: 'c1' })),
 })
 
-it('a momentary press released by pointercancel and lost capture sends one release', async () => {
+const press = [['/api/v1/devices/d1/commands', { name: 'pin.write', args: { p: 4, v: 1 } }]]
+const rel = ['/api/v1/devices/d1/commands', { name: 'pin.write', args: { p: 4, v: 0 } }]
+const settle = () => new Promise((r) => setTimeout(r, 50))
+
+it.each([['pointercancel', fireEvent.pointerCancel], ['lostpointercapture', fireEvent.lostPointerCapture], ['blur', fireEvent.blur]])(
+  'a momentary press ended only by %s sends one release',
+  async (_n, end) => {
+    const calls = mockApi(pump())
+    wrap(btn({ momentary: true }), 'operator')
+    const b = await screen.findByRole('button', { name: 'Hold' })
+    fireEvent.pointerDown(b)
+    await waitFor(async () => expect(await posts(calls)).toHaveLength(1))
+    end(b)
+    end(b)
+    await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
+    await settle()
+    expect(await posts(calls)).toEqual([...press, rel])
+  },
+)
+
+it('a momentary key press sends once, ignores repeat, and releases on keyup', async () => {
   const calls = mockApi(pump())
   wrap(btn({ momentary: true }), 'operator')
   const b = await screen.findByRole('button', { name: 'Hold' })
-  fireEvent.pointerDown(b)
+  fireEvent.keyDown(b, { key: ' ' })
+  fireEvent.keyDown(b, { key: ' ', repeat: true })
+  fireEvent.keyDown(b, { key: ' ', repeat: true })
   await waitFor(async () => expect(await posts(calls)).toHaveLength(1))
-  fireEvent.pointerCancel(b)
-  fireEvent.lostPointerCapture(b)
-  fireEvent.pointerUp(b)
+  fireEvent.keyUp(b, { key: ' ' })
   await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
-  await new Promise((r) => setTimeout(r, 50))
-  expect(await posts(calls)).toEqual([
-    ['/api/v1/devices/d1/commands', { name: 'pin.write', args: { p: 4, v: 1 } }],
-    ['/api/v1/devices/d1/commands', { name: 'pin.write', args: { p: 4, v: 0 } }],
-  ])
+  await settle()
+  expect(await posts(calls)).toEqual([...press, rel])
+})
+
+it('a blocked or declined press sends neither press nor release', async () => {
+  const calls = mockApi(pump())
+  wrap(btn({ momentary: true }), 'viewer')
+  const b = await screen.findByRole('button', { name: 'Hold' })
+  fireEvent.pointerDown(b)
+  fireEvent.pointerUp(b)
+  await settle()
+  expect(await posts(calls)).toHaveLength(0)
+})
+
+it('a declined confirm sends neither press nor release', async () => {
+  const calls = mockApi(pump())
+  wrap(btn({ momentary: true, confirm: true }), 'operator')
+  const b = await screen.findByRole('button', { name: 'Hold' })
+  fireEvent.pointerDown(b)
+  await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+  fireEvent.pointerUp(b)
+  await settle()
+  expect(await posts(calls)).toHaveLength(0)
+})
+
+it('unmounting mid-hold sends the release once', async () => {
+  const calls = mockApi(pump())
+  const { unmount } = wrap(btn({ momentary: true }), 'operator')
+  fireEvent.pointerDown(await screen.findByRole('button', { name: 'Hold' }))
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(1))
+  unmount()
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
+  await settle()
+  expect(await posts(calls)).toEqual([...press, rel])
+})
+
+it('becoming blocked mid-hold sends the release once', async () => {
+  const calls = mockApi(pump())
+  const { rerender } = wrap(btn({ momentary: true }), 'operator')
+  fireEvent.pointerDown(await screen.findByRole('button', { name: 'Hold' }))
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(1))
+  rerender(<Button editing widget={{ id: 'w1', type: 'button', title: 'Hold', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 4, value: 1 }], options: { momentary: true } }} />)
+  await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
+  await settle()
+  expect(await posts(calls)).toEqual([...press, rel])
 })
 
 it('a momentary release skips the confirm dialog', async () => {
