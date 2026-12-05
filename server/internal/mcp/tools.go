@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -174,6 +175,22 @@ func (t tool) request(raw json.RawMessage) (method, target string, body []byte, 
 			return "", "", nil, fmt.Errorf("arguments: %w", err)
 		}
 	}
+	// The SDK does not validate arguments: enforce additionalProperties
+	// false here, so a misnamed filter is an error, not silently dropped.
+	var known map[string]json.RawMessage
+	if err := json.Unmarshal([]byte("{"+t.props+"}"), &known); err != nil {
+		return "", "", nil, fmt.Errorf("tool %s: bad schema: %w", t.name, err)
+	}
+	var unknown []string
+	for k := range args {
+		if _, ok := known[k]; !ok {
+			unknown = append(unknown, k)
+		}
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return "", "", nil, errors.New("unknown argument " + strings.Join(unknown, ", "))
+	}
 	var missing []string
 	path := paramRE.ReplaceAllStringFunc(t.path, func(m string) string {
 		name := m[1 : len(m)-1]
@@ -193,11 +210,15 @@ func (t tool) request(raw json.RawMessage) (method, target string, body []byte, 
 		for k, v := range args {
 			if list, ok := v.([]any); ok {
 				for _, e := range list {
-					q.Add(k, fmt.Sprint(e))
+					if e != nil {
+						q.Add(k, fmt.Sprint(e))
+					}
 				}
 				continue
 			}
-			q.Set(k, fmt.Sprint(v))
+			if v != nil { // null means "not given", not the text "<nil>"
+				q.Set(k, fmt.Sprint(v))
+			}
 		}
 		if len(q) > 0 {
 			path += "?" + q.Encode()

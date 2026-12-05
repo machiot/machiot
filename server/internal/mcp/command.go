@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -33,6 +34,12 @@ func (s *server) sendCommand(t tool) sdk.ToolHandler {
 		if status != http.StatusCreated || json.Unmarshal(reply, &c) != nil || c.Status != string(commands.Pending) {
 			return result(status, reply), nil
 		}
+		// pending: Content[0] stays the REST JSON, plus a note so the model never resends.
+		pending := func(note string) *sdk.CallToolResult {
+			r := result(status, reply)
+			r.Content = append(r.Content, &sdk.TextContent{Text: note + " Check later with get_command; do not resend."})
+			return r
+		}
 		timer := time.NewTimer(s.wait)
 		defer timer.Stop()
 	wait:
@@ -47,13 +54,18 @@ func (s *server) sendCommand(t tool) sdk.ToolHandler {
 					break wait
 				}
 			case <-timer.C:
-				r := result(status, reply) // Content[0] stays the REST JSON
-				r.Content = append(r.Content, &sdk.TextContent{Text: "The device has not acked within " + s.wait.String() + ". Check later with get_command; do not resend."})
-				return r, nil
+				return pending("The device has not acked within " + s.wait.String() + "."), nil
 			case <-ctx.Done():
 				return result(status, reply), nil
 			}
 		}
-		return result(s.x.do(ctx, authz(req), http.MethodGet, "/api/v1/commands/"+c.ID, nil)), nil
+		gs, got := s.x.do(ctx, authz(req), http.MethodGet, "/api/v1/commands/"+c.ID, nil)
+		if gs != http.StatusOK { // the command exists and may have run: never an error that invites a resend
+			return pending("The command was sent but reading its status failed (HTTP " + strconv.Itoa(gs) + ")."), nil
+		}
+		if json.Unmarshal(got, &c) == nil && c.Status == string(commands.Pending) { // event stream dropped
+			return pending("The device has not acked yet."), nil
+		}
+		return result(gs, got), nil
 	}
 }

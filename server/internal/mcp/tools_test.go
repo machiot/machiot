@@ -86,6 +86,7 @@ func TestRequest(t *testing.T) {
 		{"set_loop_param", `{"device_id":"d","name":"limit","value":12}`, "PUT", "/api/v1/devices/d/loop/params/limit", `{"value":12}`},
 		{"run_loop", `{"device_id":"d"}`, "POST", "/api/v1/devices/d/loop/run", `{}`},
 		{"detach_i2c_device", `{"device_id":"d","addr":60}`, "DELETE", "/api/v1/devices/d/i2c/devices/60", ""},
+		{"list_alerts", `{"device":null,"open":true,"limit":null}`, "GET", "/api/v1/alerts?open=true", ""},
 	}
 	for _, c := range cases {
 		m, target, body, err := byName[c.tool].request(json.RawMessage(c.args))
@@ -99,6 +100,15 @@ func TestRequest(t *testing.T) {
 	for _, args := range []string{`{}`, `{"device_id":null}`, `{"device_id":""}`} {
 		if _, _, _, err := byName["get_device"].request(json.RawMessage(args)); err == nil {
 			t.Errorf("%s: no error", args)
+		}
+	}
+	// list_alerts filters by "device": a guessed "device_id" must not list every device's alerts.
+	if _, _, _, err := byName["list_alerts"].request(json.RawMessage(`{"device_id":"d"}`)); err == nil {
+		t.Error("unknown argument: no error")
+	}
+	for _, tl := range tools { // every schema fragment must parse, or every call to it fails
+		if _, _, _, err := tl.request(nil); err != nil && strings.Contains(err.Error(), "bad schema") {
+			t.Error(err)
 		}
 	}
 }

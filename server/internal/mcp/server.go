@@ -87,7 +87,11 @@ func Handler(d api.Deps, version string) http.Handler {
 	srv, _ := newServer(d, version)
 	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv },
 		&sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	return http.NewCrossOriginProtection().Handler(d.Users.TokenOnly(users.Viewer, users.ScopeDevicesRead, h))
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		httpserver.WriteError(w, http.StatusForbidden, "forbidden", "cross-origin request refused")
+	}))
+	return cop.Handler(d.Users.TokenOnly(users.Viewer, users.ScopeDevicesRead, h))
 }
 
 // Module mounts POST /mcp when mcp.enabled.
