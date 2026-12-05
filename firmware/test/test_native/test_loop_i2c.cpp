@@ -146,6 +146,38 @@ void testStuckWriteBusErrorDoesNotFreezeReadsAsOk() {
     }
 }
 
+// 0: CONST; 1..4: I2C_WR u8 to 0x50..0x53 (absent: they nack); 5: I2C_WR u8 to 0x48; 6: I2C_RD raw 0x20 every 10 ms.
+constexpr Node kNackers[] = {
+    {1, 0x00, {kUnused, kUnused, kUnused}, {1, 0}},
+    {kWr, 0x00, {0, kUnused, kUnused}, {0x50, 0}},
+    {kWr, 0x00, {0, kUnused, kUnused}, {0x51, 0}},
+    {kWr, 0x00, {0, kUnused, kUnused}, {0x52, 0}},
+    {kWr, 0x00, {0, kUnused, kUnused}, {0x53, 0}},
+    {kWr, 0x00, {0, kUnused, kUnused}, {0x48, 0}},
+    {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x20, 10}},
+};
+constexpr Meta kNackersMeta = {0, 7, kNackers};
+
+void testNackingWritesStarveNeitherReadsNorLaterWrites() {
+    static Rig r;
+    r.i2c.chips[0x48] = {};
+    r.i2c.chips[0x20] = {0xA5};
+    iot::LoopI2c li{r.dev, kNackersMeta};
+    li.start();
+    static iot::loop::ScanResult out{};
+    for (uint8_t e = 0; e < 5; ++e) out.i2c[e] = iot::loop::Emit{static_cast<uint8_t>(1 + e), 1};
+    out.i2cCount = 5;
+    li.queue(out);
+    static iot::loop::Inputs in{};
+    li.service(0, in);
+    TEST_ASSERT_EQUAL_STRING("w80:0001+stop w81:0001+stop w82:0001+stop r32:1 ", r.i2c.log.c_str());  // one left for reads
+    TEST_ASSERT_TRUE(in.ok[6]);
+    r.i2c.log.clear();
+    li.service(10, in);  // writes take turns: 0x48 gets its go
+    TEST_ASSERT_EQUAL_STRING("w83:0001+stop w72:0001+stop w80:0001+stop r32:1 ", r.i2c.log.c_str());
+    TEST_ASSERT_TRUE(in.ok[6]);
+}
+
 void testNoBusMeansNotOk() {
     static testsupport::FakePins pins;
     static iot::Device noHal(*iot::findProfile("esp32-devkit"), pins.hal());  // setI2c fails: no I2cHal
@@ -179,6 +211,7 @@ void runLoopI2cTests() {
     RUN_TEST(testWritesRetryUntilAcked);
     RUN_TEST(testCapsTransactionsAndStopsOnBusError);
     RUN_TEST(testStuckWriteBusErrorDoesNotFreezeReadsAsOk);
+    RUN_TEST(testNackingWritesStarveNeitherReadsNorLaterWrites);
     RUN_TEST(testNoBusMeansNotOk);
     RUN_TEST(testNoI2cNodesLeavesTheBusAlone);
 }

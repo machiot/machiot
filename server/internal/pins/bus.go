@@ -73,6 +73,10 @@ func (s *Service) DeleteBus(ctx context.Context, orgID, deviceID string) (Bus, e
 func (s *Service) changeBus(ctx context.Context, orgID, deviceID string, want *msg.I2CBus) (Bus, error) {
 	var b Bus
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		// The device row serialises this with a loop Save, which checks the bus and the bus pins.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM devices WHERE id = $1 FOR UPDATE`, deviceID); err != nil {
+			return err
+		}
 		if want != nil {
 			var pin int
 			var mode string

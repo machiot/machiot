@@ -8,6 +8,7 @@ namespace iot {
 void LoopI2c::start() {
     count_ = 0;
     next_ = 0;
+    wnext_ = 0;
     for (uint8_t i = 0; i < meta_.count; ++i) {
         const uint8_t op = meta_.nodes[i].op;
         if (op != static_cast<uint8_t>(loop::Op::I2cRd) && op != static_cast<uint8_t>(loop::Op::I2cWr)) {
@@ -27,21 +28,31 @@ void LoopI2c::start() {
 void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
     uint8_t budget = device_.i2cBus().running() ? kLoopI2cPerScan : 0U;
     bool busError = false;
+    bool anyRead = false;
     for (uint8_t k = 0; k < count_; ++k) {
         slot_[k].got = false;
+        anyRead = anyRead || slot_[k].read;
     }
-    // ponytail: a nacked write retries every scan until it acks or a newer value replaces it; add backoff if a
-    // missing chip starves the reads
-    for (uint8_t k = 0; k < count_ && budget > 0U; ++k) {
+    // Writes take turns and leave one transaction for the reads, so nacking writes starve neither the reads
+    // nor the writes after them.
+    // ponytail: a nacked write retries every scan until it acks or a newer value replaces it; add backoff if
+    // a missing chip slows the reads
+    uint8_t writes = (anyRead && budget > 0U) ? static_cast<uint8_t>(budget - 1U) : budget;
+    const uint8_t wbase = wnext_;
+    for (uint8_t j = 0; j < count_ && writes > 0U; ++j) {
+        const uint8_t k = static_cast<uint8_t>((wbase + j) % count_);
         Slot& s = slot_[k];
         if (s.read || !s.pending) {
             continue;
         }
         --budget;
+        --writes;
+        wnext_ = static_cast<uint8_t>((k + 1U) % count_);
         const I2cResult r = write(s);
         s.pending = r != I2cResult::Ok;
         if (r == I2cResult::BusError) {
             budget = 0;
+            writes = 0;
             busError = true;
         }
     }

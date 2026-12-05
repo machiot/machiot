@@ -33,7 +33,7 @@ Delete on the canvas does the same.
 - The device's recipe itself (features, transport, log, build key) is set on the **Firmware** tab, which
   can also build the saved loop in.
 
-**Examples.** **Examples** (operators and above) lists 18 ready-made loops, from Blink to a proportional heater.
+**Examples.** **Examples** (operators and above) lists 19 ready-made loops, from Blink to a proportional heater.
 Between them they use every node type, and each card lists the nodes it uses. Each one is put on this device's board pins, on
 the onboard LED where there is one and away from boot-strap and I2C pins. **Use** puts it on the canvas in place
 of what is there, asking first if the canvas has unsaved changes. The result lists the pins it chose, so you can

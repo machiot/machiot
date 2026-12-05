@@ -144,6 +144,10 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 	}
 	var l Loop
 	err = store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		// The device row serialises Save with turning the bus off (pins changeBus): one sees the other's result.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM devices WHERE id = $1 FOR UPDATE`, deviceID); err != nil {
+			return err
+		}
 		c, err := compileFor(ctx, tx, orgID, deviceID, g)
 		if err != nil {
 			return err
@@ -297,7 +301,17 @@ func StoredSource(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Compi
 	if err != nil {
 		return Compiled{}, err
 	}
-	return compileFor(ctx, tx, orgID, deviceID, g)
+	c, err := compileFor(ctx, tx, orgID, deviceID, g)
+	if err != nil {
+		return Compiled{}, err
+	}
+	// A newer server can generate different code from the same graph: store its id, or MarkDeployed
+	// never matches and the loop stays "pending deploy" until it is saved again.
+	if _, err := tx.Exec(ctx, `UPDATE loops SET source_id = $2 WHERE device_id = $1 AND source_id <> $2`,
+		deviceID, fmt.Sprintf("%08x", c.SourceID)); err != nil {
+		return Compiled{}, err
+	}
+	return c, nil
 }
 
 // MarkDeployed records that the device runs the image firmwareID built from the stored graph,

@@ -46,6 +46,7 @@ private:
     Slot slot_[loop::kMaxI2c] = {};
     uint8_t count_ = 0;
     uint8_t next_ = 0;  // the slot the next round of reads starts at
+    uint8_t wnext_ = 0;  // the slot the next round of writes starts at
 };
 
 }  // namespace iot
