@@ -65,6 +65,19 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 		l.src = r.source()
 		nd.P[0] = r.num("fallback", false)
 		nd.Flags = []uint8{0, loopfmt.FlagFallback}[r.word("on_stale", "hold", "hold", "fallback")]
+	case loopfmt.OpI2cRd, loopfmt.OpI2cWr:
+		formats := loopfmt.I2CFormats
+		if info.Code == loopfmt.OpI2cWr {
+			formats = []string{"u8", "u16be", "u16le"} // the widths a write clamps to
+		}
+		addr := r.within("addr", true, 0, 0x08, 0x77)
+		reg := r.within("reg", false, 0, 0, 255)
+		f := slices.Index(loopfmt.I2CFormats, formats[r.word("format", "u8", formats...)])
+		nd.P[0] = loopfmt.PackI2C(uint8(addr), uint8(reg), uint8(f))
+		nd.Flags = []uint8{0, loopfmt.FlagRaw}[r.word("mode", "reg", "reg", "raw")]
+		if info.Code == loopfmt.OpI2cRd {
+			nd.P[1] = r.within("every_ms", false, 100, 10, 60000)
+		}
 	}
 	r.leftover(gn.Type)
 	l.node = nd
@@ -116,6 +129,19 @@ func (r *reader) pair(lo, hi string) int32 {
 		}
 	}
 	return loopfmt.Pack16(int16(a), int16(b))
+}
+
+// within reads an int param that must lie in lo..hi, or def when it is absent.
+func (r *reader) within(key string, required bool, def, lo, hi int32) int32 {
+	if _, ok := r.take(key, required); !ok {
+		return def
+	}
+	n := len(r.errs)
+	v := r.num(key, false)
+	if len(r.errs) == n && (v < lo || v > hi) { // a value num refused is reported once
+		r.fail("out_of_range", "param %s must be within %d..%d", key, lo, hi)
+	}
+	return v
 }
 
 // word returns the index in words of an enumerated param, or of def.

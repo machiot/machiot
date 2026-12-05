@@ -16,6 +16,7 @@ struct Inputs {
     uint32_t nowMs;            // monotonic ms; may roll over
     int32_t value[kMaxNodes];  // DIN: debounced level; AIN: raw reading of the node's pin
     uint8_t fired[kMaxNodes];  // T_EDGE, T_THRESH: the sampler's kFiredUp | kFiredDown since the last scan
+    bool ok[kMaxNodes];        // I2C_RD: its last read succeeded (value[] holds the last good reading)
 };
 
 // An output change for the caller to apply through Device.
@@ -37,6 +38,8 @@ struct ScanResult {
     uint8_t writeCount;
     Emit events[kMaxEmits];
     uint8_t eventCount;
+    Emit i2c[kMaxI2c];  // I2C_WR changes, for LoopI2c to write before the next scan
+    uint8_t i2cCount;
 };
 
 struct Remote {
@@ -50,6 +53,47 @@ struct Meta {
     uint8_t count;
     const Node* nodes;
 };
+
+// An I2C node's target p0: addr | reg << 8 | fmt << 16 (docs/loop.md, Opcodes). loopfmt.Validate checked it.
+inline uint8_t i2cAddr(const Node& n) { return static_cast<uint8_t>(n.p[0] & 0x7F); }
+inline uint8_t i2cReg(const Node& n) { return static_cast<uint8_t>((n.p[0] >> 8) & 0xFF); }
+inline uint8_t i2cFmt(const Node& n) { return static_cast<uint8_t>((n.p[0] >> 16) & 0x0F); }
+inline uint8_t i2cWidth(uint8_t fmt) { return fmt < 2U ? 1U : 2U; }  // u8, s8: 1 byte; the rest: 2
+
+// The value in b for format fmt: u8, s8, u16be, s16be, u16le, s16le.
+inline int32_t i2cDecode(uint8_t fmt, const uint8_t* b) {
+    const uint16_t be = static_cast<uint16_t>((b[0] << 8) | b[1]);
+    const uint16_t le = static_cast<uint16_t>(b[0] | (b[1] << 8));
+    switch (fmt) {
+        case 0: return b[0];
+        case 1: return static_cast<int8_t>(b[0]);
+        case 2: return be;
+        case 3: return static_cast<int16_t>(be);
+        case 4: return le;
+        default: return static_cast<int16_t>(le);
+    }
+}
+
+// The bytes I2C_WR sends: the register (unless raw), then v in the node's width and byte order. out holds 3.
+inline uint8_t i2cEncode(const Node& n, int32_t v, uint8_t* out) {
+    uint8_t k = 0;
+    if ((n.flags & kFlagRaw) == 0U) {
+        out[k++] = i2cReg(n);
+    }
+    const uint8_t fmt = i2cFmt(n);
+    const uint8_t lo = static_cast<uint8_t>(v & 0xFF);
+    const uint8_t hi = static_cast<uint8_t>((v >> 8) & 0xFF);
+    if (i2cWidth(fmt) == 1U) {
+        out[k++] = lo;
+    } else if (fmt == 4U || fmt == 5U) {
+        out[k++] = lo;
+        out[k++] = hi;
+    } else {
+        out[k++] = hi;
+        out[k++] = lo;
+    }
+    return k;
+}
 
 // What a scan reads besides Inputs, and what it reports. Zeroed by start().
 struct Ctx {
@@ -336,6 +380,20 @@ inline int32_t emit(Out& s, Ctx& c, uint8_t node, int32_t a) {
         s.written = true;
     }
     return a;
+}
+
+// I2C_WR: in0 clamped to 0..max (255 or 65535), reported on the first scan and on change.
+inline int32_t i2cw(Out& s, Ctx& c, uint8_t node, int32_t a, int32_t max) {
+    const int32_t v = clamp(a, 0, max);
+    if (!s.written || s.q != v) {
+        IOT_ASSERT(c.out.i2cCount < kMaxI2c);  // loopfmt.Validate allows kMaxI2c I2C nodes
+        if (c.out.i2cCount < kMaxI2c) {
+            c.out.i2c[c.out.i2cCount++] = Emit{node, v};
+        }
+        s.q = v;
+        s.written = true;
+    }
+    return v;
 }
 
 inline int32_t telem(Ctx& c, uint8_t k, int32_t a) {

@@ -144,6 +144,9 @@ public:
     // given.i2c in the vectors: starts the bus with no profile check. Invalid without an I2cHal or when begin fails.
     [[nodiscard]] Result setI2c(uint8_t sda, uint8_t scl, uint32_t hz);
     const I2cBus& i2cBus() const { return bus_; }
+    // One loop bus transaction (LoopI2c): write w (repeated start when a read follows), then read rn bytes.
+    // BusError when the bus is not running.
+    [[nodiscard]] I2cResult loopI2c(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn);
     uint8_t jobCount() const { return jobCount_; }  // jobs from desired.i2c.jobs; 0 when refused or bus off
     // The i2c_jobs task (protocol §3.2): runs the first due job into out; false when none is due. A job
     // is due on the first call after an apply, then every `every` ms (rollover-safe). A d op busy-waits

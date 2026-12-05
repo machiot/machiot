@@ -8,7 +8,7 @@ import (
 
 var (
 	cPin   = map[Pin]string{PinNone: "None", PinDin: "DigitalIn", PinAin: "AnalogIn", PinDout: "DigitalOut", PinPwm: "PwmOut"}
-	cLimit = map[Limit]string{LimitNone: "None", LimitParams: "Params", LimitRemotes: "Remotes", LimitEmits: "Emits", LimitTriggers: "Triggers"}
+	cLimit = map[Limit]string{LimitNone: "None", LimitParams: "Params", LimitRemotes: "Remotes", LimitEmits: "Emits", LimitTriggers: "Triggers", LimitI2C: "I2c"}
 )
 
 // CHeader renders the opcode table as the firmware header
@@ -25,13 +25,14 @@ func CHeader() []byte {
 	fmt.Fprintf(&b, "constexpr uint8_t kMaxParams = %d;\n", Limits[LimitParams])
 	fmt.Fprintf(&b, "constexpr uint8_t kMaxRemotes = %d;\n", Limits[LimitRemotes])
 	fmt.Fprintf(&b, "constexpr uint8_t kMaxEmits = %d;\n", Limits[LimitEmits])
-	fmt.Fprintf(&b, "constexpr uint8_t kMaxTriggers = %d;\n\n", Limits[LimitTriggers])
+	fmt.Fprintf(&b, "constexpr uint8_t kMaxTriggers = %d;\n", Limits[LimitTriggers])
+	fmt.Fprintf(&b, "constexpr uint8_t kMaxI2c = %d;\n\n", Limits[LimitI2C])
 	for _, f := range []struct {
 		name string
 		v    uint8
 	}{
 		{"PullMask", FlagPullMask}, {"PullUp", FlagPullUp}, {"PullDown", FlagPullDown},
-		{"Up", FlagUp}, {"Down", FlagDown}, {"Fallback", FlagFallback},
+		{"Up", FlagUp}, {"Down", FlagDown}, {"Fallback", FlagFallback}, {"Raw", FlagRaw},
 	} {
 		fmt.Fprintf(&b, "constexpr uint8_t kFlag%s = 0x%02X;\n", f.name, f.v)
 	}
@@ -41,7 +42,7 @@ func CHeader() []byte {
 	}
 	b.WriteString("};\n\n")
 	b.WriteString("enum class PinUse : uint8_t { None, DigitalIn, AnalogIn, DigitalOut, PwmOut };\n")
-	b.WriteString("enum class Limit : uint8_t { None, Params, Remotes, Emits, Triggers };\n\n")
+	b.WriteString("enum class Limit : uint8_t { None, Params, Remotes, Emits, Triggers, I2c };\n\n")
 	b.WriteString("struct OpInfo {\n    bool known;\n    uint8_t in;      // required inputs, from in0\n" +
 		"    uint8_t opt;     // optional inputs after them\n    uint8_t params;  // used parameters; the rest must be 0\n" +
 		"    uint8_t flags;   // allowed flag bits\n    PinUse pin;\n    Limit limit;\n};\n\n")

@@ -85,7 +85,7 @@ func TestValidateStructure(t *testing.T) {
 	runCases(t, []vcase{
 		{"empty", nil, []string{"a loop has 1 to 64 nodes, not 0"}},
 		{"opcode 0", []Node{n(0, 0, 0, 0)}, []string{"node 0: unknown opcode 0"}},
-		{"opcode 36", []Node{n(36, 0, 0, 0)}, []string{"node 0: unknown opcode 36"}},
+		{"opcode 39", []Node{n(39, 0, 0, 0)}, []string{"node 0: unknown opcode 39"}},
 		{"missing input", []Node{c, n(OpNot, 0, 0, 0)}, []string{"node 1: input 0 is not connected"}},
 		{"forward input", []Node{c, n(OpNot, 0, 0, 0, 1)},
 			[]string{"node 1: input 0 must come from an earlier node, not node 1"}},
@@ -214,5 +214,50 @@ func TestNodeErrorJSON(t *testing.T) {
 	b, _ := json.Marshal(NodeError{Node: 1, Reason: "input_only", Msg: "pin 34 cannot be output"})
 	if want := `{"node":1,"reason":"input_only","msg":"pin 34 cannot be output"}`; string(b) != want {
 		t.Fatalf("got %s, want %s", b, want)
+	}
+}
+
+func TestValidateI2C(t *testing.T) {
+	rd := func(flags uint8, addr, reg, f uint8, every int32) Node {
+		return n(OpI2cRd, flags, PackI2C(addr, reg, f), every)
+	}
+	c := n(OpConst, 0, 1, 0)
+	runCases(t, []vcase{
+		{"ok", []Node{rd(0, 0x48, 0, I2CS16BE, 100), n(OpI2cOk, 0, 0, 0, 0), n(OpI2cWr, FlagRaw, PackI2C(0x20, 0, I2CU8), 0, 1)}, nil},
+		{"I2C_OK of a CONST", []Node{c, n(OpI2cOk, 0, 0, 0, 0)}, []string{"node 1: input 0 must be an I2C_RD node"}},
+		{"address low", []Node{rd(0, 0x07, 0, I2CU8, 100)}, []string{"node 0: address 0x07 is outside 0x08..0x77"}},
+		{"address high", []Node{rd(0, 0x78, 0, I2CU8, 100)}, []string{"node 0: address 0x78 is outside 0x08..0x77"}},
+		{"address bit 7", []Node{n(OpI2cRd, 0, 0x48|0x80, 100)}, []string{"node 0: target bits 7 and 20-31 must be 0"}},
+		{"high bits", []Node{n(OpI2cRd, 0, 0x48|1<<20, 100)}, []string{"node 0: target bits 7 and 20-31 must be 0"}},
+		{"format 6", []Node{rd(0, 0x48, 0, 6, 100)}, []string{"node 0: format 6 is not 0..5"}},
+		{"signed write", []Node{c, n(OpI2cWr, 0, PackI2C(0x48, 0, I2CS16BE), 0, 0)}, []string{"node 1: I2C_WR writes u8, u16be or u16le"}},
+		{"raw with reg", []Node{rd(FlagRaw, 0x20, 3, I2CU8, 100)}, []string{"node 0: raw mode has no register; set reg to 0"}},
+		{"period 9", []Node{rd(0, 0x48, 0, I2CU8, 9)}, []string{"node 0: read period 9 ms is outside 10..60000"}},
+		{"period 60001", []Node{rd(0, 0x48, 0, I2CU8, 60001)}, []string{"node 0: read period 60001 ms is outside 10..60000"}},
+		{"bus pin", []Node{rd(0, 0x48, 0, I2CU8, 100), n(OpDin, 0, 21, 0)},
+			[]string{"node 1: pin 21 is the I2C bus's; a loop with I2C nodes cannot use it"}},
+		{"too many", slices.Repeat([]Node{rd(0, 0x48, 0, I2CU8, 100)}, 9),
+			[]string{"too many I2C_RD and I2C_WR nodes: 9, at most 8"}},
+	})
+	// Without I2C nodes the bus pins are ordinary pins.
+	runCases(t, []vcase{{"pin 21 without I2C", []Node{n(OpDin, 0, 21, 0)}, nil}})
+}
+
+func TestValidateI2CReasons(t *testing.T) {
+	p := esp32(t)
+	es := Validate([]Node{n(OpI2cRd, 0, PackI2C(0x48, 0, I2CU8), 100), n(OpDin, 0, 22, 0)}, p).(Errors)
+	if len(es) != 1 || es[0].Reason != "reserved_pin" {
+		t.Fatalf("bus pin: %v, want one reserved_pin", es)
+	}
+	es = Validate([]Node{n(OpI2cRd, 0, PackI2C(0x07, 0, I2CU8), 100)}, p).(Errors)
+	if len(es) != 1 || es[0].Reason != "out_of_range" {
+		t.Fatalf("address: %v, want out_of_range", es)
+	}
+	noBus := p
+	noBus.Caps = slices.DeleteFunc(slices.Clone(p.Caps), func(c string) bool { return c == "i2c" })
+	noBus.I2C = nil
+	es = Validate([]Node{n(OpI2cRd, 0, PackI2C(0x48, 0, I2CU8), 100)}, noBus).(Errors)
+	if len(es) != 1 || es[0].Reason != "unsupported" || es[0].Msg != "board esp32-devkit has no I2C bus" {
+		t.Fatalf("no bus: %v, want one unsupported", es)
 	}
 }

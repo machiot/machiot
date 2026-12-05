@@ -63,3 +63,20 @@ it('shows a viewer the selected node read-only', () => {
   expect(within(inspector()).getByRole('group', { name: 'Pin' })).toHaveTextContent('GPIO 4 · input_pullup')
   expect(within(inspector()).queryByRole('button')).not.toBeInTheDocument()
 })
+
+it('edits an I2C address in hex', async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn<(g: Graph) => void>()
+  const g: Graph = { nodes: [{ id: 'adc', type: 'I2C_RD', params: { addr: 72 }, label: 'ADC', x: 0, y: 0 }], wires: [] }
+  render(<LoopEditor deviceId="d1" boardId="esp32-devkit" graph={g} canEdit onChange={onChange} />)
+  select('adc')
+  expect(screen.getByLabelText('Addr')).toHaveValue('48')
+  expect(within(inspector()).getAllByText('0x')).toHaveLength(2) // Addr and Reg
+  await user.clear(screen.getByLabelText('Addr'))
+  await user.type(screen.getByLabelText('Addr'), '2f')
+  expect(onChange.mock.lastCall![0].nodes[0].params).toEqual({ addr: 0x2f })
+  await user.type(screen.getByLabelText('Addr'), 'g') // not a hex digit: ignored, not cleared
+  expect(onChange.mock.lastCall![0].nodes[0].params).toEqual({ addr: 0x2f })
+  await user.clear(screen.getByLabelText('Addr'))
+  expect(onChange.mock.lastCall![0].nodes[0].params ?? {}).toEqual({}) // toGraph drops an unset param
+})

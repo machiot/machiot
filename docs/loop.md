@@ -10,10 +10,10 @@ The **Loop** tab of a device with the `loop` cap (ESP32 DevKit, ESP8266 NodeMCU)
 
 **Build it.** Operators and above get the palette on the left. Click a node type to add it, then drag from
 an output to an input to wire them. A wire whose types do not fit is refused while you drag: a number
-cannot feed a boolean input, and a `REMOTE_OK` takes only a `REMOTE`. Select a node to edit its label and
-params in the inspector. Its pin picker greys out the pins that cannot take the mode the node needs.
-**Delete node** in the inspector removes the selected node with its wires. Backspace or Delete on the canvas
-does the same.
+cannot feed a boolean input, a `REMOTE_OK` takes only a `REMOTE`, and an `I2C_OK` only an `I2C_RD`. Select
+a node to edit its label and params in the inspector. Its pin picker greys out the pins that cannot take the
+mode the node needs. **Delete node** in the inspector removes the selected node with its wires. Backspace or
+Delete on the canvas does the same.
 
 **Validate, save and deploy.**
 - **Validate** compiles the canvas on the server without storing it, and answers `Valid: <bytes> bytes`
@@ -33,7 +33,7 @@ does the same.
 - The device's recipe itself (features, transport, log, build key) is set on the **Firmware** tab, which
   can also build the saved loop in.
 
-**Examples.** **Examples** (operators and above) lists 18 ready-made loops, from Blink to a proportional heater.
+**Examples.** **Examples** (operators and above) lists 19 ready-made loops, from Blink to a proportional heater.
 Between them they use every node type, and each card lists the nodes it uses. Each one is put on this device's board pins, on
 the onboard LED where there is one and away from boot-strap and I2C pins. **Use** puts it on the canvas in place
 of what is there, asking first if the canvas has unsaved changes. The result lists the pins it chose, so you can
@@ -104,6 +104,7 @@ A loop is a table of 1 to 64 nodes. Node *i* writes slot *i*. Each input index i
 | `0x04` | `T_EDGE`, `T_THRESH` | Rising edge / upward crossing |
 | `0x08` | `T_EDGE`, `T_THRESH` | Falling edge / downward crossing (at least one of `0x04`, `0x08`) |
 | `0x01` | `REMOTE` | When not fresh: output p0 (fallback). Clear: hold the last value |
+| `0x01` | `I2C_RD`, `I2C_WR` | Raw: no register byte, for chips without registers (PCF8574). reg must be 0 |
 
 Every other opcode has flags 0.
 
@@ -138,6 +139,13 @@ Every other opcode has flags 0.
 | 33 | `REMOTE_OK` | 1 (a `REMOTE` node) | | |
 | 34 | `EMIT_EVT` | 1 | | |
 | 35 | `EMIT_TELEM` | 1 | | |
+| 36 | `I2C_RD` | 0 | p0 target, p1 read period ms (10..60000) | |
+| 37 | `I2C_OK` | 1 (an `I2C_RD` node) | | |
+| 38 | `I2C_WR` | 1 | p0 target | |
+
+An I2C target (p0) packs `addr | reg << 8 | fmt << 16`. addr is 0x08..0x77, reg is 0..255, and fmt is 0 `u8`,
+1 `s8`, 2 `u16be`, 3 `s16be`, 4 `u16le` or 5 `s16le`. Bit 7 and bits 20–31 are 0. `I2C_WR` writes `u8`,
+`u16be` or `u16le`.
 
 The reference for each opcode's behaviour is the VM in `loopfmt/vm.go`.
 
@@ -146,7 +154,7 @@ The reference for each opcode's behaviour is the VM in `loopfmt/vm.go`.
 The server rejects a loop unless all of these hold:
 - The table has 1–64 nodes, and every opcode is known.
 - Required inputs are connected and optional ones are connected or `0xFF`. Every other input is `0xFF`, and
-  every connected input comes from an earlier node. `REMOTE_OK`'s input is a `REMOTE` node.
+  every connected input comes from an earlier node. `REMOTE_OK`'s input is a `REMOTE` node. `I2C_OK`'s input is an `I2C_RD` node.
 - Flags use only the bits listed for the opcode, as above.
 - Unused parameters are 0.
   - `DOUT` fail-safe is 0 or 1.
@@ -156,11 +164,15 @@ The server rejects a loop unless all of these hold:
   - `PARAM` min ≤ max, with its default between them.
   - `MAP` ranges may be reversed, to invert.
   - A `PWM` frequency is 0 or within the board's PWM range.
+  - An I2C target has an address in 0x08..0x77, a format 0..5 (`I2C_WR`: `u8`, `u16be`, `u16le`), reg 0 when raw,
+    and zero reserved bits. An `I2C_RD` period is 10..60000 ms.
 - Pins:
   - Each pin exists, is not reserved, and allows the mode the node needs.
   - Each pin has one mode across the program, so a pin is read or driven, never both.
   - Each output pin has one driver.
-- At most 8 `PARAM`, 8 `REMOTE`, 4 `EMIT_EVT` + `EMIT_TELEM`, and 16 `T_EDGE` + `T_THRESH` nodes.
+  - A loop with I2C nodes uses none of the board's SDA/SCL pins in a pin node (`reserved_pin`). On a board without
+    the `i2c` cap, I2C nodes are `unsupported`.
+- At most 8 `PARAM`, 8 `REMOTE`, 4 `EMIT_EVT` + `EMIT_TELEM`, 16 `T_EDGE` + `T_THRESH`, and 8 `I2C_RD` + `I2C_WR` nodes.
 
 `loopfmt.Validate` reports every failure with the node index, for example
 `node 3: input 0 must come from an earlier node, not node 5`.
@@ -206,6 +218,10 @@ written in this scan.
   - When the link drops, every `REMOTE` becomes not fresh.
   - While not fresh, a hold `REMOTE` outputs its last value, a fallback one (flag `0x01`) outputs p0, and
     `REMOTE_OK` is 0.
+- **I2C:** the scan never waits on the bus. Reads are latched before it, like pin levels.
+  - `I2C_RD` outputs its last good reading, 0 until the first. `I2C_OK` is 1 when that node's last read succeeded.
+  - `I2C_WR` clamps in0 to 0..255 (`u8`) or 0..65535 and reports it on the first scan and on change, like
+    `DOUT`. The device writes it before the next scan.
 
 ### Scan vectors
 
@@ -217,8 +233,8 @@ A vector is one program and a list of scans:
   "board": "esp32-devkit",
   "nodes": [ { "op": "DIN", "flags": 1, "in": [], "p": [4, 0] } ],
   "scans": [
-    { "t": 0, "levels": { "4": 1 }, "fired": {}, "params": [], "remote": [], "unlink": false,
-      "expect": { "slots": { "0": 1 }, "writes": [], "events": [], "telem": [] } }
+    { "t": 0, "levels": { "4": 1 }, "fired": {}, "params": [], "remote": [], "i2c": {}, "unlink": false,
+      "expect": { "slots": { "0": 1 }, "writes": [], "events": [], "telem": [], "i2c": [] } }
   ]
 }
 ```
@@ -233,6 +249,7 @@ A vector is one program and a list of scans:
   - `levels`, a pin → level or raw ADC map that persists;
   - `params`, as `[index, value]`;
   - `remote`, as `[index, value, ok]`;
+  - `i2c`, a node → `[value, ok]` map for `I2C_RD` nodes that persists; `ok` 0 keeps the value;
   - `unlink`.
 - **`fired`** holds a trigger node's fired bits for this scan only.
 - **Expect fields:**
@@ -240,6 +257,7 @@ A vector is one program and a list of scans:
   - `writes` (`[pin, value]`) and `events` (`[node, value]`) are the exact lists for the scan; missing means
     none.
   - `telem` (`[node, value]`) is checked only when present.
+  - `i2c` (`[node, value]`) is the exact list of `I2C_WR` changes; missing means none.
 - Unknown fields are an error.
 
 ## Graph
@@ -283,10 +301,16 @@ Params by type (required in **bold**, defaults in brackets):
 | `T_THRESH` | **`pin`** (ADC), **`level`**, `edge` [both] |
 | `PARAM` | **`name`** (`a-z`, `0-9`, `_`, starting with a letter, at most 32), **`default`**, **`min`**, **`max`** (−32768..32767) |
 | `REMOTE` | **`source`** `{ "device": "<id>", "pin": 4 }` or `{ "device": "<id>", "emit": "<node id>" }`, `fallback` [0], `on_stale` `hold`/`fallback` [hold] |
+| `I2C_RD` | **`addr`** 0x08..0x77, `reg` 0..255 [0], `format` `u8`/`s8`/`u16be`/`s16be`/`u16le`/`s16le` [u8], `every_ms` 10..60000 [100], `mode` `reg`/`raw` [reg] |
+| `I2C_WR` | **`addr`**, `reg` [0], `format` `u8`/`u16be`/`u16le` [u8], `mode` `reg`/`raw` [reg] |
 | others | none |
 
 Compile errors are a list of `{ "node": "<id>", "reason": "...", "msg": "..." }`. `node` is absent for an
-error in the whole graph. `reason` is the protocol §3.8 reason for the same fault.
+error in the whole graph. `reason` is the protocol §3.8 reason for the same fault, or `bus_off` for an I2C node while the device's bus is off.
+
+A loop with `I2C_RD` or `I2C_WR` nodes needs the device's I2C bus on (I2C tab). Otherwise each of them gets
+`bus_off`, "turn the device's I2C bus on first (I2C tab)". While the saved loop has such nodes, the bus cannot
+be turned off. See [Using I2C in a loop](i2c.md#using-i2c-in-a-loop).
 
 The compiler places nodes so that every wire runs forward, taking ties in graph order. The same graph always
 compiles to the same source and id.
@@ -330,3 +354,12 @@ generator: `go test ./loopfmt -run TestVectorSources -update`. The golden for th
 - Faults (`budget`, `assert`): fail-safe, scanning stops, and state `fault` with `r` until `loop.run`. A `desired.loop` with `run: true` does not clear a fault.
 - Link loss: a running loop keeps its outputs, and only its `REMOTE` inputs go stale. A stopped or faulted loop stays in fail-safe.
 - While the loop runs it owns the pins. On a build with pins, `pin.write`, `pin.mode` and `pwm.set` are rejected `busy` (protocol §4).
+- I2C (`LoopI2c`, `iot_loop_i2c.h`): before each scan it writes the last scan's `I2C_WR` changes, then reads the
+  `I2C_RD` nodes that are due (first scan, then every p1 ms), round-robin, at most 4 transactions a scan.
+  - A register read writes the register, then reads 1 or 2 bytes after a repeated start. A raw read only reads.
+  - A failed read keeps the value and sets ok to 0. A failed write retries every scan until it succeeds or a
+    newer value replaces it. A bus error ends that scan's bus work.
+  - At loop start, if the loop has I2C nodes and the bus is off, the device starts it on the board's first
+    SDA/SCL pair at 100 kHz. A later `desired.i2c` replaces that. With the bus off, every `I2C_OK` is 0.
+  - On ESP32 the loop task holds the device mutex, so its bus traffic never interleaves with `i2c_jobs` or
+    `i2c.xfer`.

@@ -16,6 +16,7 @@ constexpr uint8_t kMaxParams = 8;
 constexpr uint8_t kMaxRemotes = 8;
 constexpr uint8_t kMaxEmits = 4;
 constexpr uint8_t kMaxTriggers = 16;
+constexpr uint8_t kMaxI2c = 8;
 
 constexpr uint8_t kFlagPullMask = 0x03;
 constexpr uint8_t kFlagPullUp = 0x01;
@@ -23,6 +24,7 @@ constexpr uint8_t kFlagPullDown = 0x02;
 constexpr uint8_t kFlagUp = 0x04;
 constexpr uint8_t kFlagDown = 0x08;
 constexpr uint8_t kFlagFallback = 0x01;
+constexpr uint8_t kFlagRaw = 0x01;
 
 enum class Op : uint8_t {
     Const = 1,
@@ -60,10 +62,13 @@ enum class Op : uint8_t {
     RemoteOk = 33,
     EmitEvt = 34,
     EmitTelem = 35,
+    I2cRd = 36,
+    I2cOk = 37,
+    I2cWr = 38,
 };
 
 enum class PinUse : uint8_t { None, DigitalIn, AnalogIn, DigitalOut, PwmOut };
-enum class Limit : uint8_t { None, Params, Remotes, Emits, Triggers };
+enum class Limit : uint8_t { None, Params, Remotes, Emits, Triggers, I2c };
 
 struct OpInfo {
     bool known;
@@ -76,7 +81,7 @@ struct OpInfo {
 };
 
 // Indexed by opcode. Entry 0 is not an opcode.
-inline constexpr OpInfo kOps[36] = {
+inline constexpr OpInfo kOps[39] = {
     {false, 0, 0, 0, 0x00, PinUse::None, Limit::None},
     {true, 0, 0, 1, 0x00, PinUse::None, Limit::None},  // CONST
     {true, 0, 0, 1, 0x03, PinUse::DigitalIn, Limit::None},  // DIN
@@ -113,6 +118,9 @@ inline constexpr OpInfo kOps[36] = {
     {true, 1, 0, 0, 0x00, PinUse::None, Limit::None},  // REMOTE_OK
     {true, 1, 0, 0, 0x00, PinUse::None, Limit::Emits},  // EMIT_EVT
     {true, 1, 0, 0, 0x00, PinUse::None, Limit::Emits},  // EMIT_TELEM
+    {true, 0, 0, 2, 0x01, PinUse::None, Limit::I2c},  // I2C_RD
+    {true, 1, 0, 0, 0x00, PinUse::None, Limit::None},  // I2C_OK
+    {true, 1, 0, 1, 0x01, PinUse::None, Limit::I2c},  // I2C_WR
 };
 
 }  // namespace loop

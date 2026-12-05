@@ -101,6 +101,50 @@ void testTelemStores() {
     TEST_ASSERT_EQUAL_INT32(0, c.telem[2]);
 }
 
+void testI2cWriteOnChange() {
+    static Ctx c{};
+    op::Out s{};
+    TEST_ASSERT_EQUAL_INT32(65535, op::i2cw(s, c, 3, 70000, 65535));
+    TEST_ASSERT_EQUAL_INT32(255, op::i2cw(s, c, 3, 255, 255));
+    TEST_ASSERT_EQUAL_UINT8(2, c.out.i2cCount);
+    TEST_ASSERT_EQUAL_UINT8(3, c.out.i2c[0].node);
+    TEST_ASSERT_EQUAL_INT32(65535, c.out.i2c[0].v);
+    TEST_ASSERT_EQUAL_INT32(0, op::i2cw(s, c, 3, -5, 255));  // clamped to 0
+    TEST_ASSERT_EQUAL_INT32(0, op::i2cw(s, c, 3, 0, 255));   // unchanged: no entry
+    TEST_ASSERT_EQUAL_UINT8(3, c.out.i2cCount);
+}
+
+void testI2cCodec() {
+    const Node rd{static_cast<uint8_t>(Op::I2cRd), 0x00, {kUnused, kUnused, kUnused}, {0x48 | (1 << 8) | (3 << 16), 100}};
+    TEST_ASSERT_EQUAL_UINT8(0x48, iot::loop::i2cAddr(rd));
+    TEST_ASSERT_EQUAL_UINT8(1, iot::loop::i2cReg(rd));
+    TEST_ASSERT_EQUAL_UINT8(3, iot::loop::i2cFmt(rd));
+    TEST_ASSERT_EQUAL_UINT8(1, iot::loop::i2cWidth(1));
+    TEST_ASSERT_EQUAL_UINT8(2, iot::loop::i2cWidth(2));
+    const uint8_t be[2] = {0xFF, 0x88};
+    TEST_ASSERT_EQUAL_INT32(0xFF, iot::loop::i2cDecode(0, be));
+    TEST_ASSERT_EQUAL_INT32(-1, iot::loop::i2cDecode(1, be));
+    TEST_ASSERT_EQUAL_INT32(0xFF88, iot::loop::i2cDecode(2, be));
+    TEST_ASSERT_EQUAL_INT32(-120, iot::loop::i2cDecode(3, be));
+    TEST_ASSERT_EQUAL_INT32(0x88FF, iot::loop::i2cDecode(4, be));
+    TEST_ASSERT_EQUAL_INT32(-30465, iot::loop::i2cDecode(5, be));  // 0x88FF as int16
+
+    uint8_t out[3] = {};
+    const Node wbe{static_cast<uint8_t>(Op::I2cWr), 0x00, {0, kUnused, kUnused}, {0x48 | (1 << 8) | (2 << 16), 0}};
+    TEST_ASSERT_EQUAL_UINT8(3, iot::loop::i2cEncode(wbe, 0x8583, out));
+    TEST_ASSERT_EQUAL_HEX8(0x01, out[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x85, out[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x83, out[2]);
+    const Node wle{static_cast<uint8_t>(Op::I2cWr), 0x00, {0, kUnused, kUnused}, {0x48 | (4 << 16), 0}};
+    TEST_ASSERT_EQUAL_UINT8(3, iot::loop::i2cEncode(wle, 0x1234, out));
+    TEST_ASSERT_EQUAL_HEX8(0x00, out[0]);
+    TEST_ASSERT_EQUAL_HEX8(0x34, out[1]);
+    TEST_ASSERT_EQUAL_HEX8(0x12, out[2]);
+    const Node raw{static_cast<uint8_t>(Op::I2cWr), iot::loop::kFlagRaw, {0, kUnused, kUnused}, {0x20, 0}};
+    TEST_ASSERT_EQUAL_UINT8(1, iot::loop::i2cEncode(raw, 0xA5, out));
+    TEST_ASSERT_EQUAL_HEX8(0xA5, out[0]);
+}
+
 }  // namespace
 
 void runLoopLibTests() {
@@ -110,4 +154,6 @@ void runLoopLibTests() {
     RUN_TEST(testOutputsWriteOnChange);
     RUN_TEST(testParamsAndRemotes);
     RUN_TEST(testTickWaitsForBoot);
+    RUN_TEST(testI2cWriteOnChange);
+    RUN_TEST(testI2cCodec);
 }

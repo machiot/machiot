@@ -43,6 +43,7 @@ export function toGraph(nodes: OpNode[], edges: Edge[]): Graph {
 /** fits: a boolean (0/1) may feed a number input; a number may not feed a boolean one. */
 export function fits(srcType: string, input: PortType): boolean {
   if (input === 'remote') return srcType === 'REMOTE'
+  if (input === 'i2c') return srcType === 'I2C_RD'
   const out = opByName[srcType]?.out
   return input === 'any' || out === input || (out === 'bool' && input === 'num')
 }
@@ -107,7 +108,7 @@ function checkGraph(v: unknown): Graph {
     const bad = isObj(n.params) && opByName[n.type].fields.some((f) => {
       const v = (n.params as Record<string, unknown>)[f.name]
       if (v === undefined) return false
-      if (f.kind === 'int' || f.kind === 'pin') return typeof v !== 'number'
+      if (f.kind === 'int' || f.kind === 'hex' || f.kind === 'pin') return typeof v !== 'number'
       if (f.kind === 'source') return !isObj(v)
       return typeof v !== 'string'
     })

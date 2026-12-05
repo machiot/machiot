@@ -302,3 +302,30 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("links after delete: %d %v", n, err)
 	}
 }
+
+// A server upgrade can generate different code from a stored graph: a deploy stores the new id, so
+// MarkDeployed matches and the loop does not stay "pending deploy" until it is saved again.
+func TestStoredSourceAdoptsTheNewSourceID(t *testing.T) {
+	r := setup(t)
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, golden), "user:u"); err != nil {
+		t.Fatal(err)
+	}
+	var id, stored string
+	err := store.InOrg(ctx, r.pool, r.org, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE loops SET source_id = 'deadbeef' WHERE device_id = $1`, r.dev); err != nil {
+			return err // as a loop saved by an older server
+		}
+		c, err := loops.StoredSource(ctx, tx, r.org, r.dev)
+		if err != nil {
+			return err
+		}
+		id = fmt.Sprintf("%08x", c.SourceID)
+		return tx.QueryRow(ctx, `SELECT source_id FROM loops WHERE device_id = $1`, r.dev).Scan(&stored)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored != id {
+		t.Fatalf("source_id %q, want the deployed %q", stored, id)
+	}
+}

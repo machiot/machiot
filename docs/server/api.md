@@ -35,7 +35,7 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | 413 | `body_too_large` | Body over the endpoint's limit |
 | 415 | `unsupported_media_type` | Body not `application/json` |
 | 422 | `unknown_board` | Board not in the board registry |
-| 422 | `invalid_bus` | I²C bus pins or speed not offered by the board, a missing `sda`, `scl` or `hz`, or a bus pin with a desired mode other than `input`; `message` names it |
+| 422 | `invalid_bus` | I²C bus pins or speed not offered by the board, a missing `sda`, `scl` or `hz`, a bus pin with a desired mode other than `input`, or (DELETE) the saved loop uses the bus; `message` names it |
 | 422 | `device_mismatch` | A valid command the device cannot run: an `i2c.*` command with the bus off or on a board without one, a pin command on a bus pin, an `i2c.xfer` over the board's `max_xfer`, or a command envelope over its `max_envelope` |
 | 422 | `invalid_device` | I²C device address outside 8 to 119, a driver other than `ssd1306`, `hd44780`, `ads1115`, `ds3231` or `at24c32`, or a board without an I²C bus; `message` names it |
 | 422 | `invalid_text` | Too many lines, or a line too long: over 8 lines of 21 characters on an SSD1306, over 4 lines of 20 characters on an HD44780; `message` says which |
@@ -100,7 +100,7 @@ Example:
 |---|---|---|
 | `GET /api/v1/devices/{id}/i2c` | Viewer, `devices:read` | `200 Bus` |
 | `PUT /api/v1/devices/{id}/i2c` `{"sda", "scl", "hz"}` | Operator, `commands:write` | `200 Bus`; 422 `invalid_bus` |
-| `DELETE /api/v1/devices/{id}/i2c` | Operator, `commands:write` | `200 Bus` |
+| `DELETE /api/v1/devices/{id}/i2c` | Operator, `commands:write` | `200 Bus`; 422 `invalid_bus` |
 
 `Bus`: `{"desired", "reported", "pending", "updated_at"}`, each left out when empty; `{}` for a device that never had a bus. `desired` and `reported` are `{"sda", "scl", "hz"}`; `reported` may add `err` when the device could not start the bus. The board profile lists the pin pairs and speeds it allows.
 

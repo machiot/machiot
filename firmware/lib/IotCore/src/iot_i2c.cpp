@@ -310,6 +310,20 @@ Result Device::setI2c(uint8_t sda, uint8_t scl, uint32_t hz) {
     return Result::Ok;
 }
 
+I2cResult Device::loopI2c(uint8_t addr, const uint8_t* w, size_t wn, uint8_t* r, size_t rn) {
+    if (!bus_.running()) {
+        return I2cResult::BusError;
+    }
+    I2cResult res = I2cResult::Ok;
+    if (wn > 0U) {
+        res = i2c_.write(i2c_.ctx, addr, w, wn, rn == 0U);
+    }
+    if (res == I2cResult::Ok && rn > 0U) {
+        res = i2c_.read(i2c_.ctx, addr, r, rn);
+    }
+    return res;
+}
+
 Ack Device::opError(I2cResult r, uint8_t op) {
     IOT_ASSERT(r != I2cResult::Ok);
     DetailOut o(detail_);
