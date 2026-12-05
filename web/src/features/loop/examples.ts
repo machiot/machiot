@@ -328,9 +328,9 @@ export const examples: Example[] = [
 
 /** exampleFor builds ex on board's pins, or undefined when the board lacks a pin it needs, or an I2C bus for an I2C example. */
 export function exampleFor(ex: Example, board: Board): Graph | undefined {
-  const bus = board.i2c?.pins[0]
-  if (ex.i2c && !bus) return undefined
-  const pick = pinPicker(board, ex.i2c && bus ? [bus.sda, bus.scl] : [])
+  const busPins = board.i2c?.pins.flatMap((p) => [p.sda, p.scl]) ?? []
+  if (ex.i2c && !busPins.length) return undefined
+  const pick = pinPicker(board, ex.i2c ? busPins : [])
   const none = new Error('no pin')
   try {
     return ex.build((r) => {

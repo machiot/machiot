@@ -22,7 +22,7 @@ it('builds every example on every loop board, fully wired, on distinct pins that
         expect(pin.modes, `${ex.id} ${n.id} on ${board.id}`).toContain(pinMode(n.type, n.params))
       }
       if (ex.i2c) { // Validate refuses a pin node on the bus pins in a loop with I2C nodes
-        const bus = [board.i2c!.pins[0].sda, board.i2c!.pins[0].scl]
+        const bus = board.i2c!.pins.flatMap((p) => [p.sda, p.scl])
         expect(pins.filter((n) => bus.includes(n.params!.pin as number)), `${ex.id} on ${board.id}`).toEqual([])
       }
     }

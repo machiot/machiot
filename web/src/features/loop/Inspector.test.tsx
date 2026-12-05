@@ -71,6 +71,7 @@ it('edits an I2C address in hex', async () => {
   render(<LoopEditor deviceId="d1" boardId="esp32-devkit" graph={g} canEdit onChange={onChange} />)
   select('adc')
   expect(screen.getByLabelText('Addr')).toHaveValue('48')
+  expect(within(inspector()).getAllByText('0x')).toHaveLength(2) // Addr and Reg
   await user.clear(screen.getByLabelText('Addr'))
   await user.type(screen.getByLabelText('Addr'), '2f')
   expect(onChange.mock.lastCall![0].nodes[0].params).toEqual({ addr: 0x2f })

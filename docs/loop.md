@@ -306,7 +306,7 @@ Params by type (required in **bold**, defaults in brackets):
 | others | none |
 
 Compile errors are a list of `{ "node": "<id>", "reason": "...", "msg": "..." }`. `node` is absent for an
-error in the whole graph. `reason` is the protocol §3.8 reason for the same fault.
+error in the whole graph. `reason` is the protocol §3.8 reason for the same fault, or `bus_off` for an I2C node while the device's bus is off.
 
 A loop with `I2C_RD` or `I2C_WR` nodes needs the device's I2C bus on (I2C tab). Otherwise each of them gets
 `bus_off`, "turn the device's I2C bus on first (I2C tab)". While the saved loop has such nodes, the bus cannot
