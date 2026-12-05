@@ -73,25 +73,32 @@ const Buffer = 64
 // concurrent use.
 type Hub struct {
 	mu   sync.Mutex
-	subs map[string]map[chan Event]string // subscriber -> followed device ID ("" for none)
+	subs map[string]map[chan Event]map[string]bool // subscriber -> followed device IDs (nil for none)
 }
 
-func NewHub() *Hub { return &Hub{subs: map[string]map[chan Event]string{}} }
+func NewHub() *Hub { return &Hub{subs: map[string]map[chan Event]map[string]bool{}} }
 
 // Subscribe returns a channel of orgID's events and a function that ends the
 // subscription and closes the channel. Bulky events (telemetry, stats) are
 // left out; Follow adds one device's. The channel is also closed if the
 // subscriber falls Buffer events behind.
-func (h *Hub) Subscribe(orgID string) (<-chan Event, func()) { return h.Follow(orgID, "") }
+func (h *Hub) Subscribe(orgID string) (<-chan Event, func()) { return h.Follow(orgID) }
 
-// Follow is Subscribe plus the bulky events of deviceID.
-func (h *Hub) Follow(orgID, deviceID string) (<-chan Event, func()) {
+// Follow is Subscribe plus the bulky events of deviceIDs.
+func (h *Hub) Follow(orgID string, deviceIDs ...string) (<-chan Event, func()) {
 	ch := make(chan Event, Buffer)
+	var follow map[string]bool
+	if len(deviceIDs) > 0 {
+		follow = make(map[string]bool, len(deviceIDs))
+		for _, d := range deviceIDs {
+			follow[d] = true
+		}
+	}
 	h.mu.Lock()
 	if h.subs[orgID] == nil {
-		h.subs[orgID] = map[chan Event]string{}
+		h.subs[orgID] = map[chan Event]map[string]bool{}
 	}
-	h.subs[orgID][ch] = deviceID
+	h.subs[orgID][ch] = follow
 	h.mu.Unlock()
 	return ch, func() {
 		h.mu.Lock()
@@ -110,7 +117,7 @@ func (h *Hub) Publish(orgID string, e Event) {
 	defer h.mu.Unlock()
 	bulky := e.Type == TypeTelemetry || e.Type == TypeStats
 	for ch, followed := range h.subs[orgID] {
-		if bulky && followed != e.DeviceID {
+		if bulky && !followed[e.DeviceID] {
 			continue
 		}
 		select {

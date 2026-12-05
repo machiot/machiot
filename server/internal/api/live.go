@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -17,13 +18,19 @@ import (
 // client's credentials. A variable so tests can shorten it.
 var liveEvery = 30 * time.Second
 
+const maxFollow = 32 // one panel's devices; more is a client bug
+
 // liveEvents streams the caller's organisation's events as JSON text
 // messages. It never reads from the client.
 func liveEvents(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := session(r)
-		dev := r.URL.Query().Get("device")
-		if dev != "" && !s.HasScope(users.ScopeTelemetryRead) {
+		devs := r.URL.Query()["device"]
+		if len(devs) > maxFollow {
+			httpserver.WriteError(w, http.StatusBadRequest, "too_many_devices", fmt.Sprintf("follow at most %d devices", maxFollow))
+			return
+		}
+		if len(devs) > 0 && !s.HasScope(users.ScopeTelemetryRead) {
 			httpserver.WriteError(w, http.StatusForbidden, "insufficient_scope", "following a device needs telemetry:read")
 			return
 		}
@@ -31,7 +38,7 @@ func liveEvents(d Deps) http.Handler {
 		// client's handshake has completed is never missed. No device lookup:
 		// the hub only carries this organisation's events, so following another
 		// organisation's device ID yields nothing.
-		events, stop := d.Hub.Follow(s.User.OrgID, dev)
+		events, stop := d.Hub.Follow(s.User.OrgID, devs...)
 		defer stop()
 		// nil options: only same-origin browsers may upgrade, which stops
 		// another site from opening a socket with the user's cookie.

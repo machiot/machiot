@@ -113,3 +113,21 @@ func TestHubBulkyEventsOnlyToFollowers(t *testing.T) {
 		t.Fatalf("plain subscriber got %+v", e)
 	}
 }
+
+func TestFollowSeveral(t *testing.T) {
+	h := NewHub()
+	ch, stop := h.Follow("o", "a", "b")
+	defer stop()
+	for _, dev := range []string{"a", "c", "b"} {
+		h.Publish("o", Event{Type: TypeTelemetry, DeviceID: dev})
+	}
+	got := []string{(<-ch).DeviceID, (<-ch).DeviceID}
+	if got[0] != "a" || got[1] != "b" {
+		t.Fatalf("got %v, want a then b", got)
+	}
+	select {
+	case e := <-ch:
+		t.Fatalf("unexpected %+v", e)
+	default:
+	}
+}

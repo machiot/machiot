@@ -116,6 +116,16 @@ func TestLiveFollowDevice(t *testing.T) {
 	}
 }
 
+func TestLiveFollowLimit(t *testing.T) {
+	f := testAPI(t)
+	tok := f.token(t, users.Viewer, users.ScopeDevicesRead, users.ScopeTelemetryRead)
+	q := strings.Repeat("device=x&", 33)
+	r := do(t, f.srv, http.MethodGet, "/api/v1/live?"+q, tok, "")
+	if r.status != http.StatusBadRequest || r.body["code"] != "too_many_devices" {
+		t.Fatalf("33 devices = %d %v", r.status, r.body)
+	}
+}
+
 // Shutdown closes the stream with 1001 rather than cutting it.
 func TestLiveGoesAwayOnShutdown(t *testing.T) {
 	f := testAPI(t)
