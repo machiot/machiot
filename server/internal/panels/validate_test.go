@@ -3,6 +3,7 @@ package panels
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,9 @@ func TestValidateRejects(t *testing.T) {
 		"empty id":         {`{"widgets":[{"id":"","type":"text","layout":{"x":0,"y":0,"w":4,"h":2},"targets":[]}]}`, "id must be"},
 		"long title":       {`{"widgets":[{"id":"w1","type":"text","title":"` + strings.Repeat("x", 65) + `","layout":{"x":0,"y":0,"w":4,"h":2},"targets":[]}]}`, "title"},
 		"past 12 columns":  {`{"widgets":[{"id":"w1","type":"text","layout":{"x":10,"y":0,"w":4,"h":2},"targets":[]}]}`, "12 columns"},
+		"huge x":           {`{"widgets":[{"id":"w1","type":"text","layout":{"x":` + fmt.Sprint(math.MaxInt) + `,"y":0,"w":` + fmt.Sprint(math.MaxInt) + `,"h":2},"targets":[]}]}`, "12 columns"},
+		"huge w":           {`{"widgets":[{"id":"w1","type":"text","layout":{"x":0,"y":0,"w":` + fmt.Sprint(math.MaxInt) + `,"h":2},"targets":[]}]}`, "12 columns"},
+		"huge y":           {`{"widgets":[{"id":"w1","type":"text","layout":{"x":0,"y":` + fmt.Sprint(math.MaxInt) + `,"w":4,"h":2},"targets":[]}]}`, "1000 rows"},
 		"under min size":   {`{"widgets":[{"id":"w1","type":"chart","layout":{"x":0,"y":0,"w":2,"h":2},"targets":[{"device":"a","telemetry":"t"}]}]}`, "at least 4×3"},
 		"no targets":       {`{"widgets":[{"id":"w1","type":"switch","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[]}]}`, "1 to 16 targets"},
 		"too many":         {`{"widgets":[{"id":"w1","type":"gauge","layout":{"x":0,"y":0,"w":3,"h":3},"targets":[{"device":"a","pin":1},{"device":"a","pin":2},{"device":"a","pin":3},{"device":"a","pin":4},{"device":"a","pin":5}]}]}`, "1 to 4 targets"},

@@ -9,6 +9,9 @@ import (
 // Cols is the grid width.
 const Cols = 12
 
+// MaxRows caps a panel's height in grid rows.
+const MaxRows = 1000
+
 // Doc is a panel's widgets and layout, saved whole.
 type Doc struct {
 	Widgets []Widget `json:"widgets"`

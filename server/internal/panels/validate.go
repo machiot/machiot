@@ -56,8 +56,12 @@ func Validate(d Doc) Errors {
 			bad("title is longer than 64 characters")
 		}
 		l := w.Layout
-		if l.X < 0 || l.Y < 0 || l.X+l.W > Cols {
+		// Compare without adding: x+w overflows for huge ints.
+		if l.X < 0 || l.Y < 0 || l.W > Cols || l.X > Cols-l.W {
 			bad("layout must stay within %d columns", Cols)
+		}
+		if l.H > MaxRows || l.Y > MaxRows-l.H {
+			bad("layout must stay within %d rows", MaxRows)
 		}
 		if l.W < spec.MinSize[0] || l.H < spec.MinSize[1] {
 			bad("%s must be at least %d×%d", w.Type, spec.MinSize[0], spec.MinSize[1])
