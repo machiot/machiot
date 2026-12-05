@@ -27,6 +27,7 @@ Each significant decision is recorded here. To change a decision, add a new ADR 
 | [0021](0021-separate-build-key.md) | A separate build key signs machiotd-built images |
 | [0022](0022-rt-task-esp32.md) | A real-time task for inputs and the loop on ESP32 |
 | [0023](0023-license-agpl-apache.md) | AGPL-3.0 for the core, Apache-2.0 for device code |
+| [0024](0024-mcp-server.md) | An MCP server in machiotd for AI agents |
 
 ## Template
 

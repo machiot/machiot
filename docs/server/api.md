@@ -2,6 +2,8 @@
 
 Everything is under `/api/v1` and speaks JSON. The organisation is always the caller's own; IDs from another organisation answer `404 not_found`, exactly like IDs that do not exist.
 
+AI agents can use the same API through MCP ([MCP](mcp.md)).
+
 ## Calling the API
 
 - **Browser:** sign in with `POST /api/v1/auth/login`. The session cookie authenticates; every request other than `GET` must also send the `X-CSRF-Token` header from the sign-in reply.

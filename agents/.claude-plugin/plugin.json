@@ -1,0 +1,8 @@
+{
+  "name": "machiot",
+  "description": "Operate Machiot IoT devices: the machiot MCP server and a skill for pins, loops, I2C, telemetry and rollouts",
+  "version": "0.1.0",
+  "author": { "name": "Machiot" },
+  "homepage": "https://github.com/machiot/machiot",
+  "license": "AGPL-3.0-only"
+}

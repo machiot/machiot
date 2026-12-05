@@ -22,46 +22,67 @@ func (s *Service) Allow(min Role, scope Scope, next http.Handler) http.Handler {
 	next = s.limitAPI(next)
 	cookie := s.Require(min, Ready(next))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authz := r.Header.Get("Authorization")
-		if authz == "" {
+		if r.Header.Get("Authorization") == "" {
 			cookie.ServeHTTP(w, r)
 			return
 		}
-		raw, ok := strings.CutPrefix(authz, "Bearer ")
-		if !ok {
-			httpserver.WriteError(w, http.StatusUnauthorized, "unauthenticated", "use Authorization: Bearer <token>")
-			return
+		if r, ok := s.bearer(w, r, min, scope); ok {
+			Ready(next).ServeHTTP(w, r)
 		}
-		ip := httpserver.ClientIP(r.Context())
-		// ponytail: Empty, the lookup and Take are not atomic, so a burst can
-		// overshoot the limit by a few; harmless with 256-bit tokens.
-		if s.TokenFails != nil && s.TokenFails.Empty(ip, time.Now()) {
-			s.TokenFails.Refuse(w)
-			return
-		}
-		sess, err := s.LookupToken(r.Context(), raw)
-		if errors.Is(err, ErrNoSession) {
-			if s.TokenFails != nil {
-				s.TokenFails.Take(ip, time.Now())
-			}
-			httpserver.WriteError(w, http.StatusUnauthorized, "unauthenticated", "token expired, revoked or unknown")
-			return
-		}
-		if err != nil {
-			httpserver.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
-			return
-		}
-		if !sess.HasScope(scope) {
-			httpserver.WriteError(w, http.StatusForbidden, "insufficient_scope", "token lacks scope "+string(scope))
-			return
-		}
-		if !sess.User.Role.AtLeast(min) {
-			httpserver.WriteError(w, http.StatusForbidden, "forbidden", "needs role "+string(min)+" or higher")
-			return
-		}
-		ctx := audit.WithActor(context.WithValue(r.Context(), ctxKey{}, sess), sess.User.ID)
-		Ready(next).ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// TokenOnly serves next to an API token only, as Allow's token path, and
+// does not count requests against APILimit: it guards /mcp, whose tool calls
+// are counted when they reach the API routes. A request without a Bearer
+// token gets 401.
+func (s *Service) TokenOnly(min Role, scope Scope, next http.Handler) http.Handler {
+	next = Ready(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r, ok := s.bearer(w, r, min, scope); ok {
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+// bearer authenticates the request's Bearer token. It returns the request
+// with the session and audit actor in its context, or writes the error reply
+// and returns false.
+func (s *Service) bearer(w http.ResponseWriter, r *http.Request, min Role, scope Scope) (*http.Request, bool) {
+	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		httpserver.WriteError(w, http.StatusUnauthorized, "unauthenticated", "use Authorization: Bearer <token>")
+		return nil, false
+	}
+	ip := httpserver.ClientIP(r.Context())
+	// ponytail: Empty, the lookup and Take are not atomic, so a burst can
+	// overshoot the limit by a few; harmless with 256-bit tokens.
+	if s.TokenFails != nil && s.TokenFails.Empty(ip, time.Now()) {
+		s.TokenFails.Refuse(w)
+		return nil, false
+	}
+	sess, err := s.LookupToken(r.Context(), raw)
+	if errors.Is(err, ErrNoSession) {
+		if s.TokenFails != nil {
+			s.TokenFails.Take(ip, time.Now())
+		}
+		httpserver.WriteError(w, http.StatusUnauthorized, "unauthenticated", "token expired, revoked or unknown")
+		return nil, false
+	}
+	if err != nil {
+		httpserver.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
+		return nil, false
+	}
+	if !sess.HasScope(scope) {
+		httpserver.WriteError(w, http.StatusForbidden, "insufficient_scope", "token lacks scope "+string(scope))
+		return nil, false
+	}
+	if !sess.User.Role.AtLeast(min) {
+		httpserver.WriteError(w, http.StatusForbidden, "forbidden", "needs role "+string(min)+" or higher")
+		return nil, false
+	}
+	ctx := audit.WithActor(context.WithValue(r.Context(), ctxKey{}, sess), sess.User.ID)
+	return r.WithContext(ctx), true
 }
 
 // limitAPI spends one APILimit token per request, keyed by the API token

@@ -34,6 +34,7 @@ type Config struct {
 	OTA       OTA       `mapstructure:"ota"`
 	Grafana   Grafana   `mapstructure:"grafana"`
 	FWBuild   FWBuild   `mapstructure:"fwbuild"`
+	MCP       Toggle    `mapstructure:"mcp"`
 	// Version is the machiotd build version. It is set by cli, not read from config.
 	Version string `mapstructure:"-"`
 }
@@ -219,6 +220,7 @@ var defaults = map[string]any{
 	"grafana.url":                    "",
 	"fwbuild.url":                    "",
 	"fwbuild.token_file":             "",
+	"mcp.enabled":                    true,
 }
 
 // Load reads configuration into v and decodes it. Precedence, lowest first:

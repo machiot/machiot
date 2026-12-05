@@ -67,7 +67,7 @@ type routerParams struct {
 // NewRouter returns /healthz plus every contributed route. Module adds the dashboard as its NotFound handler.
 func NewRouter(db Pinger, routes []Route) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(recoverJSON)
+	r.Use(RecoverJSON)
 	r.Use(WithClientIP)
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		WriteError(w, http.StatusNotFound, "not_found", "no such endpoint")
@@ -138,9 +138,9 @@ func New(p serverParams) *http.Server {
 	return srv
 }
 
-// recoverJSON turns a handler panic into 500 internal and logs it.
+// RecoverJSON turns a handler panic into 500 internal and logs it.
 // http.ErrAbortHandler is re-panicked so net/http aborts the response.
-func recoverJSON(next http.Handler) http.Handler {
+func RecoverJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			rec := recover()

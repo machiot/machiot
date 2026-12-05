@@ -137,6 +137,12 @@ machiotd and fwbuild must come from the same release. machiotd compares the two 
 | `limits.api_requests_per_min` | `600` | REST limit per API token, and per signed-in user across their browser sessions: this many at once, then this many a minute. Over it: `429 rate_limited` with `Retry-After`. Sign-in, 2FA and token management are limited by `login_attempts_per_min` only |
 | `limits.login_attempts_per_min` | `10` | Per-IP limit on sign-in and device provisioning attempts, and on failed API tokens: this many at once, then this many a minute. Over it: `429 rate_limited` with `Retry-After` |
 
+### MCP
+
+| Key | Default | Description |
+|---|---|---|
+| `mcp.enabled` | `true` | Serves the MCP endpoint `POST /mcp` for AI agents ([MCP](mcp.md)). It takes API tokens only, with the same roles, scopes and rate limit as the REST API |
+
 ### Observability
 
 | Key | Default | Description |

@@ -18,3 +18,7 @@ server:
 # fwbuild:
 #   url: http://fwbuild:8080
 #   token_file: /run/secrets/fwbuild_token
+
+# MCP endpoint for AI agents (docs/server/mcp.md). On by default.
+# mcp:
+#   enabled: true

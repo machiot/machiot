@@ -1,0 +1,12 @@
+{
+  "name": "machiot",
+  "description": "Agent plugin for Machiot",
+  "owner": { "name": "Machiot" },
+  "plugins": [
+    {
+      "name": "machiot",
+      "source": "./agents",
+      "description": "Operate Machiot IoT devices from Claude Code"
+    }
+  ]
+}

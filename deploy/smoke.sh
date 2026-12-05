@@ -47,6 +47,22 @@ got=$(dc exec -T machiotd machiotd --version) || fail "machiotd --version"
 curl -sf http://127.0.0.1:9090/metrics -o "$tmp/metrics" || fail "metrics on 127.0.0.1:9090"
 grep -q '^go_goroutines' "$tmp/metrics" || fail "no go_goroutines in /metrics"
 
+# MCP: sign in, mint a devices:read token, call list_devices over POST /mcp.
+spw=$(openssl rand -hex 16)
+printf '%s\n' "$spw" | dc exec -T machiotd machiotd user add --email smoke@example.com --role owner >/dev/null || fail "user add"
+login=$(curl -skf -c "$tmp/cookies" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"smoke@example.com\",\"password\":\"$spw\"}" https://localhost:8443/api/v1/auth/login) || fail "login"
+csrf=$(printf '%s' "$login" | sed -E 's/.*"csrf_token":"([^"]+)".*/\1/')
+tok=$(curl -skf -b "$tmp/cookies" -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+  -d "{\"name\":\"smoke\",\"scopes\":[\"devices:read\"],\"expires_in_days\":1,\"password\":\"$spw\"}" \
+  https://localhost:8443/api/v1/tokens) || fail "create token"
+MACHIOT_TOKEN=$(printf '%s' "$tok" | sed -E 's/.*"secret":"([^"]+)".*/\1/')
+mcp=$(curl -skf -X POST https://localhost:8443/mcp -H "Authorization: Bearer $MACHIOT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_devices","arguments":{}}}') || fail "POST /mcp"
+# The tool result's text is the API's JSON inside a JSON string, so its quotes are escaped.
+[[ $mcp == *'\"devices\":'* && $mcp != *'"isError":true'* ]] || fail "MCP list_devices replied: $mcp"
+
 owner=$(docker run --rm -v "${project}_firmware:/d" alpine stat -c %u:%g /d)
 [ "$owner" = 65532:65532 ] || fail "firmware volume owned by $owner, want 65532:65532"
 
