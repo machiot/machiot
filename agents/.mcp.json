@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "machiot": {
+      "type": "http",
+      "url": "${MACHIOT_URL}/mcp",
+      "headers": { "Authorization": "Bearer ${MACHIOT_TOKEN}" }
+    }
+  }
+}
