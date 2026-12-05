@@ -6,6 +6,7 @@
 
 #include "iot_device.h"
 #include "iot_dispatch.h"
+#include "iot_loop_i2c.h"
 #include "iot_loop_lib.h"
 #include "iot_loop_store.h"
 #include "iot_messages.h"
@@ -67,6 +68,7 @@ private:
     LoopStore store_;  // by value: callers may pass a temporary
     loop::Ctx c_ = {};
     loop::Inputs in_ = {};
+    LoopI2c i2c_;  // the loop's I2C reads and writes, around each scan
     int8_t watcher_[loop::kMaxNodes] = {};
     int8_t pinIdx_[loop::kMaxNodes] = {};
     State state_ = State::Stop;

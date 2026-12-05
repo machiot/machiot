@@ -258,6 +258,21 @@ void testPinWritesWaitWhileLoopRuns() {
     checkAck(r.dev.pinWrite(r.args(R"({"p":2,"v":0})")), AckStatus::Ok, AckReason::None);
 }
 
+void testLoopWithoutI2cLeavesTheBusAlone() {
+    static testsupport::FakePins hw;
+    static testsupport::FakeI2c i2c;
+    static testsupport::FakeLoopStore store;
+    static iot::Device dev{*iot::findProfile("esp32-devkit"), hw.hal(), i2c.hal()};
+    static iot::Sampler sampler{dev};
+    static iot::LoopRuntime rt{dev, sampler, store.hal()};
+    rt.boot();
+    TEST_ASSERT_TRUE(rt.running());
+    iot::LoopRuntime::task(&rt, 0);
+    iot::LoopRuntime::task(&rt, 50);
+    TEST_ASSERT_EQUAL_UINT32(0, i2c.begins);
+    TEST_ASSERT_EQUAL_STRING("", i2c.log.c_str());
+}
+
 }  // namespace
 
 void runLoopRtTests() {
@@ -273,4 +288,5 @@ void runLoopRtTests() {
     RUN_TEST(testReasonNames);
     RUN_TEST(testPinModeOf);
     RUN_TEST(testPinWritesWaitWhileLoopRuns);
+    RUN_TEST(testLoopWithoutI2cLeavesTheBusAlone);
 }
