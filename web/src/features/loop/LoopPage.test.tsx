@@ -385,3 +385,24 @@ it('asks before an import replaces unsaved changes', async () => {
   expect(await screen.findByTestId('rf__node-tick')).toBeInTheDocument()
   expect(screen.queryByTestId('rf__node-door')).not.toBeInTheDocument()
 })
+
+it('loads a ready-made example onto the board\'s pins', async () => {
+  let body: unknown
+  server({
+    more: {
+      'PUT /api/v1/devices/d1/loop': async (req) => {
+        body = await req.clone().json()
+        return json(200, loopOf(body as Graph, { source_id: '33333333' }))
+      },
+    },
+  })
+  renderApp('/devices/d1/loop')
+  await userEvent.click(await screen.findByRole('button', { name: 'Examples' }))
+  await userEvent.click(within(await screen.findByRole('list', { name: 'Examples' })).getByRole('button', { name: 'Use Blink' }))
+  expect(await screen.findByTestId('rf__node-led')).toHaveTextContent('LED')
+  expect(screen.getByRole('list', { name: 'Result' })).toHaveTextContent('Loaded the Blink example')
+  expect(screen.getByRole('list', { name: 'Result' })).toHaveTextContent('Check your wiring: LED on GPIO2')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText('Saved')
+  expect((body as Graph).nodes.map((n) => n.type)).toEqual(['T_TICK', 'TP', 'DOUT'])
+})

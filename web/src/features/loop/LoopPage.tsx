@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { DeployProgress } from '@/features/deploys/DeployProgress'
 import { cn } from '@/lib/utils'
 import { byNode, compileErrors, missingInputs, nodeName, statusOf, type NodeError } from './issues'
+import { ExamplesSheet } from './ExamplesSheet'
 import { LoopEditor } from './LoopEditor'
 import { useLiveValues } from './liveValues'
 import { useConfirm } from '@/hooks/use-confirm'
@@ -105,21 +106,29 @@ export function LoopPage({ id }: { id: string }) {
       setProblems([{ msg: e instanceof Error ? e.message : String(e) }])
       return
     }
-    const ok = !edited() || (await confirm.ask({
+    const other = f.board && f.board !== device.board
+    await load(f.graph, file.name, 'Import', `Imported ${file.name}. Save or deploy to keep it.`,
+      other ? [`This file was made for ${boardOf(f.board!)?.name ?? f.board}. Validate it to check its pins on this board.`] : [])
+  }
+  const pickExample = (title: string, eg: Graph) => {
+    const pins = eg.nodes.filter((n) => typeof n.params?.pin === 'number').map((n) => `${n.label ?? n.id} on ${pinLabel(Number(n.params!.pin))}`)
+    void load(eg, `the ${title} example`, 'Use example', `Loaded the ${title} example. Save or deploy to keep it.`,
+      pins.length ? [`Check your wiring: ${pins.join(', ')}.`] : [])
+  }
+  // load puts g on the canvas in place of what is there, asking first if that has unsaved changes.
+  const load = async (lg: Graph, what: string, action: string, ok: string, warnings: string[]) => {
+    const go = !edited() || (await confirm.ask({
       title: 'Replace your unsaved changes?',
-      description: `The canvas has changes that are not saved. Importing ${file.name} replaces them.`,
-      action: 'Import',
+      description: `The canvas has changes that are not saved. Loading ${what} replaces them.`,
+      action,
       destructive: true,
     }))
-    if (!ok) return
-    setImported((i) => ({ g: f.graph, n: (i?.n ?? 0) + 1 }))
+    if (!go) return
+    setImported((i) => ({ g: lg, n: (i?.n ?? 0) + 1 }))
     setProblems([])
-    const other = f.board && f.board !== device.board
-    setResult({
-      ok: `Imported ${file.name}. Save or deploy to keep it.`,
-      warnings: other ? [`This file was made for ${boardOf(f.board!)?.name ?? f.board}. Validate it to check its pins on this board.`] : [],
-    })
+    setResult({ ok, warnings })
   }
+  const pinLabel = (p: number) => boardOf(device.board)?.pins.find((b) => b.p === p)?.label ?? `GPIO ${p}`
   const busy = save.isPending || deploy.isPending
   const status = statusOf(loop)
   const values = useLiveValues(id, loop, boardOf(device.board))
@@ -160,6 +169,7 @@ export function LoopPage({ id }: { id: string }) {
           </Button>
           {canEdit && (
             <>
+              <ExamplesSheet board={boardOf(device.board)} disabled={busy} onPick={pickExample} />
               <Button variant="ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
                 Import
               </Button>

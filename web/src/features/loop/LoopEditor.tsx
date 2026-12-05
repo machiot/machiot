@@ -72,7 +72,7 @@ export function LoopEditor({ deviceId, boardId, graph, canEdit, onChange, errors
         </ReactFlow>
         {!nodes.length && (
           <p className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-muted-foreground text-sm">
-            {canEdit ? 'Empty loop. Pick a node from the list to start.' : 'No loop on this device yet.'}
+            {canEdit ? 'Empty loop. Pick a node from the list, or start from Examples above.' : 'No loop on this device yet.'}
           </p>
         )}
         <p className="pointer-events-none absolute top-2 left-3 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">

@@ -1,0 +1,53 @@
+import { useState } from 'react'
+import type { Board } from '@/api/boards'
+import type { Graph } from '@/api/loop'
+import { Button } from '@/components/ui/button'
+import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { exampleFor, examples } from './examples'
+
+/** ExamplesSheet lists the ready-made loops that fit board, wired to its pins; onPick gets the one chosen. */
+export function ExamplesSheet({ board, disabled, onPick }: { board: Board | undefined; disabled?: boolean; onPick: (title: string, g: Graph) => void }) {
+  const [open, setOpen] = useState(false)
+  const fit = board ? examples.flatMap((ex) => {
+    const g = exampleFor(ex, board)
+    return g ? [{ ...ex, g }] : []
+  }) : []
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger render={<Button variant="ghost" disabled={disabled || !fit.length} />}>Examples</SheetTrigger>
+      <SheetPopup>
+        <SheetHeader>
+          <SheetTitle>Examples</SheetTitle>
+          <SheetDescription>
+            Ready-made loops on this board's pins. One replaces the canvas; check its pins match your wiring, then save or deploy it.
+          </SheetDescription>
+        </SheetHeader>
+        <SheetPanel>
+          <ul aria-label="Examples" className="space-y-2">
+            {fit.map((ex) => (
+              <li key={ex.id} className="rounded-xl border p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-medium text-sm">{ex.title}</h3>
+                    <p className="mt-0.5 text-muted-foreground text-xs">{ex.about}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Use ${ex.title}`}
+                    onClick={() => {
+                      setOpen(false)
+                      onPick(ex.title, ex.g)
+                    }}
+                  >
+                    Use
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </SheetPanel>
+      </SheetPopup>
+    </Sheet>
+  )
+}
