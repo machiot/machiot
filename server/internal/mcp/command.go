@@ -47,8 +47,9 @@ func (s *server) sendCommand(t tool) sdk.ToolHandler {
 					break wait
 				}
 			case <-timer.C:
-				note := "\n\nThe device has not acked within " + s.wait.String() + ". Check later with get_command; do not resend."
-				return result(status, append(reply, note...)), nil
+				r := result(status, reply) // Content[0] stays the REST JSON
+				r.Content = append(r.Content, &sdk.TextContent{Text: "The device has not acked within " + s.wait.String() + ". Check later with get_command; do not resend."})
+				return r, nil
 			case <-ctx.Done():
 				return result(status, reply), nil
 			}

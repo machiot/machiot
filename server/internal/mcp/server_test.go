@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/machiot/machiot/server/internal/config"
 	"github.com/machiot/machiot/server/internal/httpserver"
 	"github.com/machiot/machiot/server/internal/msg"
 )
@@ -132,8 +133,24 @@ func TestSendCommandTimesOutPending(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.IsError || !strings.Contains(text(r), `"pending"`) || !strings.Contains(text(r), "get_command") {
-		t.Fatalf("%v %s", r.IsError, text(r))
+	var c struct{ Status string }
+	if r.IsError || len(r.Content) != 2 || json.Unmarshal([]byte(text(r)), &c) != nil || c.Status != "pending" {
+		t.Fatalf("%v %d %s", r.IsError, len(r.Content), text(r))
+	}
+	if note := r.Content[1].(*sdk.TextContent).Text; !strings.Contains(note, "get_command") {
+		t.Fatalf("note: %s", note)
+	}
+}
+
+func TestRoutesOffWhenDisabled(t *testing.T) {
+	f := newFixture(t)
+	var cfg config.Config
+	if got := routes(cfg, f.deps); got != nil {
+		t.Fatalf("disabled: %v", got)
+	}
+	cfg.MCP.Enabled = true
+	if got := routes(cfg, f.deps); len(got) != 1 || got[0].Pattern != "/mcp" {
+		t.Fatalf("enabled: %v", got)
 	}
 }
 
