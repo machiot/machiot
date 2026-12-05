@@ -233,15 +233,21 @@ func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph)
 	if err != nil {
 		return Compiled{}, err
 	}
+	ids := make(map[int]string, len(c.Slots))
+	for id, i := range c.Slots {
+		ids[i] = id
+	}
 	if b := bus.Desired; b != nil { // the bus owns its pins (protocol §3.2)
-		ids := make(map[int]string, len(c.Slots))
-		for id, i := range c.Slots {
-			ids[i] = id
-		}
 		on := pins.OnBus(c.Nodes, *b)
 		for _, i := range slices.Sorted(maps.Keys(on)) { // node order, so the errors are stable
 			errs = append(errs, Error{Node: ids[i], Reason: string(msg.ReasonReservedPin),
 				Msg: fmt.Sprintf("pin %d is on the I2C bus; turn the bus off or pick another pin", on[i])})
+		}
+	} else if loopfmt.UsesI2C(c.Nodes) { // the server never turns the bus on itself
+		for i, nd := range c.Nodes {
+			if nd.Op == loopfmt.OpI2cRd || nd.Op == loopfmt.OpI2cWr {
+				errs = append(errs, Error{Node: ids[i], Reason: "bus_off", Msg: "turn the device's I2C bus on first (I2C tab)"})
+			}
 		}
 	}
 	if len(c.Remotes) > 0 {
