@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { boardOf } from '@/api/boards'
 import { conflicts, defaultRecipe, deployKey, deployQuery, deployRunning, emitsTelem, loopRecipe, startDeploy } from '@/api/deploys'
 import { deviceQuery } from '@/api/devices'
@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils'
 import { byNode, compileErrors, missingInputs, nodeName, statusOf, type NodeError } from './issues'
 import { LoopEditor } from './LoopEditor'
 import { useLiveValues } from './liveValues'
+import { useConfirm } from '@/hooks/use-confirm'
+import { fromGraph, loopFile, parseLoopFile, toGraph } from './graph'
 import { ParamsPanel } from './Params'
 
 const badgeDot = { success: 'bg-success', warning: 'bg-warning', error: 'bg-destructive', secondary: 'bg-muted-foreground' }
@@ -34,7 +36,12 @@ export function LoopPage({ id }: { id: string }) {
   const [draft, setDraft] = useState<Graph>()
   const [problems, setProblems] = useState<NodeError[]>([])
   const [result, setResult] = useState<{ ok: string; warnings: string[] }>()
-  const g = draft ?? graphOf(loop)
+  // An imported file replaces the canvas until the next save stores it (n remounts the editor on each import).
+  const [imported, setImported] = useState<{ g: Graph; n: number }>()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const confirm = useConfirm()
+  const shown = imported?.g ?? graphOf(loop) // what the editor was last mounted on
+  const g = draft ?? shown
   const name = (node: string) => nodeName(g, node)
   const report = (ok: string, r: Loop | LoopCheck) => setResult({ ok, warnings: (r.warnings ?? []).map((w) => `${name(w.node)}: ${w.msg}`) })
 
@@ -43,14 +50,20 @@ export function LoopPage({ id }: { id: string }) {
       dryRun ? putLoop(id, g, true) : putLoop(id, g),
     onSuccess: (r, { dryRun }) => {
       report(dryRun ? `Valid: ${(r as LoopCheck).bytes} bytes` : 'Saved', r)
-      if (!dryRun) qc.setQueryData(loopKey(orgId, id), r as Loop)
+      if (!dryRun) {
+        qc.setQueryData(loopKey(orgId, id), r as Loop)
+        setImported(undefined)
+      }
     },
     onError: (e) => setProblems(compileErrors(e)),
   })
   // The last deploy's recipe without pins, else standard without pins: a loop build owns the pins.
   const deploy = useMutation({
     mutationFn: async (g: Graph | undefined) => {
-      if (g) qc.setQueryData(loopKey(orgId, id), await putLoop(id, g))
+      if (g) {
+        qc.setQueryData(loopKey(orgId, id), await putLoop(id, g))
+        setImported(undefined)
+      }
       return startDeploy(id, loopRecipe(defaultRecipe(device.board, last)), true)
     },
     onSuccess: (d) => qc.setQueryData(deployKey(orgId, id), d),
@@ -67,6 +80,45 @@ export function LoopPage({ id }: { id: string }) {
     setProblems(missing)
     setResult(undefined)
     if (!missing.length) then(g)
+  }
+  // Export downloads the canvas as it stands, saved or not, in the PUT /loop form.
+  const exportLoop = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(loopFile(g, device.board), null, 2)], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${device.name || id}-loop.json`.replace(/[^\w.-]+/g, '_')
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+  // The editor's first onChange is its start graph through toGraph, so the start goes through it too before comparing.
+  const edited = () => {
+    const s = fromGraph(shown)
+    return !!draft && JSON.stringify(draft) !== JSON.stringify(toGraph(s.nodes, s.edges))
+  }
+  const importLoop = async (file: File | undefined) => {
+    if (!file) return
+    let f: ReturnType<typeof parseLoopFile>
+    try {
+      f = parseLoopFile(await file.text())
+    } catch (e) {
+      setResult(undefined)
+      setProblems([{ msg: e instanceof Error ? e.message : String(e) }])
+      return
+    }
+    const ok = !edited() || (await confirm.ask({
+      title: 'Replace your unsaved changes?',
+      description: `The canvas has changes that are not saved. Importing ${file.name} replaces them.`,
+      action: 'Import',
+      destructive: true,
+    }))
+    if (!ok) return
+    setImported((i) => ({ g: f.graph, n: (i?.n ?? 0) + 1 }))
+    setProblems([])
+    const other = f.board && f.board !== device.board
+    setResult({
+      ok: `Imported ${file.name}. Save or deploy to keep it.`,
+      warnings: other ? [`This file was made for ${boardOf(f.board!)?.name ?? f.board}. Validate it to check its pins on this board.`] : [],
+    })
   }
   const busy = save.isPending || deploy.isPending
   const status = statusOf(loop)
@@ -85,6 +137,7 @@ export function LoopPage({ id }: { id: string }) {
   const errors = useMemo(() => byNode(problems), [problems])
   return (
     <div className="space-y-3">
+      {confirm.dialog}
       <div role="toolbar" aria-label="Loop" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border bg-card p-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* No confirmation: Stop puts the outputs at their fail-safe values; Run starts it again. */}
@@ -101,19 +154,38 @@ export function LoopPage({ id }: { id: string }) {
           )}
           {!loop && <p className="text-muted-foreground text-xs">Nothing saved yet. Build a loop below, then deploy it.</p>}
         </div>
-        {canEdit && (
-          <div className="flex gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => send((g) => save.mutate({ g, dryRun: true }))}>
-              Validate
-            </Button>
-            <Button variant="outline" disabled={busy} onClick={() => send((g) => save.mutate({ g, dryRun: false }))}>
-              Save
-            </Button>
-            <Button disabled={busy || deployBad.length > 0} onClick={() => send((g) => deploy.mutate(g))}>
-              Deploy
-            </Button>
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" disabled={!g.nodes.length} onClick={exportLoop}>
+            Export
+          </Button>
+          {canEdit && (
+            <>
+              <Button variant="ghost" disabled={busy} onClick={() => fileRef.current?.click()}>
+                Import
+              </Button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".json,application/json"
+                aria-label="Loop file"
+                className="hidden"
+                onChange={(e) => {
+                  void importLoop(e.target.files?.[0])
+                  e.target.value = '' // the same file can be picked again
+                }}
+              />
+              <Button variant="outline" disabled={busy} onClick={() => send((g) => save.mutate({ g, dryRun: true }))}>
+                Validate
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => send((g) => save.mutate({ g, dryRun: false }))}>
+                Save
+              </Button>
+              <Button disabled={busy || deployBad.length > 0} onClick={() => send((g) => deploy.mutate(g))}>
+                Deploy
+              </Button>
+            </>
+          )}
+        </div>
       </div>
       {legacy && (
         <Alert variant="warning" role="status" aria-label="Redeploy">
@@ -186,10 +258,10 @@ export function LoopPage({ id }: { id: string }) {
       {loop && <ParamsPanel deviceId={id} loop={loop} canEdit={canEdit} />}
       {/* Keyed by source_id: a graph saved from here or elsewhere remounts the editor on the stored graph. */}
       <LoopEditor
-        key={loop?.source_id ?? 'none'}
+        key={imported ? `import${imported.n}` : (loop?.source_id ?? 'none')}
         deviceId={id}
         boardId={device.board}
-        graph={graphOf(loop)}
+        graph={shown}
         canEdit={canEdit}
         onChange={setDraft}
         errors={errors}

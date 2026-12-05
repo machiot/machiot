@@ -310,3 +310,78 @@ it('blocks Rebuild and flash on the same telemetry conflict', async () => {
   expect(await screen.findByRole('list', { name: 'Conflicts' })).toHaveTextContent('the build needs Telemetry on')
   expect(within(banner).getByRole('button', { name: 'Rebuild and flash' })).toBeDisabled()
 })
+
+it('imports a loop file onto the canvas, and saves it as drawn', async () => {
+  let body: unknown
+  server({
+    loop: loopOf(doorLamp),
+    more: {
+      'PUT /api/v1/devices/d1/loop': async (req) => {
+        body = await req.clone().json()
+        return json(200, loopOf(body as Graph, { source_id: '22222222' }))
+      },
+    },
+  })
+  renderApp('/devices/d1/loop')
+  await screen.findByTestId('rf__node-door')
+  // jsdom's File has no text(); browsers' does.
+  const file = (text: string) => Object.assign(new File([text], 'porch.json', { type: 'application/json' }), { text: async () => text })
+  await userEvent.upload(screen.getByLabelText('Loop file'), file('{"nodes":[]}'))
+  expect(await screen.findByRole('list', { name: 'Problems' })).toHaveTextContent('nodes and wires')
+  expect(screen.getByTestId('rf__node-door')).toBeInTheDocument() // a bad file leaves the canvas as it was
+
+  const porch: Graph = { nodes: [{ id: 'tick', type: 'T_TICK', params: { ms: 500 }, label: 'Tick', x: 0, y: 0 }], wires: [] }
+  await userEvent.upload(screen.getByLabelText('Loop file'), file(JSON.stringify({ format: 'machiot-loop', version: 1, board: 'esp8266-nodemcu', graph: porch })))
+  expect(await screen.findByTestId('rf__node-tick')).toHaveTextContent('Tick')
+  expect(screen.queryByTestId('rf__node-door')).not.toBeInTheDocument()
+  const result = screen.getByRole('list', { name: 'Result' })
+  expect(result).toHaveTextContent('Imported porch.json')
+  expect(result).toHaveTextContent('Warning: This file was made for NodeMCU v3 (ESP8266 ESP-12E)')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText('Saved')
+  expect(body).toEqual(porch)
+})
+
+it('exports the canvas as a JSON file, for viewers too', async () => {
+  server({ loop: loopOf(doorLamp), role: 'viewer' })
+  let blob: Blob | undefined
+  URL.createObjectURL = (b: Blob) => ((blob = b), 'blob:x')
+  URL.revokeObjectURL = () => {}
+  const click = HTMLAnchorElement.prototype.click
+  let name = ''
+  HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { name = this.download }
+  try {
+    renderApp('/devices/d1/loop')
+    await userEvent.click(await screen.findByRole('button', { name: 'Export' }))
+    expect(name).toBe('Greenhouse-loop.json')
+    const text = await new Promise<string>((ok) => {
+      const r = new FileReader() // jsdom's Blob has no text()
+      r.onload = () => ok(r.result as string)
+      r.readAsText(blob!)
+    })
+    expect(JSON.parse(text)).toEqual({ format: 'machiot-loop', version: 1, board: 'esp32-devkit', graph: doorLamp })
+    expect(screen.queryByRole('button', { name: 'Import' })).not.toBeInTheDocument()
+  } finally {
+    HTMLAnchorElement.prototype.click = click
+  }
+})
+
+it('asks before an import replaces unsaved changes', async () => {
+  server({ loop: loopOf(doorLamp) })
+  renderApp('/devices/d1/loop')
+  await screen.findByTestId('rf__node-door')
+  const tick = { nodes: [{ id: 'tick', type: 'T_TICK', x: 0, y: 0 }], wires: [] }
+  const file = () => Object.assign(new File(['x'], 'tick.json'), { text: async () => JSON.stringify(tick) })
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Palette' })).getAllByRole('button')[0]) // an unsaved edit
+  await userEvent.upload(screen.getByLabelText('Loop file'), file())
+  const ask = await screen.findByRole('alertdialog')
+  expect(ask).toHaveTextContent('Replace your unsaved changes?')
+  await userEvent.click(within(ask).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  expect(screen.getByTestId('rf__node-door')).toBeInTheDocument()
+
+  await userEvent.upload(screen.getByLabelText('Loop file'), file())
+  await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Import' }))
+  expect(await screen.findByTestId('rf__node-tick')).toBeInTheDocument()
+  expect(screen.queryByTestId('rf__node-door')).not.toBeInTheDocument()
+})

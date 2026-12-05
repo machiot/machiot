@@ -33,6 +33,14 @@ does the same.
 - The device's recipe itself (features, transport, log, build key) is set on the **Firmware** tab, which
   can also build the saved loop in.
 
+**Export and import.** **Export** downloads the canvas as it stands, saved or not, as `<device>-loop.json`:
+`{"format": "machiot-loop", "version": 1, "board": "<board id>", "graph": {…}}`, where `graph` is the
+`PUT /loop` body. Viewers can export too. **Import** (operators and above) puts a loop file, or a bare graph,
+on the canvas in place of what is there. It asks first if the canvas has unsaved changes. A file that is not a
+loop is refused and the canvas stays as it was. A file from a newer version is refused with a note to update.
+A file made for another board imports with a warning: validate it to see its pin problems. Nothing is stored
+until **Save** or **Deploy**.
+
 **Status.** The badge shows:
 
 | Badge | Meaning |

@@ -67,3 +67,47 @@ export function newNode(type: string, nodes: OpNode[], position: { x: number; y:
   while (nodes.some((n) => n.id === `${base}${i}`)) i++
   return { id: `${base}${i}`, type: 'op', position, data: { type, params: {}, label: '' } }
 }
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** LoopFile is what export writes: the graph in the PUT /loop form, and the board it was drawn for. */
+export type LoopFile = { format: 'machiot-loop'; version: 1; board: string; graph: Graph }
+
+export const loopFile = (graph: Graph, board: string): LoopFile => ({ format: 'machiot-loop', version: 1, board, graph })
+
+/**
+ * parseLoopFile reads a loop file, or a bare graph (a PUT /loop body), and throws a readable Error on a bad
+ * shape. It checks only enough for the canvas to draw it; the server checks the rest. board is absent for a bare graph.
+ */
+export function parseLoopFile(text: string): { graph: Graph; board?: string } {
+  let v: unknown
+  try {
+    v = JSON.parse(text)
+  } catch {
+    throw new Error('Not a loop file: it is not JSON.')
+  }
+  if (isObj(v) && 'format' in v) {
+    if (v.format !== 'machiot-loop') throw new Error('Not a loop file: unknown format.')
+    if (v.version !== 1) throw new Error(`This loop file is version ${String(v.version)}; this dashboard reads version 1. Update Machiot to open it.`)
+    if (typeof v.board !== 'string') throw new Error('Not a loop file: it needs a board.')
+    return { graph: checkGraph(v.graph), board: v.board }
+  }
+  return { graph: checkGraph(v) }
+}
+
+function checkGraph(v: unknown): Graph {
+  if (!isObj(v) || !Array.isArray(v.nodes) || !Array.isArray(v.wires)) throw new Error('Not a loop file: it needs nodes and wires.')
+  const ids = new Set<string>()
+  for (const n of v.nodes) {
+    if (!isObj(n) || typeof n.id !== 'string' || !n.id || typeof n.type !== 'string') throw new Error('Not a loop file: every node needs an id and a type.')
+    if (ids.has(n.id)) throw new Error(`Not a loop file: node id ${n.id} is used twice.`)
+    if ((n.params !== undefined && !isObj(n.params)) || (n.label !== undefined && typeof n.label !== 'string')) throw new Error(`Not a loop file: node ${n.id} is malformed.`)
+    if ((n.x !== undefined && typeof n.x !== 'number') || (n.y !== undefined && typeof n.y !== 'number')) throw new Error(`Not a loop file: node ${n.id} is malformed.`)
+    ids.add(n.id)
+  }
+  for (const w of v.wires) {
+    if (!isObj(w) || typeof w.from !== 'string' || typeof w.to !== 'string' || !Number.isInteger(w.port)) throw new Error('Not a loop file: every wire needs from, to and port.')
+    if (!ids.has(w.from) || !ids.has(w.to)) throw new Error('Not a loop file: a wire names a missing node.')
+  }
+  return v as Graph
+}
