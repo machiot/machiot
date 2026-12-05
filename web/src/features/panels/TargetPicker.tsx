@@ -32,7 +32,11 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
   })
   return (
     <fieldset className="grid grid-cols-[1fr_1fr_auto] gap-2" aria-label="Target">
-      <NativeSelect aria-label="Device" value={value.device} onChange={(e) => onChange({ ...value, device: e.target.value })}>
+      <NativeSelect aria-label="Device" value={value.device} onChange={(e) => {
+        // The old device's pin, key or name means nothing on the new one; keep only the source kind.
+        setPicked(kind)
+        onChange({ device: e.target.value, value: value.value, pwm: value.pwm, ...(sourceOf(value) === 'presence' || sourceOf(value) === 'loop' ? { [kind]: true } : {}) })
+      }}>
         <option value="">Device…</option>
         {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
       </NativeSelect>
@@ -40,7 +44,7 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
         <NativeSelect aria-label="Source" value={kind} onChange={(e) => {
           const k = e.target.value as SourceKind
           setPicked(k)
-          onChange(set(k, k === 'pin' ? 0 : ''))
+          onChange(set(k, k === 'pin' ? undefined : ''))
         }}>
           {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
         </NativeSelect>

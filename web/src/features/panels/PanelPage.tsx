@@ -50,6 +50,7 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
   const [adding, setAdding] = useState(false)
   const [settingsFor, setSettingsFor] = useState<string>()
   const [panelSettings, setPanelSettings] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const gone = useRef(false)
 
   // ?edit=1 follows the edit state, so leaving edit mode drops it (after render, when the blocker sees the new state).
@@ -70,27 +71,36 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
       void qc.invalidateQueries({ queryKey: ['panels', orgId], exact: true }) // sidebar name and icon
       d.reset(saved)
       setErrors({})
+      setConflict(false)
       setEditing(false)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        const overwrite = await confirm.ask({ title: 'This panel changed since you opened it', description: 'Overwrite their changes with yours, or reload theirs and lose yours.', action: 'Overwrite', destructive: true })
-        if (overwrite) return save(true)
-        d.reset(await qc.fetchQuery({ ...panelQuery(orgId, p.id), staleTime: 0 }))
+        setConflict(true) // the draft stays; the alert offers Overwrite or Load theirs
         return
       }
       if (e instanceof ApiError && e.status === 422) {
         const list = (e.details as { errors?: { widget?: string; message: string }[] } | undefined)?.errors ?? []
-        setErrors(Object.fromEntries(list.map((x) => [x.widget ?? '', x.message])))
+        const by: Record<string, string> = {}
+        for (const x of list) by[x.widget ?? ''] = by[x.widget ?? ''] ? `${by[x.widget ?? '']}; ${x.message}` : x.message
+        setErrors(by)
         return
       }
       setErrors({ '': 'Could not save. Your changes are kept; try again.' }) // network: stay in edit mode
     }
   }
 
+  async function loadTheirs() {
+    if (d.dirty && !(await confirm.ask({ title: 'Discard your changes?', action: 'Discard', destructive: true }))) return
+    d.reset(await qc.fetchQuery({ ...panelQuery(orgId, p.id), staleTime: 0 }))
+    setConflict(false)
+    setErrors({})
+  }
+
   async function cancel() {
     if (d.dirty && !(await confirm.ask({ title: 'Discard your changes?', action: 'Discard', destructive: true }))) return
     d.reset(p)
     setErrors({})
+    setConflict(false)
     setEditing(false)
   }
 
@@ -115,10 +125,17 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
             <Button onClick={() => void save()}>Save</Button>
           </div>
         ) : (
-          canEdit && <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>
+          canEdit && <Button variant="outline" onClick={() => { d.reset(p); setEditing(true) }}>Edit</Button>
         )}
       </header>
-      {errors[''] && <p role="alert" className="text-sm text-destructive">{errors['']}</p>}
+      {editing && conflict && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+          Someone else saved this panel
+          <Button size="sm" variant="destructive" onClick={() => void save(true)}>Overwrite</Button>
+          <Button size="sm" variant="outline" onClick={() => void loadTheirs()}>Load theirs</Button>
+        </div>
+      )}
+      {errors[''] &&<p role="alert" className="text-sm text-destructive">{errors['']}</p>}
       {widgets.length === 0 ? (
         <Empty>
           <EmptyHeader>

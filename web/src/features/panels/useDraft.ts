@@ -45,7 +45,9 @@ export function useDraft(panel: Panel) {
     layout: (items: { i: string; x: number; y: number; w: number; h: number }[]) =>
       widgets((ws) => ws.map((w) => {
         const l = items.find((i) => i.i === w.id)
-        return l ? { ...w, layout: { x: l.x, y: l.y, w: l.w, h: l.h } } : w
+        const c = w.layout
+        // RGL reports the layout it was given on mount; that must not touch the draft.
+        return !l || (l.x === c.x && l.y === c.y && l.w === c.w && l.h === c.h) ? w : { ...w, layout: { x: l.x, y: l.y, w: l.w, h: l.h } }
       })),
     setMeta: (m: { name?: string; icon?: string }) => setDraft((d) => ({ ...d, ...m })),
     reset(p: Panel) {
