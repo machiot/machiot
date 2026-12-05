@@ -12,6 +12,7 @@ import { addDeviceRoute } from '@/features/provisioning/routes'
 import { firmwareRoute, otaRoute, rolloutRoute } from '@/features/ota/routes'
 import { tokensRoute, usersRoute } from '@/features/users/routes'
 import { securityRoute, settingsRoute } from '@/features/settings/routes'
+import { panelRoute } from '@/features/panels/routes'
 import { extensionRoutes } from '@/extensions'
 import { authedRoute, rootRoute } from './root'
 
@@ -35,6 +36,7 @@ const authedChildren = [
   tokensRoute,
   settingsRoute,
   securityRoute,
+  panelRoute,
   deviceRoute.addChildren([deviceIndexRoute, pinsRoute, i2cRoute, loopRoute, firmwareTabRoute, healthRoute, chartsRoute, commandsRoute, ...movedRoutes]),
 ]
 

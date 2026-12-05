@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
-import { Cpu, KeyRound, LogOut, type LucideIcon, Puzzle, Settings, ShieldCheck, UploadCloud, Users } from 'lucide-react'
+import { useState } from 'react'
+import { Cpu, Plus, KeyRound, LogOut, type LucideIcon, Puzzle, Settings, ShieldCheck, UploadCloud, Users } from 'lucide-react'
 import { api, setCsrf, unwrap } from '@/api/client'
 import {
   Sidebar,
@@ -19,7 +20,10 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { useLive } from '@/live/useLive'
-import { hasRole, useSession } from './session'
+import { hasRole, useOrgId, useSession } from './session'
+import { panelsQuery } from '@/api/panels'
+import { NewPanelDialog } from '@/features/panels/NewPanelDialog'
+import { iconOf } from '@/features/panels/icons'
 import { extensionNav, type NavItem } from '@/extensions'
 import { Mark, Wordmark } from '@/components/logo'
 
@@ -42,8 +46,14 @@ export function AppShell() {
   const session = useSession()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const allowed = (n: NavItem) => !n.minRole || hasRole(session, n.minRole)
+  const orgId = useOrgId()
+  const panels = useQuery(panelsQuery(orgId)).data ?? []
+  const canMake = hasRole(session, 'operator')
+  const [making, setMaking] = useState(false)
+  const panelItems: Item[] = panels.map((p) => ({ to: `/panels/${p.id}`, label: p.name, icon: iconOf(p.icon) }))
   const groups: [string, Item[]][] = [
     ['Fleet', fleet.filter(allowed)],
+    ...(panelItems.length || canMake ? [['Panels', panelItems] as [string, Item[]]] : []),
     ['Extensions', extensionNav().filter(allowed).map((n) => ({ ...n, icon: Puzzle }))],
     ['Account', account.filter(allowed)],
   ]
@@ -77,7 +87,7 @@ export function AppShell() {
         <SidebarContent>
           <nav aria-label="Main">
             {groups
-              .filter(([, items]) => items.length > 0)
+              .filter(([label, items]) => items.length > 0 || label === 'Panels')
               .map(([label, items]) => (
                 <SidebarGroup key={label}>
                   <SidebarGroupLabel>{label}</SidebarGroupLabel>
@@ -91,6 +101,14 @@ export function AppShell() {
                           </SidebarMenuButton>
                         </SidebarMenuItem>
                       ))}
+                      {label === 'Panels' && canMake && (
+                        <SidebarMenuItem>
+                          <SidebarMenuButton tooltip="New panel" onClick={() => setMaking(true)}>
+                            <Plus />
+                            <span>New panel</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )}
                     </SidebarMenu>
                   </SidebarGroupContent>
                 </SidebarGroup>
@@ -121,6 +139,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </SidebarInset>
+      <NewPanelDialog open={making} onOpenChange={setMaking} />
     </SidebarProvider>
   )
 }
