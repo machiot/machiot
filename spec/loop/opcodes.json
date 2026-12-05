@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "limits": { "nodes": 64, "params": 8, "remotes": 8, "emits": 4, "triggers": 16 },
-  "flags": { "pull_mask": 3, "pull_up": 1, "pull_down": 2, "up": 4, "down": 8, "fallback": 1 },
+  "limits": { "nodes": 64, "params": 8, "remotes": 8, "emits": 4, "triggers": 16, "i2c": 8 },
+  "flags": { "pull_mask": 3, "pull_up": 1, "pull_down": 2, "up": 4, "down": 8, "fallback": 1, "raw": 1 },
   "ops": [
     { "name": "CONST", "code": 1, "in": 0, "opt": 0, "params": 1, "flags": 0, "pin": "", "limit": "" },
     { "name": "DIN", "code": 2, "in": 0, "opt": 0, "params": 1, "flags": 3, "pin": "din", "limit": "" },
@@ -37,6 +37,9 @@
     { "name": "REMOTE", "code": 32, "in": 0, "opt": 0, "params": 1, "flags": 1, "pin": "", "limit": "remotes" },
     { "name": "REMOTE_OK", "code": 33, "in": 1, "opt": 0, "params": 0, "flags": 0, "pin": "", "limit": "" },
     { "name": "EMIT_EVT", "code": 34, "in": 1, "opt": 0, "params": 0, "flags": 0, "pin": "", "limit": "emits" },
-    { "name": "EMIT_TELEM", "code": 35, "in": 1, "opt": 0, "params": 0, "flags": 0, "pin": "", "limit": "emits" }
+    { "name": "EMIT_TELEM", "code": 35, "in": 1, "opt": 0, "params": 0, "flags": 0, "pin": "", "limit": "emits" },
+    { "name": "I2C_RD", "code": 36, "in": 0, "opt": 0, "params": 2, "flags": 1, "pin": "", "limit": "i2c" },
+    { "name": "I2C_OK", "code": 37, "in": 1, "opt": 0, "params": 0, "flags": 0, "pin": "", "limit": "" },
+    { "name": "I2C_WR", "code": 38, "in": 1, "opt": 0, "params": 1, "flags": 1, "pin": "", "limit": "i2c" }
   ]
 }

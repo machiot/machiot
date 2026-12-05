@@ -53,6 +53,9 @@ const (
 	OpRemoteOk
 	OpEmitEvt
 	OpEmitTelem
+	OpI2cRd // 36: the last good reading of an I2C target, read every p1 ms
+	OpI2cOk // 37: 1 when the I2C_RD in in0 read successfully last time
+	OpI2cWr // 38: writes in0 (clamped to the format) to an I2C target on change
 )
 
 // Node is one node record (see docs/loop.md, Node table). Node i writes slot i.
@@ -71,6 +74,7 @@ const (
 	FlagUp       uint8 = 0x04 // T_EDGE rising edge, T_THRESH upward crossing
 	FlagDown     uint8 = 0x08 // T_EDGE falling edge, T_THRESH downward crossing
 	FlagFallback uint8 = 0x01 // REMOTE: output p0 when not fresh; clear = hold
+	FlagRaw      uint8 = 0x01 // I2C_RD, I2C_WR: no register byte (PCF8574-style chips)
 )
 
 // Pin is how a node uses the pin in its p0.
@@ -93,10 +97,11 @@ const (
 	LimitRemotes  Limit = "remotes"
 	LimitEmits    Limit = "emits"
 	LimitTriggers Limit = "triggers" // T_EDGE + T_THRESH, one sampler watcher each
+	LimitI2C      Limit = "i2c"      // I2C_RD + I2C_WR, one LoopI2c slot each
 )
 
 // Limits are the per-program node limits (see docs/loop.md, Node table).
-var Limits = map[Limit]int{LimitParams: 8, LimitRemotes: 8, LimitEmits: 4, LimitTriggers: 16}
+var Limits = map[Limit]int{LimitParams: 8, LimitRemotes: 8, LimitEmits: 4, LimitTriggers: 16, LimitI2C: 8}
 
 // OpInfo describes one opcode's record shape.
 type OpInfo struct {
@@ -147,6 +152,9 @@ var Ops = []OpInfo{
 	{"REMOTE_OK", OpRemoteOk, 1, 0, 0, 0, PinNone, LimitNone},
 	{"EMIT_EVT", OpEmitEvt, 1, 0, 0, 0, PinNone, LimitEmits},
 	{"EMIT_TELEM", OpEmitTelem, 1, 0, 0, 0, PinNone, LimitEmits},
+	{"I2C_RD", OpI2cRd, 0, 0, 2, FlagRaw, PinNone, LimitI2C},
+	{"I2C_OK", OpI2cOk, 1, 0, 0, 0, PinNone, LimitNone},
+	{"I2C_WR", OpI2cWr, 1, 0, 1, FlagRaw, PinNone, LimitI2C},
 }
 
 // Lookup returns the description of op, or false for an unknown opcode.
@@ -177,4 +185,41 @@ func Pack16(lo, hi int16) int32 {
 func Unpack16(p int32) (lo, hi int16) {
 	u := uint32(p)
 	return int16(uint16(u)), int16(uint16(u >> 16))
+}
+
+// I2C value formats, the fmt field of an I2C target (docs/loop.md, Opcodes).
+const (
+	I2CU8 uint8 = iota
+	I2CS8
+	I2CU16BE
+	I2CS16BE
+	I2CU16LE
+	I2CS16LE
+)
+
+// I2CFormats are the format names by fmt, as the graph's "format" param spells them.
+var I2CFormats = []string{"u8", "s8", "u16be", "s16be", "u16le", "s16le"}
+
+// PackI2C is an I2C target p0: addr | reg<<8 | fmt<<16.
+func PackI2C(addr, reg, f uint8) int32 { return int32(addr) | int32(reg)<<8 | int32(f)<<16 }
+
+// UnpackI2C splits a target p0. It ignores the reserved bits; Validate rejects them.
+func UnpackI2C(p int32) (addr, reg, f uint8) { return uint8(p), uint8(p >> 8), uint8(p>>16) & 0x0F }
+
+// I2CMax is the largest value I2C_WR writes in format f (u8, u16be or u16le).
+func I2CMax(f uint8) int32 {
+	if f == I2CU8 {
+		return 255
+	}
+	return 65535
+}
+
+// UsesI2C reports whether the program has an I2C_RD or I2C_WR node.
+func UsesI2C(nodes []Node) bool {
+	for _, nd := range nodes {
+		if nd.Op == OpI2cRd || nd.Op == OpI2cWr {
+			return true
+		}
+	}
+	return false
 }

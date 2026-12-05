@@ -85,7 +85,7 @@ func TestValidateStructure(t *testing.T) {
 	runCases(t, []vcase{
 		{"empty", nil, []string{"a loop has 1 to 64 nodes, not 0"}},
 		{"opcode 0", []Node{n(0, 0, 0, 0)}, []string{"node 0: unknown opcode 0"}},
-		{"opcode 36", []Node{n(36, 0, 0, 0)}, []string{"node 0: unknown opcode 36"}},
+		{"opcode 39", []Node{n(39, 0, 0, 0)}, []string{"node 0: unknown opcode 39"}},
 		{"missing input", []Node{c, n(OpNot, 0, 0, 0)}, []string{"node 1: input 0 is not connected"}},
 		{"forward input", []Node{c, n(OpNot, 0, 0, 0, 1)},
 			[]string{"node 1: input 0 must come from an earlier node, not node 1"}},
