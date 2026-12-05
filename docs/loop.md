@@ -10,10 +10,10 @@ The **Loop** tab of a device with the `loop` cap (ESP32 DevKit, ESP8266 NodeMCU)
 
 **Build it.** Operators and above get the palette on the left. Click a node type to add it, then drag from
 an output to an input to wire them. A wire whose types do not fit is refused while you drag: a number
-cannot feed a boolean input, and a `REMOTE_OK` takes only a `REMOTE`. Select a node to edit its label and
-params in the inspector. Its pin picker greys out the pins that cannot take the mode the node needs.
-**Delete node** in the inspector removes the selected node with its wires. Backspace or Delete on the canvas
-does the same.
+cannot feed a boolean input, a `REMOTE_OK` takes only a `REMOTE`, and an `I2C_OK` only an `I2C_RD`. Select
+a node to edit its label and params in the inspector. Its pin picker greys out the pins that cannot take the
+mode the node needs. **Delete node** in the inspector removes the selected node with its wires. Backspace or
+Delete on the canvas does the same.
 
 **Validate, save and deploy.**
 - **Validate** compiles the canvas on the server without storing it, and answers `Valid: <bytes> bytes`
@@ -301,10 +301,16 @@ Params by type (required in **bold**, defaults in brackets):
 | `T_THRESH` | **`pin`** (ADC), **`level`**, `edge` [both] |
 | `PARAM` | **`name`** (`a-z`, `0-9`, `_`, starting with a letter, at most 32), **`default`**, **`min`**, **`max`** (−32768..32767) |
 | `REMOTE` | **`source`** `{ "device": "<id>", "pin": 4 }` or `{ "device": "<id>", "emit": "<node id>" }`, `fallback` [0], `on_stale` `hold`/`fallback` [hold] |
+| `I2C_RD` | **`addr`** 0x08..0x77, `reg` 0..255 [0], `format` `u8`/`s8`/`u16be`/`s16be`/`u16le`/`s16le` [u8], `every_ms` 10..60000 [100], `mode` `reg`/`raw` [reg] |
+| `I2C_WR` | **`addr`**, `reg` [0], `format` `u8`/`u16be`/`u16le` [u8], `mode` `reg`/`raw` [reg] |
 | others | none |
 
 Compile errors are a list of `{ "node": "<id>", "reason": "...", "msg": "..." }`. `node` is absent for an
 error in the whole graph. `reason` is the protocol §3.8 reason for the same fault.
+
+A loop with `I2C_RD` or `I2C_WR` nodes needs the device's I2C bus on (I2C tab). Otherwise each of them gets
+`bus_off`, "turn the device's I2C bus on first (I2C tab)". While the saved loop has such nodes, the bus cannot
+be turned off. See [Using I2C in a loop](i2c.md#using-i2c-in-a-loop).
 
 The compiler places nodes so that every wire runs forward, taking ties in graph order. The same graph always
 compiles to the same source and id.

@@ -47,12 +47,44 @@ What the server stores: `ads1115.0x48.a0` … `ads1115.0x48.a3` (0x48 is the chi
 - A range change can mis-scale up to about 1 s of samples the board had already taken.
 - Stream changes are in the audit log as `i2c_stream_set`.
 
+## Using I2C in a loop
+
+A [loop](loop.md) can read and write I2C chips on the device itself, with no server in the middle: three
+nodes in the **I2C** group of the palette.
+
+- **I2C read** (`I2C_RD`) reads `reg` of the chip at `addr` every `every_ms` (100 ms by default) and outputs
+  the last good value. `format` says how to read the bytes: `u8`, `s8`, or 16 bits big-endian (`u16be`,
+  `s16be`) or little-endian (`u16le`, `s16le`).
+- **I2C read ok** (`I2C_OK`) is on while the last read of the I2C read wired into it succeeded. A failed read
+  keeps the last value, so wire this into an `AND` to stop acting on a stale one.
+- **I2C write** (`I2C_WR`) writes its input to `reg` as `u8`, `u16be` or `u16le`, clamped to 0..255 or
+  0..65535. It writes on the first scan and then whenever the value changes. A failed write is retried until
+  it goes through.
+
+Type the address and register in hex: `48` is 0x48. `mode` `raw` is for chips without registers, such as the
+PCF8574. It sends no register byte, and `reg` must be 0.
+
+1. Turn the bus on in the I2C tab. A loop with I2C nodes cannot be saved while it is off.
+2. Build the loop, or start from the **Relay on an ADS1115 reading** example.
+3. Save and deploy. The bus cannot be turned off while the saved loop uses it. Save and deploy a loop without
+   I2C nodes first.
+
+- A loop's I2C nodes cannot share the bus pins (SDA, SCL) with pin nodes.
+- At most 8 I2C read and write nodes in a loop. The device does at most 4 bus transfers a scan, so many reads
+  at short intervals take turns.
+- A write goes out at the start of the next scan, one scan after the value changes.
+- The device starts the bus by itself (first SDA/SCL pair, 100 kHz) when a loop with I2C nodes starts offline.
+  The I2C tab's setting takes over when it connects.
+- The loop's I2C nodes show no live values. Wire an `EMIT_TELEM` to a reading to watch it.
+- Do not stream the same chip from the ADC card while a loop sets it up: the stream writes its own config.
+
 ## Limits
 
 - One write or read op moves at most 128 bytes (`max_xfer`, the Arduino `Wire` buffer) and one command carries at most 16 ops.
 - `i2c.*` commands expire after 10 s.
 - Streams: 4 per board, 10 samples a second in all, 100 ms to 60 s per stream (see [Streaming an ADS1115](#streaming-an-ads1115)).
 - A full SSD1306 frame is 1024 bytes. The ESP32 takes it in one command. The ESP8266's smaller envelope (2048) takes two, so a text there is two commands.
+- Loops: 8 I2C nodes, 4 bus transfers a scan (see [Using I2C in a loop](#using-i2c-in-a-loop)).
 
 ## Adding a chip driver
 
