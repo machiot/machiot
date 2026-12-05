@@ -6,7 +6,7 @@ import { opt, type WidgetProps } from './types'
 
 const len = Math.PI * 40 // semicircle of r=40
 
-function Arc({ t, label, min, max, unit }: { t: PanelTarget; label: string; min: number; max: number; unit: string }) {
+function Arc({ t, label, min, max, unit, decimals }: { t: PanelTarget; label: string; min: number; max: number; unit: string; decimals: number }) {
   const { value } = useTargetData(t)
   const f = value == null ? 0 : Math.min(1, Math.max(0, (value - min) / (max - min || 1)))
   return (
@@ -16,7 +16,7 @@ function Arc({ t, label, min, max, unit }: { t: PanelTarget; label: string; min:
         <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="currentColor" className="text-primary" strokeWidth="8"
           strokeDasharray={`${f * len} ${len}`} />
       </svg>
-      <figcaption className="text-sm tabular-nums">{value ?? '—'} {unit}</figcaption>
+      <figcaption className="text-sm tabular-nums">{value == null ? '—' : value.toFixed(decimals)} {unit}</figcaption>
     </figure>
   )
 }
@@ -29,7 +29,7 @@ export function Gauge({ widget }: WidgetProps) {
   return (
     <WidgetFrame widget={widget} status={{ ...s, labels }}>
       <div className="flex h-full items-center justify-around">
-        {widget.targets.map((t, i) => <Arc key={i} t={t} label={labels[i]} min={min} max={max} unit={opt(widget, 'unit', '')} />)}
+        {widget.targets.map((t, i) => <Arc key={i} t={t} label={labels[i]} min={min} max={max} unit={opt(widget, 'unit', '')} decimals={opt(widget, 'decimals', 1)} />)}
       </div>
     </WidgetFrame>
   )

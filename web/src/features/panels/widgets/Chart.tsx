@@ -18,8 +18,8 @@ export function Chart({ widget }: WidgetProps) {
   const res = useQueries({
     queries: widget.targets.map((t) => ({ ...seriesQuery(orgId, t.device, t.telemetry ? [t.telemetry] : [], range), enabled: !!t.telemetry })),
   })
-  // One series per target, renamed to its label so two devices' "temp" stay apart.
-  const series = res.flatMap((r, i) => (r.data ?? []).map((x) => ({ ...x, key: labels[i] })))
+  // One series per target, named by its label so two devices' "temp" stay apart; key stays for unit and format.
+  const series = res.flatMap((r, i) => (r.data ?? []).map((x) => ({ ...x, name: labels[i] })))
   const now = Date.now()
   return (
     <WidgetFrame widget={widget} status={{ ...s, labels }}>
