@@ -74,6 +74,8 @@ it('edits an I2C address in hex', async () => {
   await user.clear(screen.getByLabelText('Addr'))
   await user.type(screen.getByLabelText('Addr'), '2f')
   expect(onChange.mock.lastCall![0].nodes[0].params).toEqual({ addr: 0x2f })
+  await user.type(screen.getByLabelText('Addr'), 'g') // not a hex digit: ignored, not cleared
+  expect(onChange.mock.lastCall![0].nodes[0].params).toEqual({ addr: 0x2f })
   await user.clear(screen.getByLabelText('Addr'))
   expect(onChange.mock.lastCall![0].nodes[0].params ?? {}).toEqual({}) // toGraph drops an unset param
 })

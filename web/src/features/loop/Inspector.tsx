@@ -86,7 +86,11 @@ function FieldInput({ id, self, f, v, disabled, onSet }: {
         placeholder="48"
         required={f.required}
         disabled={disabled}
-        onChange={(e) => onSet(n(e.target.value))}
+        onChange={(e) => {
+          const s = e.target.value
+          if (s !== '' && n(s) === undefined) return // not a byte: keep the previous value
+          onSet(n(s))
+        }}
       />
     )
   }
