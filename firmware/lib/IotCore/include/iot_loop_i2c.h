@@ -1,0 +1,48 @@
+// A loop's I2C bus work (docs/loop.md "Running on the device"): reads before the scan, writes from the last one.
+#pragma once
+
+#include <stdint.h>
+
+#include "iot_device.h"
+#include "iot_loop_lib.h"
+
+namespace iot {
+
+// ponytail: 4 transactions keep a scan inside kLoopBudgetUs at 100 kHz; raise it with the bus speed if reads lag
+constexpr uint8_t kLoopI2cPerScan = 4;
+
+class LoopI2c {
+public:
+    LoopI2c(Device& device, const loop::Meta& meta) : device_(device), meta_(meta) {}
+
+    // Loop (re)start: forgets every read and queued write. With I2C nodes and no running bus, starts the
+    // bus on the profile's first SDA/SCL pair at 100 kHz (desired.i2c is not kept across a reboot).
+    void start();
+    // Before the scan: queued writes, then due reads, at most kLoopI2cPerScan transactions. Sets
+    // in.value and in.ok for every I2C_RD node.
+    void service(uint32_t nowMs, loop::Inputs& in);
+    // After the scan: its I2C_WR changes, to write at the next service.
+    void queue(const loop::ScanResult& r);
+
+private:
+    struct Slot {
+        uint8_t node;
+        bool read;     // I2C_RD; else I2C_WR
+        bool seen;     // read at least once (a read is due on the first service)
+        bool pending;  // I2C_WR: want is not written yet
+        bool ok;       // I2C_RD: the last read succeeded
+        int32_t v;     // I2C_RD: the last good reading; I2C_WR: the value to write
+        uint32_t last; // I2C_RD: when it was last read
+    };
+
+    I2cResult read(Slot& s);
+    I2cResult write(const Slot& s);
+
+    Device& device_;
+    const loop::Meta& meta_;
+    Slot slot_[loop::kMaxI2c] = {};
+    uint8_t count_ = 0;
+    uint8_t next_ = 0;  // the slot the next round of reads starts at
+};
+
+}  // namespace iot

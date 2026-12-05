@@ -1,0 +1,100 @@
+#include "iot_loop_i2c.h"
+
+#include "iot_assert.h"
+#include "iot_profile.h"
+
+namespace iot {
+
+void LoopI2c::start() {
+    count_ = 0;
+    next_ = 0;
+    for (uint8_t i = 0; i < meta_.count; ++i) {
+        const uint8_t op = meta_.nodes[i].op;
+        if (op != static_cast<uint8_t>(loop::Op::I2cRd) && op != static_cast<uint8_t>(loop::Op::I2cWr)) {
+            continue;
+        }
+        IOT_ASSERT(count_ < loop::kMaxI2c);  // loopfmt.Validate allows kMaxI2c
+        if (count_ < loop::kMaxI2c) {
+            slot_[count_++] = Slot{i, op == static_cast<uint8_t>(loop::Op::I2cRd), false, false, false, 0, 0};
+        }
+    }
+    const BoardProfile& p = device_.profile();
+    if (count_ > 0U && !device_.i2cBus().running() && p.i2cPinCount > 0U) {
+        (void)device_.setI2c(p.i2cPins[0].sda, p.i2cPins[0].scl, 100000U);  // failed: every read is not ok
+    }
+}
+
+void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
+    uint8_t budget = device_.i2cBus().running() ? kLoopI2cPerScan : 0U;
+    // ponytail: a nacked write retries every scan until it acks or a newer value replaces it; add backoff if a
+    // missing chip starves the reads
+    for (uint8_t k = 0; k < count_ && budget > 0U; ++k) {
+        Slot& s = slot_[k];
+        if (s.read || !s.pending) {
+            continue;
+        }
+        --budget;
+        const I2cResult r = write(s);
+        s.pending = r != I2cResult::Ok;
+        if (r == I2cResult::BusError) {
+            budget = 0;
+        }
+    }
+    const uint8_t base = next_;
+    for (uint8_t j = 0; j < count_ && budget > 0U; ++j) {
+        const uint8_t k = static_cast<uint8_t>((base + j) % count_);
+        Slot& s = slot_[k];
+        if (!s.read || (s.seen && nowMs - s.last < static_cast<uint32_t>(meta_.nodes[s.node].p[1]))) {
+            continue;
+        }
+        --budget;
+        s.seen = true;
+        s.last = nowMs;
+        next_ = static_cast<uint8_t>((k + 1U) % count_);
+        if (read(s) == I2cResult::BusError) {
+            budget = 0;
+        }
+    }
+    const bool up = device_.i2cBus().running();
+    for (uint8_t k = 0; k < count_; ++k) {
+        const Slot& s = slot_[k];
+        if (s.read) {
+            in.value[s.node] = s.v;
+            in.ok[s.node] = up && s.ok;
+        }
+    }
+}
+
+void LoopI2c::queue(const loop::ScanResult& r) {
+    for (uint8_t e = 0; e < r.i2cCount; ++e) {
+        for (uint8_t k = 0; k < count_; ++k) {
+            if (slot_[k].node == r.i2c[e].node) {
+                slot_[k].v = r.i2c[e].v;
+                slot_[k].pending = true;
+            }
+        }
+    }
+}
+
+I2cResult LoopI2c::read(Slot& s) {
+    const loop::Node& nd = meta_.nodes[s.node];
+    const uint8_t reg = loop::i2cReg(nd);
+    const uint8_t fmt = loop::i2cFmt(nd);
+    const bool raw = (nd.flags & loop::kFlagRaw) != 0U;
+    uint8_t b[2] = {};
+    const I2cResult r = device_.loopI2c(loop::i2cAddr(nd), &reg, raw ? 0U : 1U, b, loop::i2cWidth(fmt));
+    s.ok = r == I2cResult::Ok;
+    if (s.ok) {
+        s.v = loop::i2cDecode(fmt, b);
+    }
+    return r;
+}
+
+I2cResult LoopI2c::write(const Slot& s) {
+    const loop::Node& nd = meta_.nodes[s.node];
+    uint8_t b[3] = {};
+    const uint8_t n = loop::i2cEncode(nd, s.v, b);
+    return device_.loopI2c(loop::i2cAddr(nd), b, n, nullptr, 0U);
+}
+
+}  // namespace iot

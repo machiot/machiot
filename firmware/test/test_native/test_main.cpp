@@ -51,6 +51,7 @@ void runLoopScanTests();
 void runLoopStoreTests();
 void runLoopRtTests();
 void runLoopLibTests();
+void runLoopI2cTests();
 
 int main() {
     UNITY_BEGIN();
@@ -77,5 +78,6 @@ int main() {
     runLoopStoreTests();
     runLoopRtTests();
     runLoopLibTests();
+    runLoopI2cTests();
     return UNITY_END();
 }
