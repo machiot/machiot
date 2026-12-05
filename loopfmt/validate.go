@@ -42,12 +42,14 @@ var limitNames = []struct {
 	{LimitRemotes, "REMOTE"},
 	{LimitEmits, "EMIT_EVT and EMIT_TELEM"},
 	{LimitTriggers, "T_EDGE and T_THRESH"},
+	{LimitI2C, "I2C_RD and I2C_WR"},
 }
 
 type validator struct {
 	nodes []Node
 	prof  profiles.Profile
 	pins  map[int]pinUse // first node to use each pin
+	i2c   bool           // the program has I2C_RD or I2C_WR nodes
 	errs  Errors
 }
 
@@ -69,7 +71,7 @@ func (v *validator) failR(node int, reason, format string, a ...any) {
 // Validate checks a decoded program for board p. It returns nil
 // or Errors listing every failure: node errors in node order, then program errors.
 func Validate(nodes []Node, p profiles.Profile) error {
-	v := &validator{nodes: nodes, prof: p, pins: map[int]pinUse{}}
+	v := &validator{nodes: nodes, prof: p, pins: map[int]pinUse{}, i2c: UsesI2C(nodes)}
 	counts := map[Limit]int{}
 	for i, nd := range nodes {
 		info, ok := Lookup(nd.Op)
@@ -111,6 +113,9 @@ func (v *validator) inputs(i int, nd Node, info OpInfo) {
 	if nd.Op == OpRemoteOk && nd.In[0] != Unused && int(nd.In[0]) < i && v.nodes[nd.In[0]].Op != OpRemote {
 		v.fail(i, "input 0 must be a REMOTE node")
 	}
+	if nd.Op == OpI2cOk && nd.In[0] != Unused && int(nd.In[0]) < i && v.nodes[nd.In[0]].Op != OpI2cRd {
+		v.fail(i, "input 0 must be an I2C_RD node")
+	}
 }
 
 func (v *validator) flags(i int, nd Node, info OpInfo) {
@@ -133,6 +138,11 @@ func (v *validator) params(i int, nd Node, info OpInfo) {
 		}
 	}
 	switch nd.Op {
+	case OpI2cRd, OpI2cWr:
+		v.target(i, nd)
+		if nd.Op == OpI2cRd && (nd.P[1] < 10 || nd.P[1] > 60000) {
+			v.failR(i, "out_of_range", "read period %d ms is outside 10..60000", nd.P[1])
+		}
 	case OpDout:
 		if nd.P[1] != 0 && nd.P[1] != 1 {
 			v.fail(i, "fail-safe level must be 0 or 1")
@@ -157,6 +167,29 @@ func (v *validator) params(i int, nd Node, info OpInfo) {
 		case nd.P[0] < int32(lo) || nd.P[0] > int32(hi):
 			v.fail(i, "default %d is outside %d..%d", nd.P[0], lo, hi)
 		}
+	}
+}
+
+// target checks an I2C node's p0 (addr | reg<<8 | fmt<<16) and that the board has a bus.
+func (v *validator) target(i int, nd Node) {
+	if !v.prof.HasCap("i2c") || v.prof.I2C == nil {
+		v.failR(i, "unsupported", "board %s has no I2C bus", v.prof.ID)
+		return
+	}
+	if nd.P[0]&^0x000FFF7F != 0 {
+		v.fail(i, "target bits 7 and 20-31 must be 0")
+		return
+	}
+	addr, reg, f := UnpackI2C(nd.P[0])
+	switch {
+	case addr < 0x08 || addr > 0x77:
+		v.failR(i, "out_of_range", "address 0x%02x is outside 0x08..0x77", addr)
+	case f > I2CS16LE:
+		v.fail(i, "format %d is not 0..5", f)
+	case nd.Op == OpI2cWr && f != I2CU8 && f != I2CU16BE && f != I2CU16LE:
+		v.fail(i, "I2C_WR writes u8, u16be or u16le")
+	case nd.Flags&FlagRaw != 0 && reg != 0:
+		v.fail(i, "raw mode has no register; set reg to 0")
 	}
 }
 
@@ -200,6 +233,9 @@ func (v *validator) pin(i int, nd Node, info OpInfo) {
 	case pin.Reserved != "":
 		v.failR(i, "reserved_pin", "pin %d is reserved: %s", pin.P, pin.Reserved)
 		return
+	case v.i2c && v.busPin(pin.P):
+		v.failR(i, "reserved_pin", "pin %d is the I2C bus's; a loop with I2C nodes cannot use it", pin.P)
+		return
 	case !pin.Allows(mode):
 		reason := "unsupported"
 		if pin.InputOnly && (mode == "output" || mode == "pwm") {
@@ -217,4 +253,17 @@ func (v *validator) pin(i int, nd Node, info OpInfo) {
 	case info.Pin == PinDout || info.Pin == PinPwm:
 		v.fail(i, "pin %d is already driven by node %d", pin.P, u.node)
 	}
+}
+
+// busPin reports whether p is in any of the board's SDA/SCL pairs: the device may start the bus on the first.
+func (v *validator) busPin(p int) bool {
+	if v.prof.I2C == nil {
+		return false
+	}
+	for _, bp := range v.prof.I2C.Pins {
+		if p == bp.SDA || p == bp.SCL {
+			return true
+		}
+	}
+	return false
 }
