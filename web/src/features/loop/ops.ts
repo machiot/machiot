@@ -1,17 +1,17 @@
 // The editor's view of each opcode (docs/loop.md, Opcodes and Graph). Names and input counts
 // must match spec/loop/opcodes.json; ops.test.ts checks that.
 
-/** A port carries a boolean (0/1) or a number; any takes either; remote takes only a REMOTE node. */
-export type PortType = 'bool' | 'num' | 'any' | 'remote'
+/** A port carries a boolean (0/1) or a number; any takes either; remote takes only a REMOTE node, i2c only an I2C_RD. */
+export type PortType = 'bool' | 'num' | 'any' | 'remote' | 'i2c'
 export type Port = { name: string; type: PortType; optional?: boolean }
-/** Field is one param as docs/loop.md §Graph names it. An enum defaults to its first option. */
+/** Field is one param as docs/loop.md §Graph names it. An enum defaults to its first option. hex is an int the inspector shows and takes in base 16, as I2C addresses are written. */
 export type Field = {
-  name: string; kind: 'int' | 'text' | 'enum' | 'pin' | 'source'; required?: boolean; min?: number; max?: number; options?: string[]
+  name: string; kind: 'int' | 'hex' | 'text' | 'enum' | 'pin' | 'source'; required?: boolean; min?: number; max?: number; options?: string[]
 }
 export type Params = Record<string, unknown>
 
 /** groups is the palette, by node group. */
-export const groups = ['Inputs and outputs', 'Logic', 'Compare', 'Math', 'Timers and state', 'Triggers', 'Values', 'Emit'] as const
+export const groups = ['Inputs and outputs', 'Logic', 'Compare', 'Math', 'Timers and state', 'Triggers', 'Values', 'I2C', 'Emit'] as const
 export type Group = (typeof groups)[number]
 /** title is the name people read; name stays the opcode the graph stores. hint is one line for the palette and inspector. */
 export type Op = { name: string; title: string; hint: string; group: Group; ins: Port[]; out: PortType; fields: Field[] }
@@ -50,6 +50,9 @@ const about: Record<string, [title: string, hint: string]> = {
   PARAM: ['Parameter', 'A number you can change live'],
   REMOTE: ['Remote value', "Another device's pin or event"],
   REMOTE_OK: ['Remote is fresh', 'On while a remote value is up to date'],
+  I2C_RD: ['I2C read', 'Reads a register of an I2C chip'],
+  I2C_OK: ['I2C read ok', 'On while the last I2C read succeeded'],
+  I2C_WR: ['I2C write', 'Writes the input to a register of an I2C chip'],
   EMIT_EVT: ['Send event', 'Reports a change as an event'],
   EMIT_TELEM: ['Send telemetry', 'Reports the value as telemetry'],
 }
@@ -62,6 +65,8 @@ const pin: Field = { name: 'pin', kind: 'pin', required: true }
 const pull: Field = { name: 'pull', kind: 'enum', options: ['none', 'up', 'down'] }
 const edge: Field = { name: 'edge', kind: 'enum', options: ['both', 'rise', 'fall'] }
 const ms = int('ms', true, { min: 1 })
+const hex = (name: string, required: boolean, max: number, min = 0): Field => ({ name, kind: 'hex', required, min, max })
+const i2cMode: Field = { name: 'mode', kind: 'enum', options: ['reg', 'raw'] }
 const each = (names: string[], group: Group, ins: Port[], out: PortType, fields: Field[] = []): Op[] =>
   names.map((name) => ({ name, title: about[name][0], hint: about[name][1], group, ins, out, fields }))
 
@@ -91,6 +96,15 @@ export const ops: Op[] = [
     { name: 'source', kind: 'source', required: true }, int('fallback', false), { name: 'on_stale', kind: 'enum', options: ['hold', 'fallback'] },
   ]),
   ...each(['REMOTE_OK'], 'Values', [{ name: 'remote', type: 'remote' }], 'bool'),
+  ...each(['I2C_RD'], 'I2C', [], 'num', [
+    hex('addr', true, 0x77, 0x08), hex('reg', false, 0xff),
+    { name: 'format', kind: 'enum', options: ['u8', 's8', 'u16be', 's16be', 'u16le', 's16le'] },
+    int('every_ms', false, { min: 10, max: 60000 }), i2cMode,
+  ]),
+  ...each(['I2C_OK'], 'I2C', [{ name: 'reading', type: 'i2c' }], 'bool'),
+  ...each(['I2C_WR'], 'I2C', [N('value')], 'num', [
+    hex('addr', true, 0x77, 0x08), hex('reg', false, 0xff), { name: 'format', kind: 'enum', options: ['u8', 'u16be', 'u16le'] }, i2cMode,
+  ]),
   ...each(['EMIT_EVT', 'EMIT_TELEM'], 'Emit', [{ name: 'in', type: 'any' }], 'num'),
 ]
 

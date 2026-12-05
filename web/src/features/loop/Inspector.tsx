@@ -77,6 +77,19 @@ function FieldInput({ id, self, f, v, disabled, onSet }: {
       </NativeSelect>
     )
   if (f.kind === 'source') return <SourcePicker id={id} self={self} value={v as Source | undefined} disabled={disabled} onSet={onSet} />
+  if (f.kind === 'hex') {
+    const n = (s: string) => (/^[0-9a-f]{1,2}$/i.test(s) ? parseInt(s, 16) : undefined) // only what fits a byte
+    return (
+      <Input
+        id={id}
+        value={typeof v === 'number' ? v.toString(16) : ''}
+        placeholder="48"
+        required={f.required}
+        disabled={disabled}
+        onChange={(e) => onSet(n(e.target.value))}
+      />
+    )
+  }
   const num = f.kind === 'int'
   return (
     <Input

@@ -43,6 +43,7 @@ export function toGraph(nodes: OpNode[], edges: Edge[]): Graph {
 /** fits: a boolean (0/1) may feed a number input; a number may not feed a boolean one. */
 export function fits(srcType: string, input: PortType): boolean {
   if (input === 'remote') return srcType === 'REMOTE'
+  if (input === 'i2c') return srcType === 'I2C_RD'
   const out = opByName[srcType]?.out
   return input === 'any' || out === input || (out === 'bool' && input === 'num')
 }

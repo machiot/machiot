@@ -31,3 +31,13 @@ it('names the pin mode each pin node needs', () => {
   expect(pinMode('DOUT', {})).toBe('output')
   expect(pinMode('PWM', {})).toBe('pwm')
 })
+
+it('describes the I2C nodes as docs/loop.md §Graph names their params', () => {
+  expect(ops.filter((o) => o.group === 'I2C').map((o) => o.name)).toEqual(['I2C_RD', 'I2C_OK', 'I2C_WR'])
+  expect(opByName.I2C_RD.fields.map((f) => [f.name, f.kind])).toEqual([
+    ['addr', 'hex'], ['reg', 'hex'], ['format', 'enum'], ['every_ms', 'int'], ['mode', 'enum'],
+  ])
+  expect(opByName.I2C_RD.fields[2].options).toEqual(['u8', 's8', 'u16be', 's16be', 'u16le', 's16le'])
+  expect(opByName.I2C_WR.fields.find((f) => f.name === 'format')!.options).toEqual(['u8', 'u16be', 'u16le'])
+  expect(opByName.I2C_OK.ins).toEqual([{ name: 'reading', type: 'i2c' }])
+})

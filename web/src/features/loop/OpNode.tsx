@@ -4,8 +4,8 @@ import type { OpNode } from './graph'
 import { opByName, titleOf, type Group, type PortType } from './ops'
 
 // Important (!) utilities: React Flow's stylesheet is unlayered, so it beats Tailwind's utilities layer.
-export const dot: Record<PortType, string> = { bool: 'bg-info!', num: 'bg-warning!', any: 'bg-muted-foreground!', remote: 'bg-violet-500!' }
-export const typeName: Record<PortType, string> = { bool: 'boolean', num: 'number', any: 'boolean or number', remote: 'a REMOTE node' }
+export const dot: Record<PortType, string> = { bool: 'bg-info!', num: 'bg-warning!', any: 'bg-muted-foreground!', remote: 'bg-violet-500!', i2c: 'bg-warning!' }
+export const typeName: Record<PortType, string> = { bool: 'boolean', num: 'number', any: 'boolean or number', remote: 'a REMOTE node', i2c: 'an I2C_RD node' }
 /** accent is the group's colour: the node's top stripe and the palette's dot. */
 export const accent: Record<Group, string> = {
   'Inputs and outputs': 'bg-emerald-500',
@@ -15,6 +15,7 @@ export const accent: Record<Group, string> = {
   'Timers and state': 'bg-rose-500',
   Triggers: 'bg-fuchsia-500',
   Values: 'bg-slate-500',
+  I2C: 'bg-cyan-500',
   Emit: 'bg-teal-500',
 }
 
