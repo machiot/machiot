@@ -15,6 +15,7 @@ import (
 	"github.com/machiot/machiot/server/internal/commands"
 	"github.com/machiot/machiot/server/internal/config"
 	"github.com/machiot/machiot/server/internal/devices"
+	"github.com/machiot/machiot/server/internal/live"
 	"github.com/machiot/machiot/server/internal/loops"
 	"github.com/machiot/machiot/server/internal/orgs"
 	"github.com/machiot/machiot/server/internal/store"
@@ -258,9 +259,22 @@ func TestSetParam(t *testing.T) {
 	if _, err := r.svc.SetParam(ctx, r.org, r.dev, "setpoint", 2, "user:u"); !errors.Is(err, loops.ErrOutOfRange) {
 		t.Fatalf("out of range: %v", err)
 	}
+	hub := live.NewHub()
+	r.svc.Live = hub
+	events, stop := hub.Subscribe(r.org)
+	defer stop()
 	l, err := r.svc.SetParam(ctx, r.org, r.dev, "setpoint", 1, "user:u")
 	if err != nil || l.Params[0].Value != 1 {
 		t.Fatalf("SetParam: %+v %v", l, err)
+	}
+	// Open panels learn of the change: a loop event with the reported state unchanged.
+	select {
+	case e := <-events:
+		if e.Type != live.TypeLoop || e.DeviceID != r.dev || e.Data != nil {
+			t.Fatalf("event %+v", e)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no live event for the param change")
 	}
 	if q := queued(t, r); len(q) != 1 || q[0] != `loop.param {"i":0,"v":1} pending` {
 		t.Fatalf("queued %q", q)

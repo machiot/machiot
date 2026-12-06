@@ -446,6 +446,8 @@ func (s *Service) SetParam(ctx context.Context, orgID, deviceID, name string, v 
 		return Loop{}, fmt.Errorf("loops: set param: %w", err)
 	}
 	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopParamSet, SubjectID: deviceID, Detail: fmt.Sprintf("%s=%d", name, v)})
+	// No reported state (the stored one may be older than a device's fault in flight): open panels just refetch the loop.
+	s.Live.Publish(orgID, live.Event{Type: live.TypeLoop, DeviceID: deviceID})
 	return l, nil
 }
 

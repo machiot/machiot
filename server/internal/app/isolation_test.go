@@ -291,6 +291,7 @@ func isoCases(a *tenant) map[string]isoCase {
 
 		"GET /api/v1/devices":                               {path: "/api/v1/devices", want: 200},
 		"GET /api/v1/devices/{id}":                          {path: "/api/v1/devices/" + a.device, want: 404},
+		"PATCH /api/v1/devices/{id}":                        {path: "/api/v1/devices/" + a.device, body: `{"name":"x"}`, want: 404},
 		"DELETE /api/v1/devices/{id}":                       {path: "/api/v1/devices/" + a.device, want: 404},
 		"POST /api/v1/provisioning-tokens":                  {path: "/api/v1/provisioning-tokens", body: `{"board":"esp32-devkit","name":"b-more"}`, want: 201},
 		"GET /api/v1/devices/{id}/pins":                     {path: "/api/v1/devices/" + a.device + "/pins", want: 404},

@@ -20,7 +20,9 @@ export const useFollowed = () =>
 export function useFollow(ids: string[]): void {
   const key = [...new Set(ids)].sort().join(',')
   useEffect(() => {
-    set(key ? key.split(',') : [])
-    return () => set([])
+    const mine = key ? key.split(',') : []
+    set(mine)
+    // ponytail: last caller wins; clear only our own list, so another mounted follower keeps its stream.
+    return () => { if (followed === mine) set([]) }
   }, [key])
 }

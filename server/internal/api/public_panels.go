@@ -399,8 +399,12 @@ func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
 		// The IP goes first: a refused IP must not spend the link's shared budget.
-		if !perIP.Take(httpserver.ClientIP(r.Context()), now) || !perLink.Take(chi.URLParam(r, "token"), now) {
+		if !perIP.Take(httpserver.ClientIP(r.Context()), now) {
 			perIP.Refuse(w)
+			return
+		}
+		if !perLink.Take(chi.URLParam(r, "token"), now) {
+			perLink.Refuse(w)
 			return
 		}
 		sh, open, ok := shared(w, r, d)
@@ -685,7 +689,7 @@ func livePublicPanel(d Deps, reads *httpserver.Limiter, conns *connCap) http.Han
 					c.Close(websocket.StatusPolicyViolation, "link changed")
 					return
 				}
-				// A full frame each tick also carries param changes, which publish no event.
+				// A full frame each tick catches anything an event missed, such as a dropped event.
 				if !snapshot() {
 					return
 				}

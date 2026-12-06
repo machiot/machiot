@@ -25,7 +25,7 @@ export function NumberInput({ widget, editing }: WidgetProps) {
         placeholder={shown === undefined ? 'mixed' : undefined}
         value={text ?? (shown ?? '')} onChange={(e) => setText(e.target.value)}
         onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
-      {c.blocked && <p className="text-xs text-muted-foreground">{c.blocked}</p>}
+      {c.blocked && <p className="text-sm text-muted-foreground">{c.blocked}</p>}
       {c.dialog}
     </WidgetFrame>
   )

@@ -84,7 +84,7 @@ An admin can share a panel through a public link, from **Panel settings** in edi
 - **Password:** optional, at least 12 characters. Changing or removing it signs out every visitor who unlocked.
 - **Display widgets** (with text) and **control widgets** each have their own level: **Everyone**, **Password** or **Hidden**. All nine combinations are allowed. Password levels need a password.
 
-Saving with both levels Hidden asks to turn the link off instead. Setting controls to Everyone asks for confirmation and lists the exact targets, such as "Anyone with this link can operate: dev_a pin 4, dev_b PWM 5".
+Saving with both levels Hidden asks to turn the link off instead. Setting controls to Everyone asks for confirmation and lists the exact targets, such as "Anyone with this link can operate: dev_a pin 4, dev_b PWM 5". A later Save that adds, removes or retargets a control widget, or changes its options, sets controls back to Hidden, so an admin confirms the new targets; moving or retitling one does not.
 
 A visitor needs no account and gets:
 

@@ -1,6 +1,7 @@
 import type { PanelTarget } from '@/api/panels'
 import { ago } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { useNow } from '../useNow'
 import { useLabels, useTargetData } from '../useTargetData'
 import { useTargetStatus } from '../useTargetStatus'
 import { WidgetFrame } from '../WidgetFrame'
@@ -8,6 +9,7 @@ import type { WidgetProps } from './types'
 
 function DeviceRow({ t }: { t: PanelTarget }) {
   const { device } = useTargetData(t)
+  useNow(30_000) // keeps "last seen … ago" current
   if (!device) return <li className="text-muted-foreground">{t.device}: removed</li>
   return (
     <li className="flex items-center justify-between gap-2">
@@ -27,7 +29,7 @@ export function Status({ widget }: WidgetProps) {
   const labels = useLabels(widget.targets)
   return (
     <WidgetFrame widget={widget} status={{ ...s, labels }}>
-      <ul className="space-y-1 text-sm">{widget.targets.map((t, i) => <DeviceRow key={i} t={t} />)}</ul>
+      <ul className="space-y-1 text-base">{widget.targets.map((t, i) => <DeviceRow key={i} t={t} />)}</ul>
     </WidgetFrame>
   )
 }

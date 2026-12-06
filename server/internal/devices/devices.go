@@ -207,6 +207,30 @@ func (s *Service) Get(ctx context.Context, orgID, deviceID string) (Device, erro
 	return d, nil
 }
 
+// Rename sets a device's display name; the caller checks the name. An unknown device is ErrNotFound.
+func (s *Service) Rename(ctx context.Context, orgID, deviceID, name string) (Device, error) {
+	var d Device
+	var old string
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT name FROM devices WHERE id = $1 AND org_id = $2 FOR UPDATE`, deviceID, orgID).Scan(&old); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `UPDATE devices SET name = $3 WHERE id = $1 AND org_id = $2 RETURNING `+deviceCols,
+			deviceID, orgID, name).Scan(d.fields()...)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Device{}, fmt.Errorf("devices: rename: %w", ErrNotFound)
+	}
+	if err != nil {
+		return Device{}, fmt.Errorf("devices: rename: %w", err)
+	}
+	if old != name {
+		s.Events.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.DeviceRenamed, SubjectID: deviceID, Detail: old + "->" + name})
+		s.Live.Publish(orgID, live.Event{Type: live.TypeDevice, DeviceID: deviceID})
+	}
+	return d, nil
+}
+
 // Revoke marks a device revoked, so it can no longer authenticate. Revoking
 // an already revoked device is a no-op that succeeds; an unknown device is
 // ErrNotFound.

@@ -399,6 +399,12 @@
         "parameters": [{"$ref": "#/components/parameters/id"}],
         "responses": {"200": {"description": "Device", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Device"}}}},
           "default": {"$ref": "#/components/responses/Error"}}},
+      "patch": {"operationId": "renameDevice", "summary": "Rename a device (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["name"], "additionalProperties": false,
+          "properties": {"name": {"type": "string", "minLength": 1, "maxLength": 100}}}}}},
+        "responses": {"200": {"description": "Device", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Device"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
       "delete": {"operationId": "revokeDevice", "summary": "Revoke a device for good (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
         "parameters": [{"$ref": "#/components/parameters/id"}],
         "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}

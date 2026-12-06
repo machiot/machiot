@@ -20,6 +20,7 @@ it('presence updates the fleet and the device; an unknown device refetches the f
   applyEvent(qc, 'o1', { type: 'presence', device_id: 'd2', data: { online: true } })
   expect(qc.getQueryData<Device[]>(devicesKey('o1'))?.map((d) => d.online)).toEqual([true, true])
   expect(qc.getQueryData<Device>(deviceKey('o1', 'd2'))?.online).toBe(true)
+  expect(Date.parse(qc.getQueryData<Device[]>(devicesKey('o1'))![1].last_seen!)).toBeGreaterThan(Date.now() - 5000)
   expect(qc.getQueryState(devicesKey('o1'))?.isInvalidated).toBe(false)
 
   applyEvent(qc, 'o1', { type: 'presence', device_id: 'new', data: { online: true } })
@@ -126,6 +127,9 @@ it('loop patches the reported state of a cached loop and leaves an uncached one 
   expect(qc.getQueryState(loopKey('o1', 'd1'))?.isInvalidated).toBe(true) // the desired run is refetched
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd1', data: { id: '0a1b2c3d', state: 'run' } })
   expect(qc.getQueryData<Loop>(loopKey('o1', 'd1'))).toMatchObject({ reported_state: 'run', reported_r: undefined })
+  // A param change carries no state: the reported state stays, and the loop is refetched.
+  applyEvent(qc, 'o1', { type: 'loop', device_id: 'd1', data: null })
+  expect(qc.getQueryData<Loop>(loopKey('o1', 'd1'))).toMatchObject({ reported_state: 'run' })
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd2', data: { state: 'run' } })
   expect(qc.getQueryData(loopKey('o1', 'd2'))).toBeUndefined()
 })
@@ -144,6 +148,17 @@ it('deploy refetches the deploy, and on done the device and its loop', () => {
   applyEvent(qc, 'o1', { type: 'deploy', device_id: 'd1', data: { id: 'dp1', stage: 'done', version: '1.2.0+0a1b2c3d' } })
   expect(stale(deviceKey('o1', 'd1'))).toBe(true)
   expect(stale(loopKey('o1', 'd1'))).toBe(true)
+})
+
+it('a device event refetches the fleet and that device, not its pins', () => {
+  const qc = new QueryClient()
+  qc.setQueryData(devicesKey('o1'), [device])
+  qc.setQueryData(deviceKey('o1', 'd1'), device)
+  qc.setQueryData(pinsKey('o1', 'd1'), [])
+  applyEvent(qc, 'o1', { type: 'device', device_id: 'd1' })
+  expect(qc.getQueryState(devicesKey('o1'))?.isInvalidated).toBe(true)
+  expect(qc.getQueryState(deviceKey('o1', 'd1'))?.isInvalidated).toBe(true)
+  expect(qc.getQueryState(pinsKey('o1', 'd1'))?.isInvalidated).toBe(false)
 })
 
 it('a panel event refreshes the panel list and open panels', () => {

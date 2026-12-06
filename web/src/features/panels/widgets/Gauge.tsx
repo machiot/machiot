@@ -11,13 +11,16 @@ function Arc({ t, label, min, max, unit, decimals }: { t: PanelTarget; label: st
   const f = value == null ? 0 : Math.min(1, Math.max(0, (value - min) / (max - min || 1)))
   const shown = value == null ? undefined : value.toFixed(decimals)
   return (
-    <figure className="flex flex-col items-center">
-      <svg viewBox="0 0 100 56" className="w-24" role="img" aria-label={`${label}: ${shown ?? 'no value'} ${unit}`}>
-        <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="currentColor" className="text-muted" strokeWidth="8" />
-        <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="currentColor" className="text-primary" strokeWidth="8"
+    <figure className="flex min-w-0 flex-1 flex-col items-center">
+      <svg viewBox="0 0 100 56" className="w-full max-w-36" role="img" aria-label={`${label}: ${shown ?? 'no value'} ${unit}`}>
+        <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="currentColor" className="text-muted" strokeWidth="12" />
+        <path d="M10 50 A40 40 0 0 1 90 50" fill="none" stroke="currentColor" className="text-primary" strokeWidth="12"
           strokeDasharray={`${f * len} ${len}`} />
       </svg>
-      <figcaption className="text-sm tabular-nums">{shown ?? '—'} {unit}</figcaption>
+      <figcaption className="mt-1 tabular-nums">
+        <span className="text-2xl font-medium">{shown ?? '—'}</span>
+        {unit && <> <span className="text-sm text-muted-foreground">{unit}</span></>}
+      </figcaption>
     </figure>
   )
 }
