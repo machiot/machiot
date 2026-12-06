@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -17,12 +16,10 @@ const (
 	sourceMsg = "param source needs a device and exactly one of pin or emit"
 )
 
-var paramName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
-
 // lowered is one graph node as a record, plus what the record cannot hold.
 type lowered struct {
 	node   loopfmt.Node
-	name   string  // PARAM
+	name   string  // PARAM, EMIT_EVT, EMIT_TELEM
 	prefix string  // I2C_DISP
 	src    *Source // REMOTE
 }
@@ -62,6 +59,8 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 	case loopfmt.OpParam:
 		l.name = r.name()
 		nd.P[0], nd.P[1] = r.num("default", true), r.pair("min", "max")
+	case loopfmt.OpEmitEvt, loopfmt.OpEmitTelem:
+		l.name = r.name() // the key the device sends it under
 	case loopfmt.OpRemote:
 		l.src = r.source()
 		nd.P[0] = r.num("fallback", false)
@@ -188,7 +187,7 @@ func (r *reader) name() string {
 		r.fail("invalid", "param name must be a string")
 		return ""
 	}
-	if !paramName.MatchString(s) {
+	if !loopfmt.ValidName(s) {
 		r.fail("invalid", nameMsg)
 	}
 	return s

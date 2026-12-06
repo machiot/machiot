@@ -110,7 +110,7 @@ export const examples: Example[] = [
         n('pressed', 'NOT', 'Pressed', 1, 0),
         n('reset_on', 'NOT', 'Reset pressed', 1, 1),
         n('count', 'CTU', 'Presses', 2, 0, { limit: 9999 }),
-        n('report', 'EMIT_EVT', 'Report count', 3, 0),
+        n('report', 'EMIT_EVT', 'Report count', 3, 0, { name: 'press_count' }),
       ],
       wires: [w('button', 'pressed'), w('reset', 'reset_on'), w('pressed', 'count', 0), w('reset_on', 'count', 1), w('count', 'report')],
     }),
@@ -199,7 +199,7 @@ export const examples: Example[] = [
       nodes: [
         n('sensor', 'AIN', 'Sensor', 0, 0, { pin: pin('adc') }),
         n('percent', 'MAP', 'Percent', 1, 0, { in_lo: 0, in_hi: board.adc.max, out_lo: 0, out_hi: 100 }),
-        n('report', 'EMIT_TELEM', 'Level %', 2, 0),
+        n('report', 'EMIT_TELEM', 'Level %', 2, 0, { name: 'level_pct' }),
       ],
       wires: [w('sensor', 'percent'), w('percent', 'report')],
     }),

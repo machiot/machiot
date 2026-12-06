@@ -129,7 +129,7 @@ func TestHelloSendsSourceValues(t *testing.T) {
 // emitter has an EMIT_EVT "ev" fed by DIN 4.
 const emitter = `{"nodes":[
 	{"id":"door","type":"DIN","params":{"pin":4}},
-	{"id":"ev","type":"EMIT_EVT"}],
+	{"id":"ev","type":"EMIT_EVT","params":{"name":"door"}}],
 	"wires":[{"from":"door","to":"ev","port":0}]}`
 
 // remoteEmit is a REMOTE on emit "ev" of device %q driving DOUT 2.

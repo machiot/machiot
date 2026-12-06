@@ -64,7 +64,13 @@ struct Meta {
     uint32_t id;  // hello.loop.id: the first 32 bits of SHA-256 of the generated source
     uint8_t count;
     const Node* nodes;
+    const char* const* names;  // by node: an EMIT_EVT/EMIT_TELEM's name, sent as its key; nullptr when none has one
 };
+
+// nameOf is node's name, or nullptr: the node is then sent as loop.<node>.
+inline const char* nameOf(const Meta& m, uint8_t node) {
+    return m.names != nullptr && node < m.count ? m.names[node] : nullptr;
+}
 
 // An I2C node's target p0: addr | reg << 8 | fmt << 16 (docs/loop.md, Opcodes). loopfmt.Validate checked it.
 inline uint8_t i2cAddr(const Node& n) { return static_cast<uint8_t>(n.p[0] & 0x7F); }

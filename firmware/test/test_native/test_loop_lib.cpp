@@ -61,7 +61,12 @@ void testParamsAndRemotes() {
         {static_cast<uint8_t>(Op::Param), 0, {kUnused, kUnused, kUnused}, {5, pack(0, 10)}},
         {static_cast<uint8_t>(Op::Remote), 0, {kUnused, kUnused, kUnused}, {9, 0}},
     };
-    const Meta m{0x1234U, 2, nodes};
+    static const char* const names[] = {nullptr, "far"};
+    const Meta m{0x1234U, 2, nodes, names};
+    TEST_ASSERT_NULL(iot::loop::nameOf(m, 0));
+    TEST_ASSERT_EQUAL_STRING("far", iot::loop::nameOf(m, 1));
+    TEST_ASSERT_NULL(iot::loop::nameOf(m, 2));  // past count
+    TEST_ASSERT_NULL(iot::loop::nameOf(Meta{0, 2, nodes, nullptr}, 1));
     static Ctx c{};
     iot::loop::start(c, m);
     TEST_ASSERT_EQUAL_INT32(5, c.params[0]);

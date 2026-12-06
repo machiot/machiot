@@ -15,6 +15,7 @@ type Program struct {
 	Nodes     []Node
 	Labels    []string // editor labels by node, for the comments; may be shorter than Nodes
 	Prefixes  []string // I2C_DISP text prefixes by node; may be shorter than Nodes
+	Names     []string // EMIT_EVT/EMIT_TELEM names by node, the key the device sends; "" sends loop.<slot>
 	Namespace string   // C++ namespace inside iot::loop; "iot::loop::gen" on a device
 }
 
@@ -74,8 +75,12 @@ func Generate(p Program) ([]byte, uint32, error) {
 		}
 		fmt.Fprintf(&body, "    const int32_t n%d = %s; trace(c, %d, n%d);  // %s\n", i, e, i, i, comment)
 	}
-	src := fmt.Sprintf(tmpl, p.Namespace, len(p.Nodes), table.String(), helpers, state.String(), body.String(),
-		idHole, len(p.Nodes), p.Namespace)
+	names, namesRef, err := nameTable(p)
+	if err != nil {
+		return nil, 0, err
+	}
+	src := fmt.Sprintf(tmpl, p.Namespace, len(p.Nodes), table.String(), names, helpers, state.String(), body.String(),
+		idHole, len(p.Nodes), namesRef, p.Namespace)
 	src = strings.ReplaceAll(src, "\n", "\r\n")
 	zeroed := strings.Replace(src, idHole, "0x00000000", 1)
 	sum := sha256.Sum256([]byte(zeroed))
@@ -91,7 +96,7 @@ namespace {
 
 constexpr Node kNodes[%d] = {
 %s};
-
+%s
 %sstruct State {
 %s};
 
@@ -105,7 +110,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {%s, %d, kNodes};
+const Meta kMeta = {%s, %d, kNodes, %s};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 
@@ -215,6 +220,44 @@ func arg(n Node, k int) string {
 		return "0"
 	}
 	return fmt.Sprintf("n%d", n.In[k])
+}
+
+// nameTable is the kNames definition and kMeta's reference to it: "" and nullptr when no node has a name.
+// A name goes into a C++ string literal and the JSON key unescaped, so only an emit may have one, and only
+// ValidName ones.
+func nameTable(p Program) (string, string, error) {
+	var b strings.Builder
+	named := false
+	for i := range p.Nodes {
+		s := "nullptr"
+		if i < len(p.Names) && p.Names[i] != "" {
+			if op := p.Nodes[i].Op; op != OpEmitEvt && op != OpEmitTelem {
+				return "", "", fmt.Errorf("%w: node %d: only EMIT_EVT and EMIT_TELEM have a name", ErrGenerate, i)
+			}
+			if !ValidName(p.Names[i]) {
+				return "", "", fmt.Errorf("%w: node %d: name %q", ErrGenerate, i, p.Names[i])
+			}
+			s, named = `"`+p.Names[i]+`"`, true
+		}
+		fmt.Fprintf(&b, "    %s,\n", s)
+	}
+	if !named {
+		return "", "nullptr", nil
+	}
+	return fmt.Sprintf("\nconstexpr const char* kNames[%d] = {\n%s};\n", len(p.Nodes), b.String()), "kNames", nil
+}
+
+// ValidName is whether s may name a PARAM or an emit: 1 to 32 of a-z, 0-9 and _, starting with a letter.
+func ValidName(s string) bool {
+	if len(s) == 0 || len(s) > 32 || s[0] < 'a' || s[0] > 'z' {
+		return false
+	}
+	for _, c := range []byte(s) {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 // lit is v as a C++ int32 literal; -2147483648 is not one.

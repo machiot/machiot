@@ -28,19 +28,21 @@ struct LoopHello {
     const char* r;      // the fault reason, or nullptr
 };
 
-// One EMIT_TELEM value for telem: {"k":"loop.<node>","v":v}.
+// One EMIT_TELEM value for telem: {"k":"<name>","v":v}, or k "loop.<node>" when it has no name.
 struct LoopReading {
     uint8_t node;
     int32_t v;
+    const char* name;  // nullptr: unnamed
 };
 
 enum class LoopEventKind : uint8_t { Emit, Fault };  // event k "loop" / "loop_fault"
-// Emit: {"k":"loop","n":node,"v":v}. Fault: {"k":"loop_fault","r":r}.
+// Emit: {"k":"loop","n":node,"name":name,"v":v}, without name when it is nullptr. Fault: {"k":"loop_fault","r":r}.
 struct LoopEvent {
     LoopEventKind kind;
     uint8_t node;
     int32_t v;
-    const char* r;  // "budget" | "assert", Fault only
+    const char* r;     // "budget" | "assert", Fault only
+    const char* name;  // Emit only; nullptr: unnamed
 };
 
 // Heap now, lowest since boot, largest free block, stack high-water mark; bytes. stack 0: not measured.

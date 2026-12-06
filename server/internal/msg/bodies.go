@@ -137,14 +137,15 @@ func nonNil(pins []PinState, config map[string]json.RawMessage) ([]PinState, map
 }
 
 // Event is a pin event (protocol §3.4), or a loop event: k "loop" with N the
-// EMIT_EVT node, or "loop_fault" with R. P is 0 for loop events, so read K
-// before P.
+// EMIT_EVT node and Name its name, or "loop_fault" with R. P is 0 for loop
+// events, so read K before P.
 type Event struct {
-	P int    `json:"p"`
-	V int    `json:"v"`
-	K string `json:"k"`
-	N *int   `json:"n,omitempty"`
-	R string `json:"r,omitempty"`
+	P    int    `json:"p"`
+	V    int    `json:"v"`
+	K    string `json:"k"`
+	N    *int   `json:"n,omitempty"`
+	Name string `json:"name,omitempty"` // a loop event's telemetry key; firmware before names sends none
+	R    string `json:"r,omitempty"`
 }
 
 // Loop states in hello.loop.state.
