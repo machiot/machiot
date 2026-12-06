@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kScanVectors = 19;  // spec/loop/scan-*.json; update when it grows
+constexpr int kScanVectors = 20;  // spec/loop/scan-*.json; update when it grows
 
 using iot::loop::Node;
 using iot::loop::Op;
@@ -172,6 +172,14 @@ std::string checkExpect(JsonObjectConst e, const Program& prog, const int32_t* s
 
 // Applies one scan's commands to a generated loop, in the Go runner's order.
 std::string commandsGen(JsonObjectConst sc, iot::loop::Ctx& c, const iot::loop::Meta& m) {
+    for (JsonArrayConst t : sc["tune"].as<JsonArrayConst>()) {
+        if (!iot::loop::checkTune(m, t[0].as<int32_t>(), t[1].as<int32_t>(), t[2].as<int32_t>())) {
+            return "loop.tune rejected";
+        }
+    }
+    for (JsonArrayConst t : sc["tune"].as<JsonArrayConst>()) {
+        iot::loop::tune(c, m, t[0].as<uint8_t>(), t[1].as<int32_t>(), t[2].as<int32_t>());
+    }
     for (JsonArrayConst pv : sc["params"].as<JsonArrayConst>()) {
         if (iot::loop::setParam(c, m, pv[0].as<uint8_t>(), pv[1].as<int32_t>()) != iot::loop::Reason::Ok) {
             return "loop.param rejected";
@@ -234,7 +242,7 @@ std::string runGen(JsonArrayConst scans, const Program& prog, const testsupport:
             if (ok) held.first = kv.value()[0].as<int32_t>();
             held.second = ok;
         }
-        std::string why = unknownKey(sc, {"t", "levels", "i2c", "fired", "params", "remote", "unlink", "expect"}, "scans[].");
+        std::string why = unknownKey(sc, {"t", "levels", "i2c", "fired", "tune", "params", "remote", "unlink", "expect"}, "scans[].");
         if (why.empty()) why = commandsGen(sc, c, *v.meta);
         if (why.empty()) why = latch(prog, levels, i2c, sc["fired"], sc["t"].as<uint32_t>(), in);
         if (!why.empty()) return at + why;

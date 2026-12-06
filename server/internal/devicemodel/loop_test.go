@@ -150,3 +150,26 @@ func TestTaskLoopPeriodBounds(t *testing.T) {
 	wantAck(t, d.Handle(cmd(id(2), "config.set", `{"k":"task.loop.period","v":1001}`), now), msg.StatusRejected, msg.ReasonOutOfRange)
 	wantAck(t, d.Handle(cmd(id(3), "config.set", `{"k":"task.loop.period","v":1000}`), now), msg.StatusOK, "")
 }
+
+func TestForcePressesALoopInput(t *testing.T) {
+	d := loopDevice(t)
+	if a := run(d, "loop.force", `{"p":4,"v":1}`); a.S != msg.StatusOK || pinV(d, 4) != 1 {
+		t.Fatalf("force: %+v, pin 4 = %d", a, pinV(d, 4))
+	}
+	if d.SetInput(4, 0); pinV(d, 4) != 1 {
+		t.Fatal("the sensor moved a forced pin")
+	}
+	if a := run(d, "loop.force", `{"p":4,"v":2}`); a.R != msg.ReasonOutOfRange {
+		t.Fatalf("2 on a digital input: %+v", a)
+	}
+	if a := run(d, "loop.force", `{"p":2,"v":1}`); a.R != msg.ReasonOutOfRange {
+		t.Fatalf("force an output: %+v", a)
+	}
+	if a := run(d, "loop.force", `{"p":4}`); a.S != msg.StatusOK || pinV(d, 4) != 0 {
+		t.Fatalf("release: %+v, pin 4 = %d", a, pinV(d, 4))
+	}
+	run(d, "loop.force", `{"p":4,"v":1}`)
+	if d.Unlink(); pinV(d, 4) != 0 {
+		t.Fatal("link loss kept the press")
+	}
+}

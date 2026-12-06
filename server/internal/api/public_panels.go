@@ -288,9 +288,10 @@ type actIn struct {
 // send is one target's share of an action. duty marks a button's pwm target; sliders and
 // number inputs always send pwm.set and need a PWM pin, as useTargetStatus pinProblem does.
 type send struct {
-	i     int
-	value int64
-	duty  bool
+	i       int
+	value   int64
+	duty    bool
+	release bool // a momentary button let go: a loop input pin goes back to the hardware
 }
 
 // plan turns one act request into what the widget allows: a switch takes 0 or 1, a button
@@ -324,7 +325,7 @@ func plan(w panels.Widget, in actIn, lo, hi int64) ([]send, error) {
 					v = 0
 				}
 			}
-			out = append(out, send{i: i, value: v, duty: t.PWM})
+			out = append(out, send{i: i, value: v, duty: t.PWM, release: in.Release})
 		}
 	case "slider", "number":
 		if in.Release || in.Value == nil || *in.Value < lo || *in.Value > hi {
@@ -361,6 +362,9 @@ func perform(ctx context.Context, d Deps, org, by, typ string, t panels.Target, 
 	if t.Pin == nil {
 		return "this target takes no action"
 	}
+	if m, done := force(ctx, d, org, by, t, s); done {
+		return m
+	}
 	ps, err := d.Pins.List(ctx, org, t.Device)
 	if err != nil {
 		d.Log.Error("public act: pins", "err", err)
@@ -393,6 +397,45 @@ func perform(ctx context.Context, d Deps, org, by, typ string, t panels.Target, 
 	}
 	d.Log.Error("public act: command", "err", err)
 	return "could not send"
+}
+
+// force presses a pin the device's loop reads (loop.force), as the physical input would.
+// done is false when the loop does not read the pin: perform then writes it as an output.
+func force(ctx context.Context, d Deps, org, by string, t panels.Target, s send) (string, bool) {
+	l, err := d.Loops.Get(ctx, org, t.Device)
+	if errors.Is(err, loops.ErrNotFound) {
+		return "", false
+	}
+	if err != nil {
+		d.Log.Error("public act: loop", "err", err)
+		return "could not send", true
+	}
+	var g loops.Graph
+	_ = json.Unmarshal(l.Graph, &g)
+	if !slices.ContainsFunc(loops.InputsOf(g), func(in loops.Input) bool { return in.Pin == int32(*t.Pin) }) {
+		return "", false
+	}
+	var v *int32
+	if !s.release {
+		if s.value < 0 || s.value > 4095 {
+			return "the device does not take this value", true
+		}
+		n := int32(s.value)
+		v = &n
+	}
+	err = d.Loops.Force(ctx, org, t.Device, int32(*t.Pin), v, by)
+	switch {
+	case err == nil:
+		return "", true
+	case errors.Is(err, commands.ErrFeatureAbsent):
+		return "", false // a direct build: the pin is its own
+	case errors.Is(err, loops.ErrOutOfRange):
+		return "the device does not take this value", true
+	case errors.Is(err, loops.ErrNotFound):
+		return "device not available", true
+	}
+	d.Log.Error("public act: force", "err", err)
+	return "could not send", true
 }
 
 func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {

@@ -3,6 +3,7 @@ package loops_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -336,5 +337,44 @@ func TestRelaySkipsDeviceWithoutLoop(t *testing.T) {
 	}
 	if _, err := r.svc.Hello(ctx, r.org, r.dev, &msg.LoopHello{ID: "deadbeef", State: msg.LoopStop}); err != nil {
 		t.Fatalf("Hello on a device without the loop cap: %v", err)
+	}
+}
+
+// A save that changes only a tunable param keeps the id and retunes a device running that build.
+func TestSaveTunesARunningBuild(t *testing.T) {
+	r := setup(t)
+	l, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wider := strings.Replace(withParam, `"max":1}`, `"max":5}`, 1)
+	if l2, err := r.svc.Save(ctx, r.org, r.dev, graph(t, wider), "user:u"); err != nil || l2.SourceID != l.SourceID {
+		t.Fatalf("retuned id %s, want %s: %v", l2.SourceID, l.SourceID, err)
+	}
+	if q := queued(t, r); len(q) != 0 { // no device runs it yet
+		t.Fatalf("queued %q", q)
+	}
+	d, err := r.svc.Hello(ctx, r.org, r.dev, &msg.LoopHello{ID: l.SourceID, State: msg.LoopRun})
+	if err != nil || d.Tune == nil || d.Tune.ID != l.SourceID || !strings.Contains(fmt.Sprint(d.Tune.T), " 0 327680]") {
+		t.Fatalf("desired %+v, %v", d, err)
+	}
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u"); err != nil { // unchanged: nothing more
+		t.Fatal(err)
+	}
+	q := queued(t, r)
+	if len(q) != 1 || !strings.HasPrefix(q[0], "loop.tune ") || !strings.Contains(q[0], `"id":"`+l.SourceID+`"`) ||
+		!strings.Contains(q[0], ",0,65536]]") {
+		t.Fatalf("queued %q", q)
+	}
+	moved := strings.Replace(withParam, `"pin":2,`, `"pin":5,`, 1)
+	l3, err := r.svc.Save(ctx, r.org, r.dev, graph(t, moved), "user:u")
+	if err != nil || l3.SourceID == l.SourceID {
+		t.Fatalf("a moved pin kept id %s: %v", l3.SourceID, err)
+	}
+	if d, _ := r.svc.Desired(ctx, r.org, r.dev); d.Tune != nil || len(queued(t, r)) != 1 {
+		t.Fatalf("another build got a tune: %+v", d)
 	}
 }

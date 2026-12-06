@@ -57,10 +57,10 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 		nd.P[0], nd.P[1] = r.num("pin", true), r.num("level", true)
 		nd.Flags = r.edge()
 	case loopfmt.OpParam:
-		l.name = r.name()
+		l.name = r.name(true)
 		nd.P[0], nd.P[1] = r.num("default", true), r.pair("min", "max")
 	case loopfmt.OpEmitEvt, loopfmt.OpEmitTelem:
-		l.name = r.name() // the key the device sends it under
+		l.name = r.name(false) // the key the device sends it under; a loop saved before names has none: loop.<slot>
 	case loopfmt.OpRemote:
 		l.src = r.source()
 		nd.P[0] = r.num("fallback", false)
@@ -177,8 +177,8 @@ func (r *reader) edge() uint8 {
 	return []uint8{loopfmt.FlagUp, loopfmt.FlagDown, loopfmt.FlagUp | loopfmt.FlagDown}[r.word("edge", "both", "rise", "fall", "both")]
 }
 
-func (r *reader) name() string {
-	raw, ok := r.take("name", true)
+func (r *reader) name(required bool) string {
+	raw, ok := r.take("name", required)
 	if !ok {
 		return ""
 	}

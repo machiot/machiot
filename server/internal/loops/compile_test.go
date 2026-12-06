@@ -70,7 +70,7 @@ func TestCompileLinks(t *testing.T) {
 		t.Errorf("Emits = %+v", c.Emits)
 	}
 	// the device sends each emit under its name, not loop.<slot>
-	if s := string(c.Source); !strings.Contains(s, `"door",`) || !strings.Contains(s, `"level",`) || !strings.Contains(s, "kNodes, kNames}") {
+	if s := string(c.Source); !strings.Contains(s, `"door",`) || !strings.Contains(s, `"level",`) || !strings.Contains(s, "kNodes, kNames, gP}") {
 		t.Errorf("names missing from the source:\n%s", s)
 	}
 }
@@ -88,7 +88,7 @@ func TestCompileErrors(t *testing.T) {
 		{"duplicate emit name", `{"nodes":[{"id":"one","type":"CONST","params":{"value":1}},
 			{"id":"e","type":"EMIT_EVT","params":{"name":"x"}},{"id":"f","type":"EMIT_TELEM","params":{"name":"x"}}],
 			"wires":[{"from":"one","to":"e","port":0},{"from":"one","to":"f","port":0}]}`, []string{"f|invalid"}},
-		{"emit without a name", `{"nodes":[{"id":"one","type":"CONST","params":{"value":1}},{"id":"e","type":"EMIT_EVT"}],
+		{"bad emit name", `{"nodes":[{"id":"one","type":"CONST","params":{"value":1}},{"id":"e","type":"EMIT_EVT","params":{"name":"Door"}}],
 			"wires":[{"from":"one","to":"e","port":0}]}`, []string{"e|invalid"}},
 		{"reserved pin", `{"nodes":[{"id":"a","type":"DIN","params":{"pin":6}}],"wires":[]}`, []string{"a|reserved_pin"}},
 		{"input-only pin", `{"nodes":[{"id":"one","type":"CONST","params":{"value":1}},{"id":"out","type":"DOUT","params":{"pin":34}}],

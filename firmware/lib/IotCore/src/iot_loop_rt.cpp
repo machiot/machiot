@@ -58,7 +58,9 @@ Result LoopRuntime::registerCommands(Dispatcher& d) {
     } cmds[] = {{"loop.stop", call<&LoopRuntime::stopCmd>},
                 {"loop.run", call<&LoopRuntime::runCmd>},
                 {"loop.param", call<&LoopRuntime::param>},
-                {"loop.in", call<&LoopRuntime::in>}};
+                {"loop.in", call<&LoopRuntime::in>},
+                {"loop.force", call<&LoopRuntime::force>},
+                {"loop.tune", call<&LoopRuntime::tune>}};
     for (const auto& c : cmds) {
         const Result r = d.add(c.name, c.fn, this);
         if (r != Result::Ok) {
@@ -120,6 +122,7 @@ Ack LoopRuntime::stop() {
     }
     device_.failSafe();
     sampler_.clearWatchers();
+    sampler_.releaseAll();
     state_ = State::Stop;
     return Ack::ok();
 }
@@ -160,6 +163,61 @@ Ack LoopRuntime::in(ArduinoJson::JsonObjectConst a) {
     return Ack::ok();
 }
 
+// A virtual press: {p, v} reads v in place of loop input pin p; {p} hands it back.
+Ack LoopRuntime::force(ArduinoJson::JsonObjectConst a) {
+    int64_t p = 0;
+    if (!intArg(a, "p", 0, 255, p) || state_ != State::Run) {
+        return kInvalid;
+    }
+    for (uint8_t i = 0; i < kMeta.count; ++i) {
+        const loop::Node& nd = kMeta.nodes[i];
+        if (pinIdx_[i] < 0 || nd.p[0] != p || nd.op >= loop::kOpCount) {
+            continue;
+        }
+        const loop::PinUse u = loop::kOps[nd.op].pin;
+        if (u != loop::PinUse::DigitalIn && u != loop::PinUse::AnalogIn) {
+            continue;
+        }
+        const uint8_t idx = static_cast<uint8_t>(pinIdx_[i]);
+        if (a["v"].isNull()) {
+            sampler_.release(idx);
+            return Ack::ok();
+        }
+        int64_t v = 0;
+        if (!intArg(a, "v", 0, u == loop::PinUse::AnalogIn ? 4095 : 1, v)) {
+            return Ack::rejected(AckReason::OutOfRange);
+        }
+        sampler_.force(idx, static_cast<int32_t>(v));
+        return Ack::okValue(static_cast<int32_t>(v));
+    }
+    return Ack::rejected(AckReason::OutOfRange);  // not a pin this loop reads
+}
+
+// {id, t: [[n, p0, p1], ...]}: the built loop id the server tuned, then each node's new params.
+// All are checked before any applies; they hold until reboot or the next loop.tune.
+Ack LoopRuntime::tune(ArduinoJson::JsonObjectConst a) {
+    char id[9];
+    hex8(kMeta.id, id);
+    const char* want = a["id"] | "";
+    const ArduinoJson::JsonArrayConst t = a["t"];
+    if (strcmp(want, id) != 0 || t.isNull()) {
+        return kInvalid;  // built from another source: tuning it would set the wrong nodes
+    }
+    for (ArduinoJson::JsonVariantConst e : t) {
+        const ArduinoJson::JsonArrayConst x = e;
+        if (x.size() != 3U || !x[0].is<int32_t>() || !x[1].is<int32_t>() || !x[2].is<int32_t>()) {
+            return kInvalid;
+        }
+        if (!loop::checkTune(kMeta, x[0].as<int32_t>(), x[1].as<int32_t>(), x[2].as<int32_t>())) {
+            return Ack::rejected(AckReason::OutOfRange);
+        }
+    }
+    for (ArduinoJson::JsonVariantConst e : t) {
+        loop::tune(c_, kMeta, e[0].as<uint8_t>(), e[1].as<int32_t>(), e[2].as<int32_t>());
+    }
+    return Ack::ok();
+}
+
 bool LoopRuntime::startPins() {
     sampler_.clearWatchers();
     memset(watcher_, -1, sizeof watcher_);
@@ -194,6 +252,7 @@ bool LoopRuntime::startPins() {
 void LoopRuntime::enter() {
     loop::gen::restart(c_);
     loop::start(c_, kMeta);
+    sampler_.releaseAll();  // a virtual press does not outlive a restart
     seenOverruns_ = sched_ != nullptr ? sched_->report(taskIdx_).overruns : 0U;
     state_ = State::Run;
     reason_ = nullptr;

@@ -11,6 +11,14 @@ constexpr Node kNodes[4] = {
     {5, 0x00, {2, 255, 255}, {5, 1000}},  // PWM
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[4][2] = {
+    {34, 0},
+    {4, 0},
+    {-5, 0},
+    {5, 1000},
+};
+
 struct State {
     op::Out n1;
     op::Out n3;
@@ -23,14 +31,14 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)in;
     const int32_t n0 = in.value[0]; trace(c, 0, n0);  // AIN
     const int32_t n1 = op::pwm(s.n1, c, 1, 4, n0); trace(c, 1, n1);  // PWM
-    const int32_t n2 = -5; trace(c, 2, n2);  // CONST
+    const int32_t n2 = gP[2][0]; trace(c, 2, n2);  // CONST
     const int32_t n3 = op::pwm(s.n3, c, 3, 5, n2); trace(c, 3, n3);  // PWM
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x20BE952D, 4, kNodes, nullptr};
+const Meta kMeta = {0xB9A08680, 4, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

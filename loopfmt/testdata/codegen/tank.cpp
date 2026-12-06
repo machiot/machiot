@@ -12,6 +12,15 @@ constexpr Node kNodes[5] = {
     {4, 0x00, {3, 255, 255}, {12, 0}},  // DOUT
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[5][2] = {
+    {4, 0},
+    {400, 65536000},
+    {0, 0},
+    {500, 0},
+    {12, 0},
+};
+
 struct State {
     op::Timer n3;
     op::Out n4;
@@ -25,14 +34,14 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     const int32_t n0 = in.value[0]; trace(c, 0, n0);  // AIN Tank level
     const int32_t n1 = c.params[0]; trace(c, 1, n1);  // PARAM Setpoint
     const int32_t n2 = op::gt(n0, n1); trace(c, 2, n2);  // GT
-    const int32_t n3 = op::ton(s.n3, n2, 500U, in.nowMs); trace(c, 3, n3);  // TON Delay 500ms
+    const int32_t n3 = op::ton(s.n3, n2, static_cast<uint32_t>(gP[3][0]), in.nowMs); trace(c, 3, n3);  // TON Delay 500ms
     const int32_t n4 = op::dout(s.n4, c, 4, 12, n3); trace(c, 4, n4);  // DOUT Pump \? */\?
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x5BEC7B56, 5, kNodes, nullptr};
+const Meta kMeta = {0xE4FB83B9, 5, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

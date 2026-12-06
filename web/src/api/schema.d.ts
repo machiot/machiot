@@ -624,6 +624,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{id}/loop/inputs/{pin}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Press a loop input pin over MQTT (loop.force, operator): the device reads value in place of the pin until null lets go, the loop restarts or the link drops; 404 when the loop reads no such pin */
+        put: operations["putLoopInput"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{id}/deploys": {
         parameters: {
             query?: never;
@@ -1115,7 +1132,13 @@ export interface components {
                 min: number;
                 max: number;
             }[];
-            /** @description Graph id to slot. An emit node's telemetry key is loop.<slot> */
+            /** @description Pins the graph reads (DIN, AIN, T_EDGE, T_THRESH): PUT loop/inputs/{pin} presses them */
+            inputs: {
+                pin: number;
+                /** @description 0..4095; else 0 or 1 */
+                analog: boolean;
+            }[];
+            /** @description Graph id to slot. An emit node's telemetry key is its name param (loop.<slot> from firmware built before emit names) */
             slots: {
                 [key: string]: number;
             };
@@ -2642,6 +2665,34 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Loop"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    putLoopInput: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+                pin: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    value: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

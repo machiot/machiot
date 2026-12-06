@@ -13,7 +13,8 @@ import (
 type Compiled struct {
 	Nodes    []loopfmt.Node // in slot order; the bus check and pins column read them
 	Source   []byte         // the loop as C++ over iot_loop_lib.h, built into firmware by fwbuild
-	SourceID uint32         // hello.loop.id of a device running Source
+	SourceID uint32         // hello.loop.id of a device running Source, or Source with other Tune
+	Tune     []loopfmt.Tune // the tunable params: loop.tune sets them without a build
 	Slots    map[string]int // graph id → slot: event n, which the relay routes by
 	Params   []Param        // in PARAM order: the loop.param index
 	Remotes  []Remote       // in REMOTE order: the loop.in index
@@ -128,5 +129,6 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 	}
 	c.Nodes = nodes
 	c.Source, c.SourceID = src, id
+	c.Tune = loopfmt.Tunes(nodes)
 	return c, nil
 }

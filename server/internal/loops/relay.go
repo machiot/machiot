@@ -68,7 +68,7 @@ func (s *Service) Hello(ctx context.Context, orgID, deviceID string, h *msg.Loop
 			return err
 		}
 		if state != StateLegacy {
-			des = &msg.LoopDesired{Run: l.Run, Params: values(l.Params)}
+			des = desired(l)
 		}
 		return s.sendSources(ctx, tx, orgID, deviceID)
 	})

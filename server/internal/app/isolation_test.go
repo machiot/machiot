@@ -301,6 +301,7 @@ func isoCases(a *tenant) map[string]isoCase {
 		"POST /api/v1/devices/{id}/loop/run":                {path: "/api/v1/devices/" + a.device + "/loop/run", want: 404},
 		"POST /api/v1/devices/{id}/loop/stop":               {path: "/api/v1/devices/" + a.device + "/loop/stop", want: 404},
 		"PUT /api/v1/devices/{id}/loop/params/{name}":       {path: "/api/v1/devices/" + a.device + "/loop/params/setpoint", body: `{"value":1}`, want: 404},
+		"PUT /api/v1/devices/{id}/loop/inputs/{pin}":        {path: "/api/v1/devices/" + a.device + "/loop/inputs/4", body: `{"value":1}`, want: 404},
 		"GET /api/v1/devices/{id}/i2c":                      {path: "/api/v1/devices/" + a.device + "/i2c", want: 404},
 		"PUT /api/v1/devices/{id}/i2c":                      {path: "/api/v1/devices/" + a.device + "/i2c", body: `{"sda":21,"scl":22,"hz":400000}`, want: 404},
 		"DELETE /api/v1/devices/{id}/i2c":                   {path: "/api/v1/devices/" + a.device + "/i2c", want: 404},

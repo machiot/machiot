@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -31,10 +32,13 @@ type loopJSON struct {
 	UpdatedBy     string          `json:"updated_by"`
 	UpdatedAt     time.Time       `json:"updated_at"`
 	Warnings      loops.Errors    `json:"warnings,omitempty"`
+	Inputs        []loops.Input   `json:"inputs"` // pins loop.force can press
 }
 
 func toLoop(l loops.Loop) loopJSON {
-	return loopJSON{DeviceID: l.DeviceID, Graph: l.Graph, Run: l.Run, Params: l.Params, Slots: l.Slots,
+	var g loops.Graph
+	_ = json.Unmarshal(l.Graph, &g) // a stored graph parsed when it was saved
+	return loopJSON{Inputs: loops.InputsOf(g), DeviceID: l.DeviceID, Graph: l.Graph, Run: l.Run, Params: l.Params, Slots: l.Slots,
 		SourceID: l.SourceID, FirmwareID: l.FirmwareID, ReportedID: l.ReportedID, ReportedState: l.ReportedState,
 		ReportedR: l.ReportedR, UpdatedBy: l.UpdatedBy, UpdatedAt: l.UpdatedAt, Warnings: l.Warnings}
 }
@@ -50,6 +54,8 @@ func loopError(w http.ResponseWriter, d Deps, err error) {
 		httpserver.WriteError(w, http.StatusConflict, "feature_absent", err.Error())
 	case errors.Is(err, loops.ErrNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such device or loop")
+	case errors.Is(err, loops.ErrUnknownInput):
+		httpserver.WriteError(w, http.StatusNotFound, "not_found", err.Error())
 	case errors.Is(err, loops.ErrUnknownParam):
 		httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such loop parameter")
 	case errors.Is(err, loops.ErrOutOfRange):
@@ -132,6 +138,29 @@ func putLoopParam(d Deps) http.Handler {
 			return
 		}
 		httpserver.WriteJSON(w, http.StatusOK, toLoop(l))
+	})
+}
+
+// putLoopInput presses a loop input pin over MQTT (loop.force): {"value": n}, or null to let go.
+func putLoopInput(d Deps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Value *int32 `json:"value"`
+		}
+		if !httpserver.ReadJSON(w, r, &req, 1024) {
+			return
+		}
+		p, err := strconv.ParseInt(chi.URLParam(r, "pin"), 10, 32)
+		if err != nil {
+			httpserver.WriteError(w, http.StatusBadRequest, "invalid_loop", "pin must be a number")
+			return
+		}
+		sess := session(r)
+		if err := d.Loops.Force(r.Context(), sess.User.OrgID, chi.URLParam(r, "id"), int32(p), req.Value, actor(sess)); err != nil {
+			loopError(w, d, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
 	})
 }
 

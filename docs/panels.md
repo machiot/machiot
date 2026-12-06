@@ -46,7 +46,7 @@ Every widget has one status dot. With several targets it shows the most severe s
 | Priority | State | Meaning | Clears when |
 |---|---|---|---|
 | 1 | Failed | A control's command was rejected or errored; the value rolls back to the reported one | The next send succeeds |
-| 2 | Unusable | Device removed, pin in the wrong mode, no `gpio` cap (a loop build), or param gone | The cause is fixed |
+| 2 | Unusable | Device removed, pin in the wrong mode, no `gpio` cap (a loop build) on a pin its loop does not read, or param gone | The cause is fixed |
 | 3 | Offline | A target device is disconnected; a control with a pending value says "queued" | The device reconnects |
 | 4 | Pending | Sent, and no reported value yet | The device reports the value |
 | 5 | Live | Every target online and, for controls, reported equals desired | |
@@ -58,6 +58,7 @@ Every widget has one status dot. With several targets it shows the most severe s
 - **Button.** A scene: each target gets its own value. With the `momentary` option the button sends its value on press and the opposite on release: 0 for a PWM target, and the inverse (0 or 1) for a digital one or a param target. Momentary and confirm exclude each other, because a confirm dialog's blur would turn a press into a pulse. The release is sent on pointer up, pointer cancel, lost pointer capture, blur and Space or Enter keyup. It is also sent when the widget becomes blocked mid-hold (for example, you enter edit mode) or unmounts. It is sent exactly once per press, and only if the press itself went out. The release skips the confirm dialog, so an output never stays on.
 - **Confirm.** A control with the `confirm` option asks before it sends.
 - **Viewers** see controls disabled, with "operator role needed". Nothing is sent in edit mode.
+- **Loop inputs are pressed, not written.** On a loop build a control may target a pin the loop reads (`DIN`, `AIN`). It sends `loop.force`, so the loop sees the level as if the real button were pressed. A switch holds 1 or 0; a momentary button presses on down and lets go on release. The picker marks these pins "(loop input)".
 - **Pin modes are never changed.** A control on a pin in the wrong mode is unusable and says to set the mode on the Pins tab.
 
 ## Building

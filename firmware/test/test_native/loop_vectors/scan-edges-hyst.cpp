@@ -12,6 +12,15 @@ constexpr Node kNodes[5] = {
     {26, 0x00, {3, 255, 255}, {1000, 3000}},  // HYST
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[5][2] = {
+    {4, 0},
+    {0, 0},
+    {0, 0},
+    {34, 0},
+    {1000, 3000},
+};
+
 struct State {
     op::Edge n1;
     op::Edge n2;
@@ -27,13 +36,13 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     const int32_t n1 = op::rise(s.n1, n0); trace(c, 1, n1);  // RISE
     const int32_t n2 = op::fall(s.n2, n0); trace(c, 2, n2);  // FALL
     const int32_t n3 = in.value[3]; trace(c, 3, n3);  // AIN
-    const int32_t n4 = op::hyst(s.n4, n3, 1000, 3000); trace(c, 4, n4);  // HYST
+    const int32_t n4 = op::hyst(s.n4, n3, gP[4][0], gP[4][1]); trace(c, 4, n4);  // HYST
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x135EEF8D, 5, kNodes, nullptr};
+const Meta kMeta = {0x34BF7655, 5, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

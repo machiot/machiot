@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { commandQuery, sendPinCommand } from '@/api/commands'
-import { putLoopParam } from '@/api/loop'
+import { putLoopInput, putLoopParam } from '@/api/loop'
 import type { PanelWidget } from '@/api/panels'
 import { pinsKey, type Pin } from '@/api/pins'
 import { hasRole, useOrgId, useSession } from '@/app/session'
@@ -43,6 +43,12 @@ export function useControl(widget: PanelWidget, editing: boolean) {
           if (sourceOf(t) === 'param') {
             // ponytail: a param put has no command id; pending lasts while the request is in flight only.
             await putLoopParam(t.device, t.param!, v)
+            mark(i, {})
+            return
+          }
+          if (status.loopInput[i]) {
+            // A press of the loop's input (loop.force); a momentary release hands the pin back to the hardware.
+            await putLoopInput(t.device, t.pin!, release ? null : v)
             mark(i, {})
             return
           }

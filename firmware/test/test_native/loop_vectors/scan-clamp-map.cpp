@@ -12,6 +12,15 @@ constexpr Node kNodes[5] = {
     {18, 0x00, {0, 255, 255}, {327685, 589831}},  // MAP
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[5][2] = {
+    {34, 0},
+    {100, 200},
+    {268369920, 65536000},
+    {268369920, 1000},
+    {327685, 589831},
+};
+
 struct State {
 };
 
@@ -21,16 +30,16 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)s;
     (void)in;
     const int32_t n0 = in.value[0]; trace(c, 0, n0);  // AIN
-    const int32_t n1 = op::clamp(n0, 100, 200); trace(c, 1, n1);  // CLAMP
-    const int32_t n2 = op::map(n0, 268369920, 65536000); trace(c, 2, n2);  // MAP
-    const int32_t n3 = op::map(n0, 268369920, 1000); trace(c, 3, n3);  // MAP
-    const int32_t n4 = op::map(n0, 327685, 589831); trace(c, 4, n4);  // MAP
+    const int32_t n1 = op::clamp(n0, gP[1][0], gP[1][1]); trace(c, 1, n1);  // CLAMP
+    const int32_t n2 = op::map(n0, gP[2][0], gP[2][1]); trace(c, 2, n2);  // MAP
+    const int32_t n3 = op::map(n0, gP[3][0], gP[3][1]); trace(c, 3, n3);  // MAP
+    const int32_t n4 = op::map(n0, gP[4][0], gP[4][1]); trace(c, 4, n4);  // MAP
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x823AF948, 5, kNodes, nullptr};
+const Meta kMeta = {0xF7091AB0, 5, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

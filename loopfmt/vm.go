@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // Fired bits in Inputs.Fired, as the firmware sampler reports them
@@ -76,6 +77,7 @@ type VM struct {
 
 // New starts a loop. nodes must have passed Validate.
 func New(nodes []Node) *VM {
+	nodes = slices.Clone(nodes) // Tune writes its own copy
 	m := &VM{nodes: nodes, slots: make([]int32, len(nodes)), st: make([]state, len(nodes)), idx: make([]int, len(nodes))}
 	for i, nd := range nodes {
 		switch nd.Op {
@@ -105,6 +107,27 @@ func (m *VM) SetParam(i int, v int32) error {
 		return fmt.Errorf("%w: %d is outside %d..%d", ErrRange, v, lo, hi)
 	}
 	m.params[i] = v
+	return nil
+}
+
+// Tune applies loop.tune: every entry is checked (CheckTune) before any is applied. The loop keeps
+// its state; a PARAM whose value falls outside its new range takes its new default.
+func (m *VM) Tune(ts []Tune) error {
+	for _, t := range ts {
+		if err := CheckTune(m.nodes, t); err != nil {
+			return err
+		}
+	}
+	for _, t := range ts {
+		n := int(t[0])
+		m.nodes[n].P = [2]int32{t[1], t[2]}
+		if m.nodes[n].Op == OpParam {
+			lo, hi := Unpack16(t[2])
+			if v := m.params[m.idx[n]]; v < int32(lo) || v > int32(hi) {
+				m.params[m.idx[n]] = t[1]
+			}
+		}
+	}
 	return nil
 }
 

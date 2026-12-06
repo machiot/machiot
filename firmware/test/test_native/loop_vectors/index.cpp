@@ -99,6 +99,11 @@ extern const Meta kMeta;
 void restart(Ctx& c);
 void run(const Inputs& in, Ctx& c);
 }  // namespace scan_triggers
+namespace scan_tune {
+extern const Meta kMeta;
+void restart(Ctx& c);
+void run(const Inputs& in, Ctx& c);
+}  // namespace scan_tune
 }  // namespace vec
 }  // namespace loop
 }  // namespace iot
@@ -124,6 +129,7 @@ const LoopVector kLoopVectors[] = {
     {"scan-ton", &iot::loop::vec::scan_ton::kMeta, iot::loop::vec::scan_ton::restart, iot::loop::vec::scan_ton::run},
     {"scan-tp", &iot::loop::vec::scan_tp::kMeta, iot::loop::vec::scan_tp::restart, iot::loop::vec::scan_tp::run},
     {"scan-triggers", &iot::loop::vec::scan_triggers::kMeta, iot::loop::vec::scan_triggers::restart, iot::loop::vec::scan_triggers::run},
+    {"scan-tune", &iot::loop::vec::scan_tune::kMeta, iot::loop::vec::scan_tune::restart, iot::loop::vec::scan_tune::run},
 };
-const uint8_t kLoopVectorCount = 19;
+const uint8_t kLoopVectorCount = 20;
 }  // namespace testsupport

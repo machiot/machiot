@@ -75,6 +75,7 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/loop/run", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, setLoopRun(d, true))},
 		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/loop/stop", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, setLoopRun(d, false))},
 		{Method: http.MethodPut, Pattern: "/api/v1/devices/{id}/loop/params/{name}", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, putLoopParam(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/devices/{id}/loop/inputs/{pin}", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, putLoopInput(d))},
 		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/deploys", Handler: u.Allow(users.Operator, users.ScopeOTAWrite, startDeploy(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/deploy", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDeploy(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/i2c", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getBus(d))},

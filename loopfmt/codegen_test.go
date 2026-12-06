@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -53,14 +54,20 @@ func TestGenerateGolden(t *testing.T) {
 	if !bytes.Equal(src, want) {
 		t.Fatalf("%s is stale: go test ./loopfmt -run TestGenerateGolden -update, then review the diff", golden)
 	}
-	zero := strings.Replace(string(src), fmt.Sprintf("kMeta = {0x%08X,", id), "kMeta = {0x00000000,", 1)
+	blank := tank()
+	blank.Nodes, blank.Labels = Blank(blank.Nodes), nil
+	bsrc, _, err := Generate(blank)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := regexp.MustCompile(`kMeta = \{0x[0-9A-F]{8},`).ReplaceAllString(string(bsrc), "kMeta = {0x00000000,")
 	sum := sha256.Sum256([]byte(zero))
 	if got := binary.BigEndian.Uint32(sum[:4]); got != id {
-		t.Fatalf("id %08x, want sha256 prefix %08x", id, got)
+		t.Fatalf("id %08x, want sha256 prefix of the blank source %08x", id, got)
 	}
 	for _, line := range []string{
 		"    const int32_t n2 = op::gt(n0, n1); trace(c, 2, n2);  // GT\r\n",
-		"    const int32_t n3 = op::ton(s.n3, n2, 500U, in.nowMs); trace(c, 3, n3);  // TON Delay 500ms\r\n",
+		"    const int32_t n3 = op::ton(s.n3, n2, static_cast<uint32_t>(gP[3][0]), in.nowMs); trace(c, 3, n3);  // TON Delay 500ms\r\n",
 		"    const int32_t n4 = op::dout(s.n4, c, 4, 12, n3); trace(c, 4, n4);  // DOUT Pump \\? */\\?\r\n",
 		"    op::Timer n3;\r\n",
 	} {
@@ -132,7 +139,7 @@ func TestGenerateNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"kNames[2] = {\n    nullptr,\n    \"tank_level\",\n};", "kNodes, kNames};"} {
+	for _, want := range []string{"kNames[2] = {\n    nullptr,\n    \"tank_level\",\n};", "kNodes, kNames, gP};"} {
 		if !strings.Contains(strings.ReplaceAll(string(src), "\r\n", "\n"), want) {
 			t.Errorf("source lacks %q:\n%s", want, src)
 		}
@@ -197,5 +204,31 @@ func TestGenerateI2CDisp(t *testing.T) {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("source lacks %q", want)
 		}
+	}
+}
+
+// A tune or a relabel keeps the id: the device needs loop.tune, not a build.
+func TestIDIgnoresTunablesAndLabels(t *testing.T) {
+	_, id, err := Generate(tank())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := tank()
+	p.Labels = nil
+	for i, n := range p.Nodes {
+		if Tunable(n.Op)&1 != 0 {
+			p.Nodes[i].P[0]++
+		}
+	}
+	_, id2, err := Generate(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id2 != id {
+		t.Errorf("tuned id %08x, want %08x", id2, id)
+	}
+	p.Nodes[len(p.Nodes)-1].In[0] = 0 // rewire: a build
+	if _, id3, _ := Generate(p); id3 == id {
+		t.Error("a rewire kept the id")
 	}
 }

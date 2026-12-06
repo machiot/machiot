@@ -4,6 +4,7 @@ package loops
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/machiot/machiot/loopfmt"
@@ -101,6 +102,29 @@ var byName = func() map[string]loopfmt.OpInfo {
 	}
 	return m
 }()
+
+// Input is a pin the loop reads (DIN, AIN, T_EDGE, T_THRESH): loop.force can press it.
+type Input struct {
+	Pin    int32 `json:"pin"`
+	Analog bool  `json:"analog"` // 0..4095; else 0 or 1
+}
+
+// InputsOf lists the pins g reads, in node order; a pin read twice is listed once.
+func InputsOf(g Graph) []Input {
+	out := []Input{}
+	for _, gn := range g.Nodes {
+		info := byName[gn.Type]
+		if info.Pin != loopfmt.PinDin && info.Pin != loopfmt.PinAin {
+			continue
+		}
+		var p int32
+		if json.Unmarshal(gn.Params["pin"], &p) != nil || slices.ContainsFunc(out, func(in Input) bool { return in.Pin == p }) {
+			continue
+		}
+		out = append(out, Input{Pin: p, Analog: info.Pin == loopfmt.PinAin})
+	}
+	return out
+}
 
 func invalid(node, format string, a ...any) Error {
 	return Error{Node: node, Reason: "invalid", Msg: fmt.Sprintf(format, a...)}

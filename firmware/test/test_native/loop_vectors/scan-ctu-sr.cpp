@@ -12,6 +12,15 @@ constexpr Node kNodes[5] = {
     {23, 0x00, {0, 1, 255}, {0, 0}},  // SR
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[5][2] = {
+    {4, 0},
+    {5, 0},
+    {3, 0},
+    {2, 0},
+    {0, 0},
+};
+
 struct State {
     op::Count n2;
     op::Count n3;
@@ -25,15 +34,15 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)in;
     const int32_t n0 = in.value[0]; trace(c, 0, n0);  // DIN
     const int32_t n1 = in.value[1]; trace(c, 1, n1);  // DIN
-    const int32_t n2 = op::ctu(s.n2, n0, n1, 3); trace(c, 2, n2);  // CTU
-    const int32_t n3 = op::ctu(s.n3, n0, 0, 2); trace(c, 3, n3);  // CTU
+    const int32_t n2 = op::ctu(s.n2, n0, n1, gP[2][0]); trace(c, 2, n2);  // CTU
+    const int32_t n3 = op::ctu(s.n3, n0, 0, gP[3][0]); trace(c, 3, n3);  // CTU
     const int32_t n4 = op::sr(s.n4, n0, n1); trace(c, 4, n4);  // SR
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x69AFA63D, 5, kNodes, nullptr};
+const Meta kMeta = {0x872F1F52, 5, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

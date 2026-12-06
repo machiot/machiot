@@ -79,6 +79,26 @@ func TestLoopRoutes(t *testing.T) {
 	if ps, _ := res.body["params"].([]any); res.status != http.StatusOK || ps[0].(map[string]any)["value"] != float64(1) {
 		t.Fatalf("param: %d %v", res.status, res.body)
 	}
+	if in, _ := res.body["inputs"].([]any); len(in) != 1 || in[0].(map[string]any)["pin"] != float64(4) {
+		t.Fatalf("inputs: %v", res.body["inputs"])
+	}
+	for _, c := range []struct {
+		path, body string
+		want       int
+	}{
+		{"/inputs/4", `{"value":1}`, http.StatusAccepted},
+		{"/inputs/4", `{"value":null}`, http.StatusAccepted},
+		{"/inputs/4", `{"value":2}`, http.StatusBadRequest},  // a DIN takes 0 or 1
+		{"/inputs/2", `{"value":1}`, http.StatusNotFound},    // an output, not an input
+		{"/inputs/x", `{"value":1}`, http.StatusBadRequest},  // not a pin
+	} {
+		if res := do(t, f.srv, "PUT", base+c.path, operator, c.body); res.status != c.want {
+			t.Fatalf("PUT %s %s: %d %v, want %d", c.path, c.body, res.status, res.body, c.want)
+		}
+	}
+	if res := do(t, f.srv, "PUT", base+"/inputs/4", viewer, `{"value":1}`); res.status != http.StatusForbidden {
+		t.Fatalf("viewer press: %d, want 403", res.status)
+	}
 
 	if res := do(t, f.srv, "DELETE", base, operator, ""); res.status != http.StatusNoContent {
 		t.Fatalf("delete: %d", res.status)
@@ -115,6 +135,7 @@ func TestLoopRoutesWithoutLoopCap(t *testing.T) {
 		{"POST", base + "/run", ""},
 		{"POST", base + "/stop", ""},
 		{"PUT", base + "/params/setpoint", `{"value":1}`},
+		{"PUT", base + "/inputs/4", `{"value":1}`},
 	} {
 		res := do(t, f.srv, c.method, c.path, operator, c.body)
 		if res.status != http.StatusConflict || res.body["code"] != "feature_absent" {

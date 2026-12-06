@@ -218,6 +218,10 @@ written in this scan.
   which a fired bit matches its direction flags (`flags >> 2`).
 - **Parameters:** `PARAM` starts at p0. `loop.param` changes it within min..max; a value outside is
   `out_of_range`.
+- **Virtual press:** `loop.force` holds a pin the loop reads (`DIN`, `AIN`) at a value, like pressing the
+  real button. The forced level goes through the sampler: debounce, change events, `T_EDGE` and `T_THRESH`
+  all see it. `loop.force` without `v` lets go. Forces are not saved: a loop restart, `loop.stop` or a dropped
+  link releases them all. Panels use it for a control whose pin the loop reads on a loop build.
 - **Remote inputs:** a `REMOTE` starts not fresh, with p0 as its value.
   - `loop.in` with `ok: 1` sets the value and marks it fresh.
   - `ok: 0` keeps the value and marks it not fresh.
@@ -310,7 +314,7 @@ Params by type (required in **bold**, defaults in brackets):
 | `REMOTE` | **`source`** `{ "device": "<id>", "pin": 4 }` or `{ "device": "<id>", "emit": "<node id>" }`, `fallback` [0], `on_stale` `hold`/`fallback` [hold] |
 | `I2C_RD` | **`addr`** 0x08..0x77, `reg` 0..255 [0], `format` `u8`/`s8`/`u16be`/`s16be`/`u16le`/`s16le` [u8], `every_ms` 10..60000 [100], `mode` `reg`/`raw` [reg] |
 | `I2C_WR` | **`addr`**, `reg` [0], `format` `u8`/`u16be`/`u16le` [u8], `mode` `reg`/`raw` [reg] |
-| `EMIT_EVT`, `EMIT_TELEM` | **`name`**, as `PARAM`'s and unique among the emits: the device sends the value under it as its telemetry key |
+| `EMIT_EVT`, `EMIT_TELEM` | `name`, as `PARAM`'s and unique among the emits: the device sends the value under it as its telemetry key. The editor requires it; a graph without one (saved before names) sends `loop.<slot>` |
 | `I2C_DISP` | **`addr`** 0x08..0x77, `driver` `hd44780`/`ssd1306` [hd44780], `line` 0..3 (`hd44780`) / 0..7 (`ssd1306`) [0], `prefix` up to 16 printable ASCII chars [""], `backlight` `on`/`off` [on] |
 | others | none |
 
@@ -332,7 +336,24 @@ compiles to the same source and id.
 1. `loopfmt.Generate` compiles the validated loop to C++ over `iot_loop_lib.h` (see [Generated code](#generated-code)).
 2. The source is built into a firmware image with the `loop` preset: `esp32-loop` and `esp8266-loop` in `firmware/platformio.ini`. That preset is MQTT with `IOT_FEATURE_PINS=0`, so the build has the `loop` cap and no `gpio`, `adc` or `pwm`.
 3. The image is flashed over OTA.
-4. The device runs the loop from boot. `hello.loop.id` is the first 32 bits of SHA-256 of the source, with the id written as 0.
+4. The device runs the loop from boot. `hello.loop.id` is the first 32 bits of SHA-256 of the source generated with every tunable param 0 and no labels, with the id written as 0.
+
+### Tuning
+
+A loop's shape is built into firmware; its numbers are not. Saving a graph that changes only tunable params or
+labels keeps the loop id, so the device needs no build: the server sends `loop.tune` at once when the device runs
+that build, and `desired.loop.tune` in every hello after.
+
+| Tunable without a build | Needs a build |
+|---|---|
+| `CONST` value; `TON`, `TOF`, `TP` time; `T_TICK` period; `CTU` limit | Wiring, node types, adding or removing nodes |
+| `CLAMP`, `MAP`, `HYST` bounds | Pins, pulls, `DOUT` fail-safe, `PWM` frequency |
+| `PARAM` default, min and max; `REMOTE` fallback value | `T_EDGE` and `T_THRESH` direction and threshold |
+| `I2C_RD` read period | I2C targets, display setup and prefixes, emit names |
+
+Tuned values live in RAM: they survive `loop.run` and `loop.stop` but not a reboot, after which the device runs
+the built values until its next hello retunes it. A `PARAM` whose value falls outside a new range takes the new
+default. `PARAM` values are still set with `loop.param`.
 
 To try a loop without hardware, run `machiotsim --loop spec/loop/device-loop.json`: one simulated device, built as a loop device (`server/cmd/machiotsim`).
 
@@ -343,9 +364,11 @@ The firmware is `LoopRuntime` (see [Running on the device](#running-on-the-devic
 ### Generated code
 
 `loopfmt.Generate` turns a validated loop into C++ over `firmware/lib/IotCore/include/iot_loop_lib.h`: one
-statement per node in slot order (`const int32_t n3 = op::ton(s.n3, n2, 500U, in.nowMs);`), the node table as
+statement per node in slot order (`const int32_t n3 = op::ton(s.n3, n2, static_cast<uint32_t>(gP[3][0]), in.nowMs);`), the node table as
 `kMeta`, and the editor label as the line's comment. Stateful nodes keep a small struct each (`op::Timer`,
-`op::Out`, …) in `State`. The loop id is the first 32 bits of SHA-256 of the source with the id written as 0.
+`op::Out`, …) in `State`. Tunable params (see [Tuning](#tuning)) are read from `gP`, which `loop.tune` writes,
+not built in as literals. The loop id is the first 32 bits of SHA-256 of the source generated with tunable params 0
+and no labels, with the id written as 0.
 The entry points are `gen::restart()` and `gen::run(in, c)`; PARAM and REMOTE values live in `Ctx` and stay
 settable at run time.
 

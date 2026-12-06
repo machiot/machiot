@@ -11,6 +11,7 @@ import (
 
 	"github.com/oklog/ulid/v2"
 
+	"github.com/machiot/machiot/loopfmt"
 	"github.com/machiot/machiot/server/internal/commands"
 	"github.com/machiot/machiot/server/internal/msg"
 	"github.com/machiot/machiot/server/internal/telemetry"
@@ -153,7 +154,8 @@ func (g *Gateway) event(ctx context.Context, orgID, deviceID string, ts time.Tim
 	var r []msg.Reading
 	switch ev.K {
 	case "loop": // stored under the node's name; firmware before names sends none, so loop.<n>
-		if ev.Name != "" {
+		// a name Compile would refuse (sys.*, pin.4, ...) falls back too, so the event is still relayed
+		if loopfmt.ValidName(ev.Name) {
 			r = []msg.Reading{{K: ev.Name, V: float64(ev.V)}}
 		} else if ev.N != nil {
 			r = []msg.Reading{{K: "loop." + strconv.Itoa(*ev.N), V: float64(ev.V)}}

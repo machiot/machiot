@@ -32,6 +32,9 @@ void Sampler::sampleOne(uint8_t i, uint32_t nowMs) {
         s.armed = false;
         return;
     }
+    if (force_[i] != kNoForce) {
+        raw = force_[i];
+    }
     IOT_ASSERT(raw >= INT16_MIN && raw <= INT16_MAX);  // readings are stored as int16 (ADC max 4095)
     if (!s.armed || s.mode != mode) {
         arm(i, raw, mode, nowMs);
@@ -264,6 +267,27 @@ bool Sampler::level(uint8_t i, int32_t& out) const {
     }
     out = in_[i].stable;
     return true;
+}
+
+void Sampler::force(uint8_t i, int32_t v) {
+    IOT_ASSERT(i < kSamplerPins);
+    IOT_ASSERT(v > INT16_MIN && v <= INT16_MAX);
+    if (i < kSamplerPins && v > INT16_MIN && v <= INT16_MAX) {
+        force_[i] = static_cast<int16_t>(v);
+    }
+}
+
+void Sampler::release(uint8_t i) {
+    IOT_ASSERT(i < kSamplerPins);
+    if (i < kSamplerPins) {
+        force_[i] = kNoForce;
+    }
+}
+
+void Sampler::releaseAll() {
+    for (uint8_t i = 0; i < kSamplerPins; ++i) {
+        force_[i] = kNoForce;
+    }
 }
 
 }  // namespace iot

@@ -86,7 +86,7 @@ export const doorLamp: Graph = {
 /** loopOf is a saved loop holding graph, deployed and running, plus overrides. */
 export function loopOf(graph: Graph, l: Partial<Loop> = {}): Loop {
   return {
-    device_id: 'd1', graph: graph as unknown as Loop['graph'], run: true, params: [], slots: {}, source_id: '0a1b2c3d',
+    device_id: 'd1', graph: graph as unknown as Loop['graph'], run: true, params: [], inputs: [], slots: {}, source_id: '0a1b2c3d',
     firmware_id: 'fw1', reported_id: '0a1b2c3d', reported_state: 'run', updated_by: 'user:u1', updated_at: '2026-01-01T11:00:00Z', ...l,
   }
 }

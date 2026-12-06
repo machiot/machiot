@@ -30,6 +30,8 @@ var handlers = map[string]handler{
 	"loop.run":   cmdLoopRun,
 	"loop.param": cmdLoopParam,
 	"loop.in":    cmdLoopIn,
+	"loop.force": cmdLoopForce,
+	"loop.tune":  cmdLoopTune,
 }
 
 // intKeys are integer configuration keys with fixed bounds (protocol §5.2).

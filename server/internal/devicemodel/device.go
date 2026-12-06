@@ -32,6 +32,7 @@ type Device struct {
 	vm        *loopfmt.VM     // the running engine; set by startLoop
 	running   bool            // the loop runs and owns its pins
 	fired     map[int]uint8   // trigger node → loopfmt.FiredUp|FiredDown since the last Scan
+	held      map[int]int     // loop.force: pin → the real level under a virtual press
 	jobs      []job           // accepted I²C jobs, in desired order; nil = none
 	buf       []msg.I2CSample // job samples not yet sent, oldest first
 }
