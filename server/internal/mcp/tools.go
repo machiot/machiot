@@ -63,7 +63,7 @@ var tools = []tool{
 
 	// Telemetry
 	{name: "list_telemetry_keys", method: "GET", path: "/api/v1/devices/{device_id}/telemetry/keys", props: pDevice, required: []string{"device_id"},
-		desc: "List the telemetry keys a device has reported, sorted. Health values are sys.<name> (sys.rssi, sys.heap, sys.uptime); loop emits are loop.<slot>."},
+		desc: "List the telemetry keys a device has reported, sorted. Health values are sys.<name> (sys.rssi, sys.heap, sys.uptime); loop emits are their node's name (loop.<slot> from firmware built before emit names)."},
 	{name: "get_telemetry", method: "GET", path: "/api/v1/devices/{device_id}/telemetry",
 		props: pDevice + `, "key": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 10, "description": "Keys from list_telemetry_keys"}, ` +
 			`"from": {"type": "string", "description": "RFC 3339 start; default 1 h ago"}, "to": {"type": "string", "description": "RFC 3339 end; default now"}, ` +

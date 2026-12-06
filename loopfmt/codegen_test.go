@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -120,6 +121,25 @@ func TestGenerateRejects(t *testing.T) {
 	} {
 		if _, _, err := Generate(p); err == nil {
 			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+// An emit's name goes into the source unescaped, so only an emit may have one, and only a valid one.
+func TestGenerateNames(t *testing.T) {
+	emit := []Node{{Op: OpConst, In: none}, {Op: OpEmitTelem, In: [3]uint8{0, Unused, Unused}}}
+	src, _, err := Generate(Program{Nodes: emit, Names: []string{"", "tank_level"}, Namespace: "iot::loop::gen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"kNames[2] = {\n    nullptr,\n    \"tank_level\",\n};", "kNodes, kNames};"} {
+		if !strings.Contains(strings.ReplaceAll(string(src), "\r\n", "\n"), want) {
+			t.Errorf("source lacks %q:\n%s", want, src)
+		}
+	}
+	for _, names := range [][]string{{"x", ""}, {"", `a"b`}, {"", "Tank"}, {"", strings.Repeat("a", 33)}} {
+		if _, _, err := Generate(Program{Nodes: emit, Names: names, Namespace: "iot::loop::gen"}); !errors.Is(err, ErrGenerate) {
+			t.Errorf("names %q: err %v", names, err)
 		}
 	}
 }

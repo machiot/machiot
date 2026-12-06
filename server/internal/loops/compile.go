@@ -14,7 +14,7 @@ type Compiled struct {
 	Nodes    []loopfmt.Node // in slot order; the bus check and pins column read them
 	Source   []byte         // the loop as C++ over iot_loop_lib.h, built into firmware by fwbuild
 	SourceID uint32         // hello.loop.id of a device running Source
-	Slots    map[string]int // graph id → slot: event n and telem loop.<slot>
+	Slots    map[string]int // graph id → slot: event n, which the relay routes by
 	Params   []Param        // in PARAM order: the loop.param index
 	Remotes  []Remote       // in REMOTE order: the loop.in index
 	Emits    []Emit
@@ -38,6 +38,7 @@ type Remote struct {
 type Emit struct {
 	Node  string
 	Slot  int
+	Name  string // the telemetry key the device sends it under
 	Telem bool
 }
 
@@ -64,7 +65,9 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 	nodes := make([]loopfmt.Node, len(seq))
 	labels := make([]string, len(seq))
 	prefixes := make([]string, len(seq))
-	names := map[string]string{} // PARAM name → graph id
+	emitNames := make([]string, len(seq))
+	names := map[string]string{}     // PARAM name → graph id
+	emitted := map[string]string{} // emit name → graph id
 	for s, i := range seq {
 		gn := g.Nodes[i]
 		info := byName[gn.Type]
@@ -92,7 +95,12 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 				c.Remotes = append(c.Remotes, Remote{Index: len(c.Remotes), Node: gn.ID, Source: *l.src})
 			}
 		case loopfmt.OpEmitEvt, loopfmt.OpEmitTelem:
-			c.Emits = append(c.Emits, Emit{Node: gn.ID, Slot: s, Telem: info.Code == loopfmt.OpEmitTelem})
+			if other, dup := emitted[l.name]; dup && l.name != "" {
+				errs = append(errs, invalid(gn.ID, "name %q is also used by node %s", l.name, other))
+			}
+			emitted[l.name] = gn.ID
+			emitNames[s] = l.name
+			c.Emits = append(c.Emits, Emit{Node: gn.ID, Slot: s, Name: l.name, Telem: info.Code == loopfmt.OpEmitTelem})
 		}
 	}
 	if len(errs) > 0 {
@@ -114,7 +122,7 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 		}
 		return Compiled{}, errs
 	}
-	src, id, err := loopfmt.Generate(loopfmt.Program{Nodes: nodes, Labels: labels, Prefixes: prefixes, Namespace: "iot::loop::gen"})
+	src, id, err := loopfmt.Generate(loopfmt.Program{Nodes: nodes, Labels: labels, Prefixes: prefixes, Names: emitNames, Namespace: "iot::loop::gen"})
 	if err != nil {
 		return Compiled{}, fmt.Errorf("generate a validated loop: %w", err)
 	}

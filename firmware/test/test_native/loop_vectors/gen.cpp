@@ -34,7 +34,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0xEC15241D, 6, kNodes};
+const Meta kMeta = {0xF2204439, 6, kNodes, nullptr};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

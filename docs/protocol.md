@@ -137,7 +137,7 @@ Pin entry fields: `p` (pin number from the board profile), `m` (mode, [§5.1](#5
 
 `k` is `change` (digital level change) or `threshold` (analog value crossed a configured threshold). Devices MUST debounce digital inputs and MUST rate-limit events per pin ([§6.4](#64-rate-limits)).
 
-Loop events: `{"k":"loop","n":<node>,"v":<int>}` for an `EMIT_EVT` change, where `n` takes the place of `p`; `{"k":"loop_fault","r":"budget"|"assert"}` when a scan overran its 5 ms budget or the loop hit an assertion. Loop emits count against `events.max_rate`; faults do not. Servers MUST read `k` before `p`.
+Loop events: `{"k":"loop","n":<node>,"name":"<name>","v":<int>}` for an `EMIT_EVT` change, where `n` takes the place of `p` and `name` is the node's name, the telemetry key the server stores `v` under (a device MAY omit it; the server then stores `loop.<n>`); `{"k":"loop_fault","r":"budget"|"assert"}` when a scan overran its 5 ms budget or the loop hit an assertion. Loop emits count against `events.max_rate`; faults do not. Servers MUST read `k` before `p`.
 
 ### 3.5 `telem`
 
@@ -147,7 +147,7 @@ Loop events: `{"k":"loop","n":<node>,"v":<int>}` for an `EMIT_EVT` change, where
 
 `r` holds readings as key/value pairs; `h` holds health values. Keys under `sys.` are reserved for the server.
 
-An `EMIT_TELEM` node adds a reading `loop.<node>` to the regular report.
+An `EMIT_TELEM` node adds a reading keyed by its name to the regular report, or `loop.<node>` when it has none.
 
 The reference firmware sends `r` only: `adc.<pin>` with a fresh raw reading of every pin in `adc` mode, every `task.telemetry.period`, while connected. A board with no ADC pins sends no `telem`. Heap and uptime come in `stats`.
 

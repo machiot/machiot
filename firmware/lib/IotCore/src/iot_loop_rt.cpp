@@ -236,7 +236,8 @@ void LoopRuntime::scan(uint32_t nowMs) {
     }
     i2c_.queue(r);
     for (uint8_t i = 0; i < r.eventCount; ++i) {
-        push(LoopEvent{LoopEventKind::Emit, r.events[i].node, r.events[i].v, nullptr}, nowMs, true);
+        const uint8_t node = r.events[i].node;
+        push(LoopEvent{LoopEventKind::Emit, node, r.events[i].v, nullptr, loop::nameOf(kMeta, node)}, nowMs, true);
     }
 }
 
@@ -244,7 +245,7 @@ void LoopRuntime::fault(const char* r) {
     device_.failSafe();
     state_ = State::Fault;
     reason_ = r;
-    push(LoopEvent{LoopEventKind::Fault, 0, 0, r}, 0, false);
+    push(LoopEvent{LoopEventKind::Fault, 0, 0, r, nullptr}, 0, false);
 }
 
 // ponytail: one 1 s window for all loop emits against events.max_rate; per-node limits if one node floods
@@ -289,7 +290,8 @@ uint8_t LoopRuntime::telemetry(LoopReading* out, uint8_t cap) const {
         if (node < 0) {
             break;
         }
-        out[n++] = LoopReading{static_cast<uint8_t>(node), c_.telem[k]};
+        const uint8_t i = static_cast<uint8_t>(node);
+        out[n++] = LoopReading{i, c_.telem[k], loop::nameOf(kMeta, i)};
     }
     return n;
 }

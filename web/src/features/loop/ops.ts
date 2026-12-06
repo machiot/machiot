@@ -113,7 +113,7 @@ export const ops: Op[] = [
     { name: 'prefix', kind: 'text', required: false, max: 16 },
     { name: 'backlight', kind: 'enum', options: ['on', 'off'] },
   ]),
-  ...each(['EMIT_EVT', 'EMIT_TELEM'], 'Emit', [{ name: 'in', type: 'any' }], 'num'),
+  ...each(['EMIT_EVT', 'EMIT_TELEM'], 'Emit', [{ name: 'in', type: 'any' }], 'num', [{ name: 'name', kind: 'text', required: true }]),
 ]
 
 export const opByName: Record<string, Op> = Object.fromEntries(ops.map((o) => [o.name, o]))
