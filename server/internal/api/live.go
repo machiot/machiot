@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/coder/websocket"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/machiot/machiot/server/internal/httpserver"
 	"github.com/machiot/machiot/server/internal/live"
+	"github.com/machiot/machiot/server/internal/panels"
 	"github.com/machiot/machiot/server/internal/users"
 )
 
@@ -18,14 +20,14 @@ import (
 // client's credentials. A variable so tests can shorten it.
 var liveEvery = 30 * time.Second
 
-const maxFollow = 32 // one panel's devices; more is a client bug
+const maxFollow = panels.MaxFollow // one panel's devices; more is a client bug
 
 // liveEvents streams the caller's organisation's events as JSON text
 // messages. It never reads from the client.
 func liveEvents(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := session(r)
-		devs := r.URL.Query()["device"]
+		devs := slices.DeleteFunc(r.URL.Query()["device"], func(id string) bool { return id == "" }) // an empty id follows nothing
 		if len(devs) > maxFollow {
 			httpserver.WriteError(w, http.StatusBadRequest, "too_many_devices", fmt.Sprintf("follow at most %d devices", maxFollow))
 			return

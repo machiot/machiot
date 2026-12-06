@@ -49,6 +49,10 @@ func TestValidateRejects(t *testing.T) {
 		"value off-button": {`{"widgets":[{"id":"w1","type":"switch","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[{"device":"a","pin":1,"value":1}]}]}`, "only a button"},
 		"button no value":  {`{"widgets":[{"id":"w1","type":"button","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[{"device":"a","pin":1}]}]}`, "needs a value"},
 		"text targets":     {`{"widgets":[{"id":"w1","type":"text","layout":{"x":0,"y":0,"w":4,"h":2},"targets":[{"device":"a","pin":1}]}]}`, "no targets"},
+		"pwm off a pin":    {`{"widgets":[{"id":"w1","type":"button","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[{"device":"a","param":"speed","value":1,"pwm":true}]}]}`, "pwm needs a pin"},
+		"button value 2":   {`{"widgets":[{"id":"w1","type":"button","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[{"device":"a","pin":1,"value":2}]}]}`, "sends 0 or 1"},
+		"button value -1":  {`{"widgets":[{"id":"w1","type":"button","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[{"device":"a","pin":1,"value":-1}]}]}`, "sends 0 or 1"},
+		"pwm value 1001":   {`{"widgets":[{"id":"w1","type":"button","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[{"device":"a","pin":1,"value":1001,"pwm":true}]}]}`, "sends 0 to 1000"},
 		"negative pin":     {`{"widgets":[{"id":"w1","type":"value","layout":{"x":0,"y":0,"w":3,"h":2},"targets":[{"device":"a","pin":-1}]}]}`, "pin"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -70,5 +74,26 @@ func TestValidateWidgetCap(t *testing.T) {
 	}
 	if errs := Validate(d); len(errs) == 0 || !strings.Contains(errs.Error(), "at most") {
 		t.Fatalf("Validate = %v, want the widget cap", errs)
+	}
+}
+
+func TestValidateFollowCap(t *testing.T) {
+	var d Doc
+	for i := range MaxFollow + 1 {
+		d.Widgets = append(d.Widgets, Widget{ID: fmt.Sprintf("w%d", i), Type: "value", Layout: Layout{W: 2, H: 2, Y: i * 2},
+			Targets: []Target{{Device: fmt.Sprintf("d%d", i), Telemetry: "t"}}})
+	}
+	errs := Validate(d)
+	if len(errs) != 1 || errs[0].Widget != fmt.Sprintf("w%d", MaxFollow) || !strings.Contains(errs[0].Message, "telemetry from at most 32 devices per panel") {
+		t.Fatalf("Validate = %v, want the follow cap on the 33rd widget", errs)
+	}
+	// The same device on every widget counts once.
+	d.Widgets = d.Widgets[:0]
+	for i := range MaxFollow + 1 {
+		d.Widgets = append(d.Widgets, Widget{ID: fmt.Sprintf("w%d", i), Type: "value", Layout: Layout{W: 2, H: 2, Y: i * 2},
+			Targets: []Target{{Device: "same", Telemetry: "t"}}})
+	}
+	if errs := Validate(d); len(errs) != 0 {
+		t.Fatalf("Validate = %v, want none for one device", errs)
 	}
 }

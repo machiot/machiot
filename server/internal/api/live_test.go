@@ -126,6 +126,16 @@ func TestLiveFollowLimit(t *testing.T) {
 	}
 }
 
+// Empty device values follow nothing: they neither count toward the cap nor need telemetry:read.
+func TestLiveIgnoresEmptyDevice(t *testing.T) {
+	f := testAPI(t)
+	tok := f.token(t, users.Viewer, users.ScopeDevicesRead)
+	r := do(t, f.srv, http.MethodGet, "/api/v1/live?"+strings.Repeat("device=&", 40), tok, "")
+	if r.status != http.StatusUpgradeRequired {
+		t.Fatalf("40 empty devices = %d %v, want 426", r.status, r.body)
+	}
+}
+
 // Shutdown closes the stream with 1001 rather than cutting it.
 func TestLiveGoesAwayOnShutdown(t *testing.T) {
 	f := testAPI(t)

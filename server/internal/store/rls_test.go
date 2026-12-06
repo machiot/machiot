@@ -58,7 +58,7 @@ var seeds = map[string]string{
 	"device_i2c_devices":  `INSERT INTO device_i2c_devices (org_id, device_id, addr, driver) VALUES ('org-a', 'dev-a', 60, 'ssd1306')`,
 	"loops":               `INSERT INTO loops (device_id, org_id, graph) VALUES ('dev-a', 'org-a', '{}')`,
 	"deploys":             `INSERT INTO deploys (id, org_id, device_id, recipe, version) VALUES ('dep-a', 'org-a', 'dev-a', '{}', '1.0.0')`,
-		"panels":              `INSERT INTO panels (id, org_id, name, doc) VALUES ('pan-a', 'org-a', 'a', '{"widgets":[]}')`,
+	"panels":              `INSERT INTO panels (id, org_id, name, doc) VALUES ('pan-a', 'org-a', 'a', '{"widgets":[]}')`,
 	"loop_links":          `INSERT INTO loop_links (org_id, dst_device, remote_idx, src_device, src_kind, src_ref) VALUES ('org-a', 'dev-a', 0, 'dev-a', 'pin', '2')`,
 	"commands":            `INSERT INTO commands (id, org_id, device_id, name, args, exp) VALUES ('cmd-a', 'org-a', 'dev-a', 'ping', '{}', now() + interval '1 hour')`,
 	"users":               `INSERT INTO users (id, org_id, email, password_hash, role) VALUES ('user-a', 'org-a', 'a@example.com', 'x', 'owner')`,

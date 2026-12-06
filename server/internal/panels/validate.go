@@ -11,6 +11,9 @@ import (
 // MaxWidgets caps a panel; the 256 KiB body limit is the other bound.
 const MaxWidgets = 100
 
+// MaxFollow caps the distinct devices one panel streams telemetry from; the live socket refuses more.
+const MaxFollow = 32
+
 var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
 // Error is one problem in a doc, naming the widget it is on.
@@ -37,6 +40,7 @@ func Validate(d Doc) Errors {
 		return Errors{{Message: fmt.Sprintf("a panel holds at most %d widgets", MaxWidgets)}}
 	}
 	seen := map[string]bool{}
+	follow := map[string]bool{} // devices with a telemetry target
 	for _, w := range d.Widgets {
 		bad := func(format string, a ...any) {
 			errs = append(errs, Error{Widget: w.ID, Message: fmt.Sprintf(format, a...)})
@@ -86,8 +90,21 @@ func Validate(d Doc) Errors {
 				bad("target %d: pin must not be negative", i+1)
 			case w.Type != "button" && (t.Value != nil || t.PWM):
 				bad("target %d: only a button sends a fixed value", i+1)
+			case t.PWM && src[0] != "pin":
+				bad("target %d: pwm needs a pin source", i+1)
 			case w.Type == "button" && t.Value == nil:
 				bad("target %d needs a value to send", i+1)
+			// pin.write takes 0 or 1 and pwm.set a duty of 0..1000; a param keeps its own range.
+			case w.Type == "button" && src[0] == "pin" && !t.PWM && *t.Value != 0 && *t.Value != 1:
+				bad("target %d: a pin button sends 0 or 1", i+1)
+			case w.Type == "button" && src[0] == "pin" && t.PWM && (*t.Value < 0 || *t.Value > 1000):
+				bad("target %d: a pwm button sends 0 to 1000", i+1)
+			}
+			if t.Telemetry != "" && t.Device != "" && !follow[t.Device] {
+				follow[t.Device] = true
+				if len(follow) == MaxFollow+1 {
+					bad("telemetry from at most %d devices per panel", MaxFollow)
+				}
 			}
 		}
 	}

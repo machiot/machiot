@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/machiot/machiot/server/internal/users"
@@ -64,6 +65,16 @@ func TestPanelSaveErrors(t *testing.T) {
 	}
 	if r := do(t, f.srv, http.MethodPost, "/api/v1/panels", op, `{"name":""}`); r.status != http.StatusUnprocessableEntity || r.body["code"] != "invalid_panel" {
 		t.Fatalf("empty name = %d %v", r.status, r.body)
+	}
+}
+
+func TestPanelSaveBodyLimit(t *testing.T) {
+	f := testAPI(t)
+	op := f.token(t, users.Operator, users.ScopeDevicesRead, users.ScopeDevicesWrite)
+	id := do(t, f.srv, http.MethodPost, "/api/v1/panels", op, `{"name":"P"}`).body["id"].(string)
+	body := `{"name":"` + strings.Repeat("x", 256<<10) + `","version":1,"doc":{"widgets":[]}}`
+	if r := do(t, f.srv, http.MethodPut, "/api/v1/panels/"+id, op, body); r.status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("256 KiB+ save = %d %v, want 413", r.status, r.body)
 	}
 }
 
