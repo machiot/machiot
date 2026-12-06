@@ -23,36 +23,36 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | 400 | `invalid_email` | Email is not a valid address |
 | 400 | `invalid_role` | Role is not `owner`, `admin`, `operator` or `viewer` |
 | 400 | `weak_password` | Password is outside the 12 to 1,024 byte limit |
+| 400 | `too_many_devices` | `/api/v1/live` with more than 32 `device` parameters |
+| 400 | `invalid_totp` | The two-factor code is wrong |
+| 400 | `too_many_envelopes` | An HTTP poll sent more than `max_batch` envelopes |
+| 400 | `invalid_wait` | An HTTP poll `wait` that is not whole seconds in range |
 | 401 | `unauthenticated` | No or expired session or token |
+| 401 | `invalid_token` | A device presented a provisioning token that is unknown, used or expired |
+| 401 | `unauthorized` | A device's credentials are invalid (HTTP transport) |
 | 403 | `forbidden` | User's role is too low, or a user-management rule (the message says which) |
 | 403 | `insufficient_scope` | Token lacks the scope the endpoint needs |
 | 403 | `csrf_failed` | Cookie session write without the `X-CSRF-Token` header |
 | 403 | `totp_setup_required` | `auth.require_2fa` is on and your sign-in has no two-factor set up yet; set it up first |
 | 404 | `not_found` | No such device, command, user or token in your organisation, or no such path |
+| 405 | `method_not_allowed` | The path does not take that method |
 | 409 | `email_taken` | The email is already in use |
 | 409 | `owner_exists` | Adding a second owner; transfer ownership with `PATCH` instead |
 | 409 | `addr_taken` | An I²C device is already attached at that address |
-| 400 | `too_many_devices` | `/api/v1/live` with more than 32 `device` parameters |
 | 409 | `version_conflict` | A panel save on a stale `version`; `details.version` is the current one |
-| 422 | `invalid_panel` | A panel name, icon, order or document the server cannot use; `details.errors` lists `{widget, message}` |
+| 409 | `totp_conflict` | Two-factor is already on, or setup has not started |
+| 409 | `hello_required` | An HTTP device session sent traffic before a hello |
+| 409 | `session_closed` | The HTTP device session has ended; `message` says why |
 | 413 | `body_too_large` | Body over the endpoint's limit |
 | 415 | `unsupported_media_type` | Body not `application/json` |
+| 422 | `invalid_panel` | A panel name, icon, order or document the server cannot use; `details.errors` lists `{widget, message}` |
 | 422 | `unknown_board` | Board not in the board registry |
 | 422 | `invalid_bus` | I²C bus pins or speed not offered by the board, a missing `sda`, `scl` or `hz`, a bus pin with a desired mode other than `input`, or (DELETE) the saved loop uses the bus; `message` names it |
 | 422 | `device_mismatch` | A valid command the device cannot run: an `i2c.*` command with the bus off or on a board without one, a pin command on a bus pin, an `i2c.xfer` over the board's `max_xfer`, or a command envelope over its `max_envelope` |
 | 422 | `invalid_device` | I²C device address outside 8 to 119, a driver other than `ssd1306`, `hd44780`, `ads1115`, `ds3231` or `at24c32`, or a board without an I²C bus; `message` names it |
 | 422 | `invalid_text` | Too many lines, or a line too long: over 8 lines of 21 characters on an SSD1306, over 4 lines of 20 characters on an HD44780; `message` says which |
-| 429 | `rate_limited` | Over the request limit; see `Retry-After` |
-| 400 | `invalid_totp` | The two-factor code is wrong |
-| 409 | `totp_conflict` | Two-factor is already on, or setup has not started |
-| 401 | `invalid_token` | A device presented a provisioning token that is unknown, used or expired |
-| 401 | `unauthorized` | A device's credentials are invalid (HTTP transport) |
-| 405 | `method_not_allowed` | The path does not take that method |
 | 422 | `board_mismatch` | A device provisioning with a board other than the token's |
-| 400 | `too_many_envelopes` | An HTTP poll sent more than `max_batch` envelopes |
-| 400 | `invalid_wait` | An HTTP poll `wait` that is not whole seconds in range |
-| 409 | `hello_required` | An HTTP device session sent traffic before a hello |
-| 409 | `session_closed` | The HTTP device session has ended; `message` says why |
+| 429 | `rate_limited` | Over the request limit; see `Retry-After` |
 | 500 | `internal` | Server fault |
 | 503 | `unavailable` | The server is shutting down or cannot take the request now |
 
@@ -160,7 +160,7 @@ Org-shared pages of widgets. See [Panels](../panels.md) for the widget rules.
 | Method and path | Role and scope | Reply |
 |---|---|---|
 | `GET /api/v1/panels` | Viewer, `devices:read` | `200 {"panels": [PanelSummary]}` in sidebar order |
-| `POST /api/v1/panels` `{"name", "icon"}` | Operator, `devices:write` | `201 Panel`, empty |
+| `POST /api/v1/panels` `{"name", "icon"}` | Operator, `devices:write` | `201 Panel`, empty; sends a `panel` `upsert` event |
 | `PUT /api/v1/panels/order` `{"ids": [...]}` | Operator, `devices:write` | `204`. `ids` must list every panel once, else `422 invalid_panel` |
 | `GET /api/v1/panels/{id}` | Viewer, `devices:read` | `200 Panel` |
 | `PUT /api/v1/panels/{id}` `{"name", "icon", "doc", "version", "force"}` | Operator, `devices:write` | `200 Panel` with the new `version`. The body is at most 256 KiB |
