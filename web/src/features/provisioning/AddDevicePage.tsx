@@ -163,7 +163,7 @@ async function firmwareWhenReady(board: string) {
   }
 }
 
-const OTHER = '<other network: type its name>' // select value; longer than any SSID (32 bytes), so it never collides
+const OTHER = '<other network, not in this list: type its name>' // select value; longer than any SSID (32 bytes), so it never collides
 
 /** UsbSetup flashes the board over Web Serial and registers it in one go: token, firmware, Wi-Fi, server. */
 function UsbSetup({ board, name }: { board: Board; name: string }) {
@@ -176,7 +176,9 @@ function UsbSetup({ board, name }: { board: Board; name: string }) {
   const wifi = useQuery({ queryKey: ['wifi-networks'], queryFn: listWifiNetworks, enabled: canFlash })
   const networks = wifi.data ?? []
   const [other, setOther] = useState(false) // picked "Other network…" in the scanned list
-  const typing = other || networks.length === 0
+  // Also type when the name isn't listed (typed before the scan came back, or gone from a rescan),
+  // so the select never shows a network other than the one that gets flashed.
+  const typing = other || networks.length === 0 || (ssid !== '' && !networks.includes(ssid))
   const [fetching, setFetching] = useState(false)
   // Desktop mode: what the server is downloading or building for this firmware, as bars.
   const tasks = useQuery({ ...desktopTasksQuery(fetching ? 1000 : false), enabled: fetching })
