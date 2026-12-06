@@ -32,7 +32,7 @@ func CHeader() []byte {
 		v    uint8
 	}{
 		{"PullMask", FlagPullMask}, {"PullUp", FlagPullUp}, {"PullDown", FlagPullDown},
-		{"Up", FlagUp}, {"Down", FlagDown}, {"Fallback", FlagFallback}, {"Raw", FlagRaw},
+		{"Up", FlagUp}, {"Down", FlagDown}, {"Fallback", FlagFallback}, {"Raw", FlagRaw}, {"Backlight", FlagBacklight},
 	} {
 		fmt.Fprintf(&b, "constexpr uint8_t kFlag%s = 0x%02X;\n", f.name, f.v)
 	}
