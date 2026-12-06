@@ -41,10 +41,12 @@ export function Button({ widget, editing }: WidgetProps) {
     : { onClick: () => void c.send(values) }
   return (
     <WidgetFrame widget={widget} status={{ ...c.status, labels }}>
-      <UiButton className="w-full" disabled={!!c.blocked} {...hold}>
-        {opt(widget, 'label', widget.title || 'Press')}
-      </UiButton>
-      {c.blocked && <p className="text-xs text-muted-foreground">{c.blocked}</p>}
+      <div className="flex h-full flex-col items-center justify-center gap-2">
+        <UiButton className="w-full" disabled={!!c.blocked} {...hold}>
+          {opt(widget, 'label', widget.title || 'Press')}
+        </UiButton>
+        {c.blocked && <p className="text-sm text-muted-foreground">{c.blocked}</p>}
+      </div>
       {c.dialog}
     </WidgetFrame>
   )

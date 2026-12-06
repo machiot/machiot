@@ -21,11 +21,18 @@ export function SliderWidget({ widget, editing }: WidgetProps) {
   const settled = held && !failed ? held.v : shown
   return (
     <WidgetFrame widget={widget} status={{ ...c.status, labels }}>
-      <Slider thumbLabel={widget.title || 'Slider'} min={min} max={max} step={opt(widget, 'step', 10)}
-        value={drag ?? settled ?? min} disabled={!!c.blocked}
-        onValueChange={(v) => setDrag(v as number)}
-        onValueCommitted={(v) => { setDrag(undefined); setHeld({ v: v as number, from: shown }); void c.send(widget.targets.map(() => v as number)) }} />
-      <p className="text-xs text-muted-foreground">{settled === undefined ? 'mixed' : settled}{c.blocked ? ` · ${c.blocked}` : ''}</p>
+      <div className="flex h-full flex-col justify-center gap-2">
+        <Slider thumbLabel={widget.title || 'Slider'} min={min} max={max} step={opt(widget, 'step', 10)}
+          value={drag ?? settled ?? min} disabled={!!c.blocked}
+          onValueChange={(v) => setDrag(v as number)}
+          onValueCommitted={(v) => { setDrag(undefined); setHeld({ v: v as number, from: shown }); void c.send(widget.targets.map(() => v as number)) }} />
+        <p className="text-center">
+          {settled === undefined
+            ? <span className="text-sm text-muted-foreground">mixed</span>
+            : <span className="text-xl font-medium tabular-nums">{drag ?? settled}</span>}
+          {c.blocked && <span className="block text-sm text-muted-foreground">{c.blocked}</span>}
+        </p>
+      </div>
       {c.dialog}
     </WidgetFrame>
   )

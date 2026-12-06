@@ -23,6 +23,29 @@ it('a value widget shows each target and dims an offline device', async () => {
   expect(screen.getByRole('button', { name: 'Status: Offline' })).toBeInTheDocument()
 })
 
+it('a value with one source shows the value large with its source under it', async () => {
+  mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: [{ ...device, id: 'd1', name: 'Pump', online: true }] }),
+    'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(34, { reported_mode: 'input', reported_value: 7 })] }),
+  })
+  wrap(<Value editing={false} widget={{ id: 'w1', type: 'value', title: 'Level', layout: { x: 0, y: 0, w: 3, h: 2 },
+    targets: [{ device: 'd1', pin: 34 }], options: { unit: 'cm' } }} />)
+  expect(await screen.findByText('7.0')).toHaveClass('text-3xl')
+  expect(screen.getByText('Pump · pin 34')).toBeInTheDocument()
+  expect(screen.queryByRole('list')).not.toBeInTheDocument()
+})
+
+it('an LED with one source shows one large LED with its source under it', async () => {
+  mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: [{ ...device, id: 'd1', name: 'Pump', online: true }] }),
+    'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(2, { reported_mode: 'output', reported_value: 1 })] }),
+  })
+  wrap(<Led editing={false} widget={{ id: 'w1', type: 'led', title: 'Run', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 2 }] }} />)
+  expect(await screen.findByText('on')).toBeInTheDocument()
+  expect(screen.getByText('Pump · pin 2')).toBeInTheDocument()
+  expect(screen.queryByRole('list')).not.toBeInTheDocument()
+})
+
 it('a gauge shows the reported value with its decimals, also in its label', async () => {
   mockApi({
     'GET /api/v1/devices': () => json(200, { devices: [{ ...device, id: 'd1', name: 'Pump', online: true }] }),
@@ -30,7 +53,7 @@ it('a gauge shows the reported value with its decimals, also in its label', asyn
   })
   wrap(<Gauge editing={false} widget={{ id: 'w1', type: 'gauge', title: 'Level', layout: { x: 0, y: 0, w: 3, h: 3 },
     targets: [{ device: 'd1', pin: 34 }], options: { unit: 'cm' } }} />)
-  expect(await screen.findByText('7.0 cm')).toBeInTheDocument()
+  expect(await screen.findByText((_, el) => el?.tagName === 'FIGCAPTION' && el.textContent === '7.0 cm')).toBeInTheDocument()
   expect(screen.getByRole('img', { name: 'Pump · pin 34: 7.0 cm' })).toBeInTheDocument()
 })
 

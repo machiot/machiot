@@ -27,7 +27,7 @@ export function Status({ widget }: WidgetProps) {
   const labels = useLabels(widget.targets)
   return (
     <WidgetFrame widget={widget} status={{ ...s, labels }}>
-      <ul className="space-y-1 text-sm">{widget.targets.map((t, i) => <DeviceRow key={i} t={t} />)}</ul>
+      <ul className="space-y-1 text-base">{widget.targets.map((t, i) => <DeviceRow key={i} t={t} />)}</ul>
     </WidgetFrame>
   )
 }
