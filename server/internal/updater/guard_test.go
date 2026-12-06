@@ -103,26 +103,21 @@ func TestStartLoop(t *testing.T) {
 	ReleasesURL, startDelay = srv.URL, time.Millisecond
 
 	off := New(Options{Enabled: false, CheckEvery: 5 * time.Millisecond})
-	off.StartLoop(context.Background())
+	<-off.StartLoop(context.Background()) // closed at once: no loop
 
 	svc := New(Options{Enabled: true, CheckEvery: 5 * time.Millisecond, CurrentVersion: "0.1.0"})
 	ctx, cancel := context.WithCancel(context.Background())
-	svc.StartLoop(ctx)
+	done := svc.StartLoop(ctx)
 	deadline := time.Now().Add(5 * time.Second)
 	for hits.Load() < 3 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	cancel()
+	<-done // the loop has stopped: no check in flight, and the deferred restore races nothing
 	if hits.Load() < 3 {
 		t.Fatalf("checks = %d, want the first and periodic ones", hits.Load())
 	}
-	// A periodic check may still be in flight (state checking): after cancel it ends, as an error.
-	st := svc.Status()
-	for st.State == StateChecking && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-		st = svc.Status()
-	}
-	if st.State != StateError || st.CheckedAt == nil {
+	if st := svc.Status(); st.State != StateError || st.CheckedAt == nil {
 		t.Fatalf("an empty release list is an error: %+v", st)
 	}
 }

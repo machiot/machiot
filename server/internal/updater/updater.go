@@ -145,11 +145,15 @@ func (s *Service) Close() {
 var startDelay = 2 * time.Second
 
 // StartLoop starts the initial and periodic GitHub release check when Enabled.
-func (s *Service) StartLoop(ctx context.Context) {
+// The returned channel closes once the loop has stopped (at once when disabled).
+func (s *Service) StartLoop(ctx context.Context) <-chan struct{} {
+	done := make(chan struct{})
 	if !s.opts.Enabled {
-		return
+		close(done)
+		return done
 	}
 	go func() {
+		defer close(done)
 		// Brief delay so startup tasks (Postgres/TLS) settle first.
 		select {
 		case <-time.After(startDelay):
@@ -169,6 +173,7 @@ func (s *Service) StartLoop(ctx context.Context) {
 			}
 		}
 	}()
+	return done
 }
 
 // Status returns a snapshot of the current update state.
