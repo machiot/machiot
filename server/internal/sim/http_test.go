@@ -66,17 +66,22 @@ func pauseThenEmpty(w http.ResponseWriter, r *http.Request) {
 // A hello that replaces the session while a poll is open is not a reason for
 // another hello: the sender already started the new session.
 func TestPollDoesNotRehelloAfterOwnHello(t *testing.T) {
-	var sent, pollAnswered atomic.Bool
+	var sent, polling, pollAnswered atomic.Bool
 	var hellos atomic.Int32
 	s := startFake(t, &hellos,
 		func(w http.ResponseWriter, _ *http.Request) { // the first uplink gets 409: start a new session
 			if sent.CompareAndSwap(false, true) {
+				// Only once a poll is open, so the new hello lands while it waits.
+				for deadline := time.Now().Add(5 * time.Second); !polling.Load() && time.Now().Before(deadline); {
+					time.Sleep(time.Millisecond)
+				}
 				answer(w, http.StatusConflict, `{"code":"hello_required","message":"start the session with a hello","details":{}}`)
 				return
 			}
 			_, _ = w.Write([]byte("[]"))
 		},
 		func(w http.ResponseWriter, r *http.Request) { // the first poll: wait for the new hello, then 409
+			polling.Store(true)
 			deadline := time.Now().Add(5 * time.Second)
 			for hellos.Load() < 2 && time.Now().Before(deadline) {
 				time.Sleep(5 * time.Millisecond)
