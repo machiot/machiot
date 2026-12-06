@@ -120,25 +120,25 @@ func emitDispStateFields(busCount int) string {
 	if busCount == 0 {
 		return ""
 	}
-	return fmt.Sprintf("    DispBus dispBus[%d];\n    uint8_t dispActive;\n", busCount)
+	return fmt.Sprintf("    DispBus dispBus[%d];\n    uint8_t dispActive;\n    uint8_t dispYield;\n", busCount)
 }
 
 func dispNodeExpr(sp dispSpec) string {
 	if sp.driver == I2CDispHD44780 {
 		return fmt.Sprintf(
-			"dispRun(s.n%d, s.dispBus[%d], s.dispActive, %dU, in, c.out, %s, "+
+			"dispRun(s.n%d, s.dispBus[%d], s.dispActive, s.dispYield, %dU, 0x%02XU, in, c.out, %s, "+
 				"[](DispBus& b, ScanResult& o) { lcdInit(b, o, 0x%02XU, 0x%02XU); }, "+
 				"[](DispNode& d, ScanResult& o) { return lcdStep(d, o, 0x%02XU, 0x%02XU, 0x%02XU, kDispPre%d, %dU); })",
-			sp.slot, sp.busIdx, sp.slot+1, "%s",
+			sp.slot, sp.busIdx, sp.slot+1, sp.addr, "%s",
 			sp.addr, sp.backlight,
 			sp.addr, hd44780RowAddr[sp.line], sp.backlight, sp.slot, len(sp.prefix),
 		)
 	}
 	return fmt.Sprintf(
-		"dispRun(s.n%d, s.dispBus[%d], s.dispActive, %dU, in, c.out, %s, "+
+		"dispRun(s.n%d, s.dispBus[%d], s.dispActive, s.dispYield, %dU, 0x%02XU, in, c.out, %s, "+
 			"[](DispBus& b, ScanResult& o) { oledInit(b, o, 0x%02XU); }, "+
 			"[](DispNode& d, ScanResult& o) { return oledStep(d, o, 0x%02XU, %dU, kDispPre%d, %dU); })",
-		sp.slot, sp.busIdx, sp.slot+1, "%s",
+		sp.slot, sp.busIdx, sp.slot+1, sp.addr, "%s",
 		sp.addr,
 		sp.addr, sp.line, sp.slot, len(sp.prefix),
 	)
@@ -147,7 +147,14 @@ func dispNodeExpr(sp dispSpec) string {
 const dispCommonHelpers = `struct DispBus {
     uint8_t initStep;
     bool inited;
+    bool armed;   // the power-up wait has started
+    uint32_t at;  // when it was armed or last sent an init packet
 };
+
+// HD44780 needs >40 ms after power-up, >4.1 ms after the first init nibble and 1.52 ms after clear;
+// the scan period may be shorter, so the waits are timed.
+constexpr uint32_t kDispPowerUpMs = 50U;
+constexpr uint32_t kDispGapMs = 5U;
 
 struct DispNode {
     int32_t target;
@@ -178,9 +185,19 @@ uint8_t dispFmtInt(int32_t v, uint8_t* out) {
     return n;
 }
 
+// active: the node drawing or starting a display (one packet sequence at a time); yield: the node that
+// finished drawing last, which lets the others go first for one scan.
 template <typename InitFn, typename StepFn>
-int32_t dispRun(DispNode& d, DispBus& bus, uint8_t& active, uint8_t id, const Inputs& in,
-                ScanResult& out, int32_t val, InitFn initFn, StepFn stepFn) {
+int32_t dispRun(DispNode& d, DispBus& bus, uint8_t& active, uint8_t& yield, uint8_t id, uint8_t addr,
+                const Inputs& in, ScanResult& out, int32_t val, InitFn initFn, StepFn stepFn) {
+    if (in.i2cNack == addr) {  // the display did not answer: start it over when it is back
+        bus = DispBus{};
+        d.drawn = false;
+        d.step = 0U;
+        if (active == id) {
+            active = 0U;
+        }
+    }
     if (!d.drawn || d.target != val) {
         d.target = val;
         d.dirty = (!d.drawn || d.target != d.shown || d.step > 0U);
@@ -188,20 +205,36 @@ int32_t dispRun(DispNode& d, DispBus& bus, uint8_t& active, uint8_t id, const In
     if (!in.i2cReady || out.raw.len != 0U) {
         return val;
     }
+    if (yield == id) {
+        yield = 0U;
+        if (active == 0U) {
+            return val;
+        }
+    }
     if (!bus.inited) {
         if (active == 0U || active == id) {
             active = id;
+            if (!bus.armed) {
+                bus.armed = true;
+                bus.at = in.nowMs;
+                return val;
+            }
+            if (in.nowMs - bus.at < (bus.initStep == 0U ? kDispPowerUpMs : kDispGapMs)) {
+                return val;
+            }
             initFn(bus, out);
+            bus.at = in.nowMs;
             if (bus.inited) {
                 active = 0U;
             }
         }
         return val;
     }
-    if (d.dirty && (active == 0U || active == id)) {
+    if (d.dirty && (active == 0U || active == id) && in.nowMs - bus.at >= kDispGapMs) {
         active = id;
         if (stepFn(d, out)) {
             active = 0U;
+            yield = id;
         }
     }
     return val;

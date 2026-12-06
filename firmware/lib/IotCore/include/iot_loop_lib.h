@@ -27,6 +27,7 @@ struct Inputs {
     uint8_t fired[kMaxNodes];  // T_EDGE, T_THRESH: the sampler's kFiredUp | kFiredDown since the last scan
     bool ok[kMaxNodes];        // I2C_RD: its last read succeeded (value[] holds the last good reading)
     bool i2cReady;             // LoopI2c can accept one raw I2C write (bus running and none pending)
+    uint8_t i2cNack;           // the address whose raw write nacked in this service and was dropped; 0 when none
 };
 
 // An output change for the caller to apply through Device.

@@ -145,6 +145,7 @@ func (v *validator) params(i int, nd Node, info OpInfo) {
 		}
 	case OpI2cDisp:
 		v.dispTarget(i, nd)
+		v.dispBacklight(i, nd)
 	case OpDout:
 		if nd.P[1] != 0 && nd.P[1] != 1 {
 			v.fail(i, "fail-safe level must be 0 or 1")
@@ -215,6 +216,24 @@ func (v *validator) dispTarget(i int, nd Node) {
 		v.failR(i, "out_of_range", "HD44780 line %d is outside 0..3", line)
 	case drv == I2CDispSSD1306 && line > 7:
 		v.failR(i, "out_of_range", "SSD1306 line %d is outside 0..7", line)
+	}
+}
+
+// dispBacklight checks that an HD44780 node's backlight matches the earlier nodes on the same LCD:
+// the backlight is one setting for the whole display.
+func (v *validator) dispBacklight(i int, nd Node) {
+	addr, drv, _ := UnpackI2CDisp(nd.P[0])
+	if drv != I2CDispHD44780 {
+		return
+	}
+	for j, prev := range v.nodes[:i] {
+		pa, pd, _ := UnpackI2CDisp(prev.P[0])
+		if prev.Op == OpI2cDisp && pd == drv && pa == addr {
+			if (prev.Flags^nd.Flags)&FlagBacklight != 0 {
+				v.fail(i, "backlight must match node %d on the same LCD at 0x%02x", j, addr)
+			}
+			return
+		}
 	}
 }
 

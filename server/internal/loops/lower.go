@@ -86,6 +86,10 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 		nd.P[0] = loopfmt.PackI2CDisp(uint8(addr), drv, uint8(line))
 		nd.Flags = []uint8{loopfmt.FlagBacklight, 0}[r.word("backlight", "on", "on", "off")]
 		l.prefix = r.prefix()
+		if drv == loopfmt.I2CDispHD44780 && strings.ContainsAny(l.prefix, `\~`) {
+			// the common A00 character ROM shows them as ¥ and →
+			r.fail("invalid", `param prefix cannot use \ or ~ on an HD44780 LCD`)
+		}
 	}
 	r.leftover(gn.Type)
 	l.node = nd

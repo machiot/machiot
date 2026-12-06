@@ -99,6 +99,8 @@ func TestLowerErrors(t *testing.T) {
 		{"I2C_DISP", `{"addr":39,"driver":"nope"}`, []string{"n|invalid|param driver must be one of hd44780, ssd1306"}},
 		{"I2C_DISP", `{"addr":39,"prefix":"12345678901234567"}`, []string{"n|out_of_range|param prefix must be at most 16 characters"}},
 		{"I2C_DISP", `{"addr":39,"prefix":"é"}`, []string{"n|invalid|param prefix must use printable ASCII"}},
+		{"I2C_DISP", `{"addr":39,"prefix":"C:\\"}`, []string{`n|invalid|param prefix cannot use \ or ~ on an HD44780 LCD`}},
+		{"I2C_DISP", `{"addr":60,"driver":"ssd1306","prefix":"a~b"}`, nil},
 	}
 	for _, tc := range cases {
 		_, es := lowerJSON(t, tc.typ, tc.params)

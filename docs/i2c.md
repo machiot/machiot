@@ -64,6 +64,14 @@ nodes in the **I2C** group of the palette.
   HD44780 LCD (PCF8574 backpack, `0x27`) or SSD1306 OLED (`0x3C`). The display packet sequence is generated
   into that loop's compiled source (`loop_gen.cpp`) and sent as raw I2C writes; `IotCore` itself ships no
   display firmware.
+  - SSD1306: only the 128x64 panel. A 128x32 one shows stretched text and no lines 4–7.
+  - HD44780: nodes on the same LCD must set the same `backlight`. A prefix cannot use `\` or `~`: the LCD
+    shows them as ¥ and →.
+  - A display starts 50 ms after the loop, with 5 ms between its set-up steps. Several display nodes take
+    turns drawing. A display that misses a packet (unplugged, powered off) is set up again from scratch as soon as
+    it answers. A display that was off while its value did not change is not noticed until the next change.
+  - A display packet takes up to ~3.3 ms at 100 kHz, so a scan that sends one does one read and no writes
+    besides, and display packets and pending writes take turns.
 
 Type the address and register in hex: `48` is 0x48, `27` is 0x27, `3C` is 0x3C. `mode` `raw` is for chips without registers, such as the
 PCF8574. It sends no register byte, and `reg` must be 0.

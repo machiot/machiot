@@ -13,7 +13,14 @@ constexpr Node kNodes[3] = {
 struct DispBus {
     uint8_t initStep;
     bool inited;
+    bool armed;   // the power-up wait has started
+    uint32_t at;  // when it was armed or last sent an init packet
 };
+
+// HD44780 needs >40 ms after power-up, >4.1 ms after the first init nibble and 1.52 ms after clear;
+// the scan period may be shorter, so the waits are timed.
+constexpr uint32_t kDispPowerUpMs = 50U;
+constexpr uint32_t kDispGapMs = 5U;
 
 struct DispNode {
     int32_t target;
@@ -44,9 +51,19 @@ uint8_t dispFmtInt(int32_t v, uint8_t* out) {
     return n;
 }
 
+// active: the node drawing or starting a display (one packet sequence at a time); yield: the node that
+// finished drawing last, which lets the others go first for one scan.
 template <typename InitFn, typename StepFn>
-int32_t dispRun(DispNode& d, DispBus& bus, uint8_t& active, uint8_t id, const Inputs& in,
-                ScanResult& out, int32_t val, InitFn initFn, StepFn stepFn) {
+int32_t dispRun(DispNode& d, DispBus& bus, uint8_t& active, uint8_t& yield, uint8_t id, uint8_t addr,
+                const Inputs& in, ScanResult& out, int32_t val, InitFn initFn, StepFn stepFn) {
+    if (in.i2cNack == addr) {  // the display did not answer: start it over when it is back
+        bus = DispBus{};
+        d.drawn = false;
+        d.step = 0U;
+        if (active == id) {
+            active = 0U;
+        }
+    }
     if (!d.drawn || d.target != val) {
         d.target = val;
         d.dirty = (!d.drawn || d.target != d.shown || d.step > 0U);
@@ -54,20 +71,36 @@ int32_t dispRun(DispNode& d, DispBus& bus, uint8_t& active, uint8_t id, const In
     if (!in.i2cReady || out.raw.len != 0U) {
         return val;
     }
+    if (yield == id) {
+        yield = 0U;
+        if (active == 0U) {
+            return val;
+        }
+    }
     if (!bus.inited) {
         if (active == 0U || active == id) {
             active = id;
+            if (!bus.armed) {
+                bus.armed = true;
+                bus.at = in.nowMs;
+                return val;
+            }
+            if (in.nowMs - bus.at < (bus.initStep == 0U ? kDispPowerUpMs : kDispGapMs)) {
+                return val;
+            }
             initFn(bus, out);
+            bus.at = in.nowMs;
             if (bus.inited) {
                 active = 0U;
             }
         }
         return val;
     }
-    if (d.dirty && (active == 0U || active == id)) {
+    if (d.dirty && (active == 0U || active == id) && in.nowMs - bus.at >= kDispGapMs) {
         active = id;
         if (stepFn(d, out)) {
             active = 0U;
+            yield = id;
         }
     }
     return val;
@@ -273,6 +306,7 @@ constexpr uint8_t kDispPre2[1] = {0x00U};
 struct State {
     DispBus dispBus[2];
     uint8_t dispActive;
+    uint8_t dispYield;
     DispNode n1;
     DispNode n2;
 };
@@ -283,14 +317,14 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)s;
     (void)in;
     const int32_t n0 = 42; trace(c, 0, n0);  // CONST
-    const int32_t n1 = dispRun(s.n1, s.dispBus[0], s.dispActive, 2U, in, c.out, n0, [](DispBus& b, ScanResult& o) { lcdInit(b, o, 0x27U, 0x08U); }, [](DispNode& d, ScanResult& o) { return lcdStep(d, o, 0x27U, 0x00U, 0x08U, kDispPre1, 0U); }); trace(c, 1, n1);  // I2C_DISP
-    const int32_t n2 = dispRun(s.n2, s.dispBus[1], s.dispActive, 3U, in, c.out, n0, [](DispBus& b, ScanResult& o) { oledInit(b, o, 0x3CU); }, [](DispNode& d, ScanResult& o) { return oledStep(d, o, 0x3CU, 0U, kDispPre2, 0U); }); trace(c, 2, n2);  // I2C_DISP
+    const int32_t n1 = dispRun(s.n1, s.dispBus[0], s.dispActive, s.dispYield, 2U, 0x27U, in, c.out, n0, [](DispBus& b, ScanResult& o) { lcdInit(b, o, 0x27U, 0x08U); }, [](DispNode& d, ScanResult& o) { return lcdStep(d, o, 0x27U, 0x00U, 0x08U, kDispPre1, 0U); }); trace(c, 1, n1);  // I2C_DISP
+    const int32_t n2 = dispRun(s.n2, s.dispBus[1], s.dispActive, s.dispYield, 3U, 0x3CU, in, c.out, n0, [](DispBus& b, ScanResult& o) { oledInit(b, o, 0x3CU); }, [](DispNode& d, ScanResult& o) { return oledStep(d, o, 0x3CU, 0U, kDispPre2, 0U); }); trace(c, 2, n2);  // I2C_DISP
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x747C188C, 3, kNodes};
+const Meta kMeta = {0xE53AE71F, 3, kNodes};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

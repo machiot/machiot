@@ -34,37 +34,41 @@ void LoopI2c::start() {
     }
 }
 
-void LoopI2c::serviceRaw(uint8_t& budget, uint8_t& writes, bool& busError) {
-    if (!rawPending_ || writes == 0U) {
-        return;
-    }
-    --budget;
-    --writes;
-    const I2cResult r = device_.loopI2c(raw_.addr, raw_.data, raw_.len, nullptr, 0U);
-    if (r == I2cResult::Ok) {
-        rawPending_ = false;
-        raw_.len = 0U;
-    } else if (r == I2cResult::BusError) {
-        budget = 0U;
-        writes = 0U;
-        busError = true;
-    }
-}
-
 void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
     uint8_t budget = device_.i2cBus().running() ? kLoopI2cPerScan : 0U;
     bool busError = false;
     bool anyRead = false;
+    bool anyWrite = false;
     for (uint8_t k = 0; k < count_; ++k) {
         slot_[k].got = false;
         anyRead = anyRead || slot_[k].kind == Kind::Read;
+        anyWrite = anyWrite || (slot_[k].kind == Kind::Write && slot_[k].pending);
     }
     // Writes take turns and leave one transaction for the reads, so nacking writes starve neither the reads
     // nor the writes after them.
     // ponytail: a nacked write retries every scan until it acks or a newer value replaces it; add backoff if
     // a missing chip slows the reads
     uint8_t writes = (anyRead && budget > 0U) ? static_cast<uint8_t>(budget - 1U) : budget;
-    serviceRaw(budget, writes, busError);
+    in.i2cNack = 0U;
+    // A raw write takes up to ~3.3 ms at 100 kHz: it leaves one short read in kLoopBudgetUs and no writes, and
+    // skips a scan after one it sent while I2C_WR writes wait, so a busy display starves neither.
+    const bool sendRaw = rawPending_ && budget > 0U && !(rawLast_ && anyWrite);
+    rawLast_ = sendRaw;
+    if (sendRaw) {
+        const I2cResult r = device_.loopI2c(raw_.addr, raw_.data, raw_.len, nullptr, 0U);
+        writes = 0U;
+        if (r == I2cResult::BusError) {
+            budget = 0U;
+            busError = true;
+        } else {
+            if (r == I2cResult::Nack) {
+                in.i2cNack = raw_.addr;  // the display is gone: drop the packet, the loop starts it over
+            }
+            rawPending_ = false;
+            raw_.len = 0U;
+            budget = anyRead ? 1U : 0U;
+        }
+    }
     const uint8_t wbase = wnext_;
     for (uint8_t j = 0; j < count_ && writes > 0U; ++j) {
         const uint8_t k = static_cast<uint8_t>((wbase + j) % count_);

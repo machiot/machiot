@@ -165,6 +165,8 @@ func TestGenerateI2CDisp(t *testing.T) {
 	for _, want := range []string{
 		"DispBus dispBus[2];",
 		"uint8_t dispActive;",
+		"uint8_t dispYield;",
+		"dispRun(s.n1, s.dispBus[0], s.dispActive, s.dispYield, 2U, 0x27U, in, c.out, n0,",
 		"DispNode n1;",
 		"DispNode n2;",
 		"void lcdInit(",

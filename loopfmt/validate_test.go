@@ -250,6 +250,12 @@ func TestValidateI2C(t *testing.T) {
 			[]string{"node 1: SSD1306 line 8 is outside 0..7"}},
 		{"disp reserved bits", []Node{c, n(OpI2cDisp, 0, 0x27|1<<16, 0, 0)},
 			[]string{"node 1: target bits 7 and 16-31 must be 0"}},
+		{"disp lcd backlight differs", []Node{c, n(OpI2cDisp, FlagBacklight, PackI2CDisp(0x27, I2CDispHD44780, 0), 0, 0),
+			n(OpI2cDisp, 0, PackI2CDisp(0x27, I2CDispHD44780, 1), 0, 0)},
+			[]string{"node 2: backlight must match node 1 on the same LCD at 0x27"}},
+		{"disp backlight per LCD", []Node{c, n(OpI2cDisp, FlagBacklight, PackI2CDisp(0x27, I2CDispHD44780, 0), 0, 0),
+			n(OpI2cDisp, 0, PackI2CDisp(0x26, I2CDispHD44780, 0), 0, 0),
+			n(OpI2cDisp, 0, PackI2CDisp(0x3C, I2CDispSSD1306, 0), 0, 0)}, nil},
 	})
 	// Without I2C nodes the bus pins are ordinary pins.
 	runCases(t, []vcase{{"pin 21 without I2C", []Node{n(OpDin, 0, 21, 0)}, nil}})
