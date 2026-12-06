@@ -438,6 +438,37 @@ func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 	})
 }
 
+// maxLivePerIP caps open public live sockets per client IP.
+const maxLivePerIP = 5
+
+// connCap counts open public sockets per IP.
+// ponytail: in memory per process; several replicas each allow maxLivePerIP.
+type connCap struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (c *connCap) acquire(ip string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.n[ip] >= maxLivePerIP {
+		return false
+	}
+	if c.n == nil {
+		c.n = map[string]int{}
+	}
+	c.n[ip]++
+	return true
+}
+
+func (c *connCap) release(ip string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.n[ip]--; c.n[ip] <= 0 {
+		delete(c.n, ip)
+	}
+}
+
 // liveValue is one ref's current value. V is nil until the device has reported one;
 // presence and loop targets are 1 (online, running) or 0.
 type liveValue struct {
@@ -557,8 +588,18 @@ func writeFrame(ctx context.Context, c *websocket.Conn, vals map[string]liveValu
 
 // livePublicPanel streams the visitor's refs only. A change to the panel, its sharing or the
 // visitor's cookie closes the socket with 1008; the page then refetches the panel and reconnects.
-func livePublicPanel(d Deps) http.Handler {
+func livePublicPanel(d Deps, reads *httpserver.Limiter, conns *connCap) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := httpserver.ClientIP(r.Context())
+		if !reads.Take(ip, time.Now()) {
+			reads.Refuse(w)
+			return
+		}
+		if !conns.acquire(ip) {
+			httpserver.WriteError(w, http.StatusTooManyRequests, "too_many_connections", "too many open live connections")
+			return
+		}
+		defer conns.release(ip)
 		sh, open, ok := shared(w, r, d)
 		if !ok {
 			return
@@ -585,6 +626,7 @@ func livePublicPanel(d Deps) http.Handler {
 			for dev, rts := range byDev {
 				if err := deviceValues(ctx, d, sh.OrgID, dev, rts, vals); err != nil {
 					d.Log.Error("public live", "err", err)
+					c.Close(websocket.StatusInternalError, "try again")
 					return false
 				}
 			}
@@ -621,6 +663,7 @@ func livePublicPanel(d Deps) http.Handler {
 						vals = map[string]liveValue{}
 						if err := deviceValues(ctx, d, sh.OrgID, e.DeviceID, rts, vals); err != nil {
 							d.Log.Error("public live", "err", err)
+							c.Close(websocket.StatusInternalError, "try again")
 							return
 						}
 					}
@@ -648,8 +691,12 @@ var chartRanges = map[string]time.Duration{
 
 // seriesPublicPanel serves one allowed chart over its own range option (default 1h), raw up to
 // 15 minutes and about 240 buckets beyond, like the web app's stepFor.
-func seriesPublicPanel(d Deps) http.Handler {
+func seriesPublicPanel(d Deps, reads *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !reads.Take(httpserver.ClientIP(r.Context()), time.Now()) {
+			reads.Refuse(w)
+			return
+		}
 		sh, open, ok := shared(w, r, d)
 		if !ok {
 			return

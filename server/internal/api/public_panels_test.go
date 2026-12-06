@@ -501,6 +501,74 @@ func TestPublicLive(t *testing.T) {
 	}
 }
 
+// ipServer serves the public read handlers with the client IP taken from the X-Test-IP header.
+func ipServer(t *testing.T, f *fixture, reads *httpserver.Limiter) *httptest.Server {
+	t.Helper()
+	rt := chi.NewRouter()
+	rt.Method(http.MethodGet, "/live/{token}", livePublicPanel(f.deps, reads, &connCap{}))
+	rt.Method(http.MethodGet, "/series/{token}/{wid}", seriesPublicPanel(f.deps, reads))
+	h := httpserver.WithClientIP(rt)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = r.Header.Get("X-Test-IP") + ":1"
+		h.ServeHTTP(w, r)
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func TestPublicSeriesRateLimited(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Hidden})
+	s := ipServer(t, f, httpserver.NewLimiter(1, 2))
+	get := func(ip string) int {
+		req, _ := http.NewRequest(http.MethodGet, s.URL+"/series/"+tok+"/c", nil)
+		req.Header.Set("X-Test-IP", ip)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	get("192.0.2.1")
+	get("192.0.2.1")
+	if c := get("192.0.2.1"); c != http.StatusTooManyRequests {
+		t.Fatalf("third = %d, want 429", c)
+	}
+	if c := get("192.0.2.2"); c != http.StatusOK {
+		t.Fatalf("other ip = %d, want 200", c)
+	}
+}
+
+func TestPublicLiveCapPerIP(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Hidden})
+	s := ipServer(t, f, httpserver.NewLimiter(60, 20))
+	dial := func(ip string) (*websocket.Conn, *http.Response, error) {
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return websocket.Dial(c, "ws"+strings.TrimPrefix(s.URL, "http")+"/live/"+tok,
+			&websocket.DialOptions{HTTPHeader: http.Header{"X-Test-Ip": {ip}}})
+	}
+	for i := 0; i < maxLivePerIP; i++ {
+		conn, _, err := dial("192.0.2.1")
+		if err != nil {
+			t.Fatalf("socket %d: %v", i, err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+	}
+	if _, res, err := dial("192.0.2.1"); err == nil || res == nil || res.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("6th socket: res=%v err=%v, want 429", res, err)
+	}
+	conn, _, err := dial("192.0.2.2")
+	if err != nil {
+		t.Fatalf("other ip: %v", err)
+	}
+	conn.CloseNow()
+}
+
 func TestPublicSeries(t *testing.T) {
 	f := testAPI(t)
 	dev := f.device(t, "tank")
