@@ -117,6 +117,9 @@ func setEnv(dataDir, secret string, port uint32) {
 	setDefaultEnv("MACHIOT_SERVER_PUBLIC_URL", "https://"+net.JoinHostPort(primaryIP(), "8443"))
 	setDefaultEnv("MACHIOT_SERVER_LOCAL_ADDR", "127.0.0.1:8444")
 	setDefaultEnv("MACHIOT_OTA_STORAGE_DIR", filepath.Join(dataDir, "firmware"))
+	setDefaultEnv("MACHIOT_UPDATES_ENABLED", "true")
+	setDefaultEnv("MACHIOT_UPDATES_AUTO_DOWNLOAD", "true")
+	setDefaultEnv("MACHIOT_UPDATES_DIR", filepath.Join(dataDir, "updates"))
 }
 
 func appURL(secret string, port uint32) string {

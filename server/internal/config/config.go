@@ -34,6 +34,7 @@ type Config struct {
 	OTA       OTA       `mapstructure:"ota"`
 	Grafana   Grafana   `mapstructure:"grafana"`
 	FWBuild   FWBuild   `mapstructure:"fwbuild"`
+	Updates   Updates   `mapstructure:"updates"`
 	MCP       Toggle    `mapstructure:"mcp"`
 	// Version is the machiotd build version. It is set by cli, not read from config.
 	Version string `mapstructure:"-"`
@@ -172,6 +173,14 @@ type FWBuild struct {
 	Token     string `mapstructure:"-"`
 }
 
+// Updates configures release checking and installer downloads.
+type Updates struct {
+	Enabled      bool          `mapstructure:"enabled"`
+	AutoDownload bool          `mapstructure:"auto_download"`
+	CheckEvery   time.Duration `mapstructure:"check_every"`
+	Dir          string        `mapstructure:"dir"`
+}
+
 // defaults lists every key this version knows. Viper only maps environment
 // variables onto known keys, so every key must have an entry here.
 var defaults = map[string]any{
@@ -220,6 +229,10 @@ var defaults = map[string]any{
 	"grafana.url":                    "",
 	"fwbuild.url":                    "",
 	"fwbuild.token_file":             "",
+	"updates.enabled":                false,
+	"updates.auto_download":          false,
+	"updates.check_every":            "6h",
+	"updates.dir":                    "./data/updates",
 	"mcp.enabled":                    true,
 }
 
@@ -398,6 +411,12 @@ func (c Config) Validate() error {
 		if c.FWBuild.Token == "" {
 			bad("fwbuild.token_file", "is required when fwbuild.url is set, and must not be empty")
 		}
+	}
+	if c.Updates.CheckEvery < time.Minute {
+		bad("updates.check_every", "must be at least 1m")
+	}
+	if c.Updates.Enabled && strings.TrimSpace(c.Updates.Dir) == "" {
+		bad("updates.dir", "must be set when updates.enabled is true")
 	}
 	return errors.Join(errs...)
 }
