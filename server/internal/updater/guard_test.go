@@ -116,7 +116,13 @@ func TestStartLoop(t *testing.T) {
 	if hits.Load() < 3 {
 		t.Fatalf("checks = %d, want the first and periodic ones", hits.Load())
 	}
-	if st := svc.Status(); st.State != StateError || st.CheckedAt == nil {
+	// A periodic check may still be in flight (state checking): after cancel it ends, as an error.
+	st := svc.Status()
+	for st.State == StateChecking && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+		st = svc.Status()
+	}
+	if st.State != StateError || st.CheckedAt == nil {
 		t.Fatalf("an empty release list is an error: %+v", st)
 	}
 }
