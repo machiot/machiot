@@ -29,6 +29,8 @@ export function WidgetSettings({ widget, onClose, update }: {
     const o = { ...(w.options as Record<string, unknown> | undefined) }
     if (v === '' || v === undefined) delete o[k]
     else o[k] = v
+    // A confirm dialog's blur would turn a momentary press into a pulse, so the two don't mix.
+    if (k === 'momentary' && v) delete o.confirm
     update(w.id, { options: o })
   }
   const val = (k: string) => (w?.options as Record<string, unknown> | undefined)?.[k]
@@ -68,7 +70,7 @@ export function WidgetSettings({ widget, onClose, update }: {
                 )}
               </div>
             )}
-            {optionsFor[w.type].map((k) => {
+            {optionsFor[w.type].filter((k) => !(k === 'confirm' && val('momentary'))).map((k) => {
               const id = `opt-${k}`
               if (flags.includes(k))
                 return (

@@ -42,37 +42,46 @@ export function summary(list: TargetStatus[]): string {
   return ''
 }
 
-/** unusableReason is why a control can't drive this target, or undefined. Displays pass control=false. */
-export function unusableReason(t: PanelTarget, caps: string[], pinMode: string | undefined, hasParam: boolean, control: boolean): string | undefined {
+/** pinProblem is why a control of this widget type can't drive a pin in this mode, or undefined. The firmware refuses
+ * pin.write on a PWM pin and the server takes pin.write only as 0 or 1, so on/off controls need output and duty controls need pwm. */
+export function pinProblem(type: string, t: PanelTarget, mode: string | undefined): string | undefined {
+  const want = type === 'slider' || type === 'number' || t.pwm ? 'pwm' : 'output'
+  if (mode === want) return undefined
+  return want === 'pwm' ? `pin ${t.pin} is not PWM, set it on the Pins tab` : `pin ${t.pin} is an ${mode || 'unset'} pin, set it on the Pins tab`
+}
+
+/** unusableReason is why a widget can't drive this target, or undefined. type is the control's widget type; displays omit it. */
+export function unusableReason(t: PanelTarget, caps: string[], pinMode: string | undefined, hasParam: boolean, type?: string): string | undefined {
   const s = sourceOf(t)
   if (s === 'pin' && !caps.includes('gpio')) return 'this device runs a loop build without gpio; use a param'
   if (s === 'param' && !hasParam) return `param ${t.param} is not in the device's loop`
-  if (control && s === 'pin' && pinMode !== undefined) {
-    const want = t.pwm ? 'pwm' : undefined
-    if (want && pinMode !== 'pwm') return `pin ${t.pin} is not PWM, set it on the Pins tab`
-    if (!want && pinMode !== 'output' && pinMode !== 'pwm') return `pin ${t.pin} is an ${pinMode || 'unset'} pin, set it on the Pins tab`
-  }
+  if (type && s === 'pin' && pinMode !== undefined) return pinProblem(type, t, pinMode)
   return undefined
 }
 
 /** useTargetStatus is the widget's dot: every target's state from presence, pins, loop and caps, plus extra facts
- * (index-aligned with targets) a control adds for its own sends. */
-export function useTargetStatus(targets: PanelTarget[], control: boolean, extra: TargetFacts[] = []) {
+ * (index-aligned with targets) a control adds for its own sends. type is the control's widget type; displays omit it. */
+export function useTargetStatus(targets: PanelTarget[], type?: string, extra: TargetFacts[] = []) {
   const orgId = useOrgId()
   const devices = useQuery(devicesQuery(orgId)).data
   const pins = useQueries({ queries: targets.map((t) => ({ ...pinsQuery(orgId, t.device), enabled: sourceOf(t) === 'pin' })) })
   const loops = useQueries({ queries: targets.map((t) => ({ ...loopQuery(orgId, t.device), enabled: sourceOf(t) === 'param' })) })
-  const list = targets.map((t, i): TargetStatus => {
+  // unusable is kept apart from list: a failed send outranks it there, yet send must still skip the target.
+  const unusable = targets.map((t, i) => {
     const d = devices?.find((x) => x.id === t.device)
     const pin = pins[i].data?.find((p) => p.pin === t.pin)
     const hasParam = !!loops[i].data?.params?.some((p) => p.name === t.param)
+    return d && unusableReason(t, capsOf(d), pin?.reported_mode, hasParam, type)
+  })
+  const list = targets.map((t, i): TargetStatus => {
+    const d = devices?.find((x) => x.id === t.device)
     return statusOf({
       online: d?.online,
       gone: !!devices && !d,
-      unusable: d && unusableReason(t, capsOf(d), pin?.reported_mode, hasParam, control),
-      pending: pin?.pending,
+      unusable: unusable[i] || undefined,
+      pending: pins[i].data?.find((p) => p.pin === t.pin)?.pending,
       ...extra[i],
     })
   })
-  return { state: worst(list.map((s) => s.state)), list, text: summary(list) }
+  return { state: worst(list.map((s) => s.state)), list, text: summary(list), unusable: unusable.map((u) => !!u) }
 }

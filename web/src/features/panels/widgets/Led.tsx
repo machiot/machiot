@@ -17,7 +17,7 @@ function Dot({ t, label }: { t: PanelTarget; label: string }) {
 }
 
 export function Led({ widget }: WidgetProps) {
-  const s = useTargetStatus(widget.targets, false)
+  const s = useTargetStatus(widget.targets)
   const labels = useLabels(widget.targets)
   return (
     <WidgetFrame widget={widget} status={{ ...s, labels }}>

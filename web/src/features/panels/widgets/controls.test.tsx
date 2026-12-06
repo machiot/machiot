@@ -178,6 +178,25 @@ it('a slider thumb returns to the reported value when the send fails', async () 
   expect(thumb.value).toBe('0')
 })
 
+it('a switch on a pwm pin is unusable and sends nothing', async () => {
+  const calls = mockApi({ ...pump(), 'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(4, { mode: 'pwm', reported_mode: 'pwm', value: 0, reported_value: 0 })] }) })
+  wrap(<Switch editing={false} widget={{ id: 'w1', type: 'switch', title: 'Pump', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 4 }] }} />, 'operator')
+  expect(await screen.findByRole('button', { name: 'Status: Unusable' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('switch', { name: 'Pump' }))
+  await settle()
+  expect(await posts(calls)).toHaveLength(0)
+})
+
+it('a slider on an output pin is unusable and sends nothing', async () => {
+  const calls = mockApi(pump())
+  wrap(<SliderWidget editing={false} widget={{ id: 'w1', type: 'slider', title: 'Fan', layout: { x: 0, y: 0, w: 4, h: 2 }, targets: [{ device: 'd1', pin: 4 }] }} />, 'operator')
+  expect(await screen.findByRole('button', { name: 'Status: Unusable' })).toBeInTheDocument()
+  ;(await screen.findByRole('slider', { name: 'Fan' })).focus()
+  await userEvent.keyboard('{ArrowRight}')
+  await settle()
+  expect(await posts(calls)).toHaveLength(0)
+})
+
 it('a command the device rejects marks its target failed', async () => {
   mockApi({ ...pump(), 'POST /api/v1/devices/d1/commands': () => json(201, command({ id: 'c1', status: 'rejected', reason: 'bad pin' })) })
   wrap(btn({}), 'operator')

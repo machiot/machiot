@@ -10,6 +10,7 @@ import { useOrgId } from '@/app/session'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { sourceOf, type SourceKind, type WidgetType } from './doc'
+import { pinProblem } from './useTargetStatus'
 import { specs } from './widgets/registry'
 
 /** TargetPicker edits one target: device, then a source the widget type accepts. Unusable pins are greyed with the reason. */
@@ -27,7 +28,7 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
   const loop = useQuery({ ...loopQuery(orgId, value.device), enabled: !!value.device && kind === 'param' }).data
   const control = specs[type].kind === 'control'
   const set = (k: SourceKind, v: unknown): PanelTarget => ({
-    device: value.device, value: value.value, pwm: value.pwm,
+    device: value.device, value: value.value, ...(k === 'pin' && value.pwm ? { pwm: true } : {}),
     ...(k === 'pin' ? { pin: v as number } : k === 'telemetry' ? { telemetry: v as string } : k === 'param' ? { param: v as string } : { [k]: true }),
   })
   return (
@@ -35,7 +36,7 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
       <NativeSelect aria-label="Device" value={value.device} onChange={(e) => {
         // The old device's pin, key or name means nothing on the new one; keep only the source kind.
         setPicked(kind)
-        onChange({ device: e.target.value, value: value.value, pwm: value.pwm, ...(sourceOf(value) === 'presence' || sourceOf(value) === 'loop' ? { [kind]: true } : {}) })
+        onChange({ device: e.target.value, value: value.value, ...(kind === 'pin' && value.pwm ? { pwm: true } : {}), ...(sourceOf(value) === 'presence' || sourceOf(value) === 'loop' ? { [kind]: true } : {}) })
       }}>
         <option value="">Device…</option>
         {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -53,7 +54,7 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
         <NativeSelect aria-label="Pin" value={value.pin ?? ''} onChange={(e) => onChange(set('pin', Number(e.target.value)))}>
           <option value="" disabled>Pin…</option>
           {pins.map((p) => {
-            const why = control && p.reported_mode !== 'output' && p.reported_mode !== 'pwm' ? ` (${p.reported_mode || 'unset'}, set it on the Pins tab)` : ''
+            const why = control && pinProblem(type, value, p.reported_mode) ? ` (${p.reported_mode || 'unset'}, set it on the Pins tab)` : ''
             return <option key={p.pin} value={p.pin} disabled={!!why || !!p.reserved}>{`GPIO${p.pin}${why}${p.reserved ? ` (${p.reserved})` : ''}`}</option>
           })}
         </NativeSelect>

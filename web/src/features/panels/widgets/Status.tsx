@@ -23,7 +23,7 @@ function DeviceRow({ t }: { t: PanelTarget }) {
 }
 
 export function Status({ widget }: WidgetProps) {
-  const s = useTargetStatus(widget.targets, false)
+  const s = useTargetStatus(widget.targets)
   const labels = useLabels(widget.targets)
   return (
     <WidgetFrame widget={widget} status={{ ...s, labels }}>

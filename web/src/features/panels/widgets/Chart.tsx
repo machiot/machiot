@@ -13,7 +13,7 @@ const ranges: Record<string, number> = { '15m': 900, '1h': 3600, '6h': 21600, '2
 export function Chart({ widget }: WidgetProps) {
   const orgId = useOrgId()
   const range = ranges[opt(widget, 'range', '1h')] ?? 3600
-  const s = useTargetStatus(widget.targets, false)
+  const s = useTargetStatus(widget.targets)
   const labels = useLabels(widget.targets)
   const res = useQueries({
     queries: widget.targets.map((t) => ({ ...seriesQuery(orgId, t.device, t.telemetry ? [t.telemetry] : [], range), enabled: !!t.telemetry })),

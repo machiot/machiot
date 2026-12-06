@@ -24,7 +24,7 @@ export function useControl(widget: PanelWidget, editing: boolean) {
     const bad = c && c.status !== 'pending' && c.status !== 'ok'
     return { failed: sent[i]?.error ?? (bad ? c.reason || c.status : undefined) }
   })
-  const status = useTargetStatus(widget.targets, true, facts)
+  const status = useTargetStatus(widget.targets, widget.type, facts)
   const canOperate = hasRole(session, 'operator')
   const blocked = !canOperate ? 'operator role needed' : editing ? 'not in edit mode' : undefined
 
@@ -38,7 +38,7 @@ export function useControl(widget: PanelWidget, editing: boolean) {
     await Promise.all(
       widget.targets.map(async (t, i) => {
         const v = values[i]
-        if (v === undefined) return
+        if (v === undefined || status.unusable[i]) return
         try {
           if (sourceOf(t) === 'param') {
             // ponytail: a param put has no command id; pending lasts while the request is in flight only.
