@@ -25,7 +25,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0xD568BAFA, 2, kNodes};
+const Meta kMeta = {0xF2BD6AA7, 2, kNodes};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 
@@ -33,6 +33,7 @@ void run(const Inputs& in, Ctx& c) {
     c.out.writeCount = 0;
     c.out.eventCount = 0;
     c.out.i2cCount = 0;
+    c.out.raw.len = 0;
     scan(g, in, c);
     c.booted = true;
 }

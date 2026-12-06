@@ -53,9 +53,10 @@ const (
 	OpRemoteOk
 	OpEmitEvt
 	OpEmitTelem
-	OpI2cRd // 36: the last good reading of an I2C target, read every p1 ms
-	OpI2cOk // 37: 1 when the I2C_RD in in0 read successfully last time
-	OpI2cWr // 38: writes in0 (clamped to the format) to an I2C target on change
+	OpI2cRd   // 36: the last good reading of an I2C target, read every p1 ms
+	OpI2cOk   // 37: 1 when the I2C_RD in in0 read successfully last time
+	OpI2cWr   // 38: writes in0 (clamped to the format) to an I2C target on change
+	OpI2cDisp // 39: formats and displays in0 on an I2C LCD (HD44780) or OLED (SSD1306)
 )
 
 // Node is one node record (see docs/loop.md, Node table). Node i writes slot i.
@@ -73,8 +74,9 @@ const (
 	FlagPullDown uint8 = 0x02
 	FlagUp       uint8 = 0x04 // T_EDGE rising edge, T_THRESH upward crossing
 	FlagDown     uint8 = 0x08 // T_EDGE falling edge, T_THRESH downward crossing
-	FlagFallback uint8 = 0x01 // REMOTE: output p0 when not fresh; clear = hold
-	FlagRaw      uint8 = 0x01 // I2C_RD, I2C_WR: no register byte (PCF8574-style chips)
+	FlagFallback  uint8 = 0x01 // REMOTE: output p0 when not fresh; clear = hold
+	FlagRaw       uint8 = 0x01 // I2C_RD, I2C_WR: no register byte (PCF8574-style chips)
+	FlagBacklight uint8 = 0x01 // I2C_DISP: HD44780 LCD backlight on
 )
 
 // Pin is how a node uses the pin in its p0.
@@ -155,6 +157,7 @@ var Ops = []OpInfo{
 	{"I2C_RD", OpI2cRd, 0, 0, 2, FlagRaw, PinNone, LimitI2C},
 	{"I2C_OK", OpI2cOk, 1, 0, 0, 0, PinNone, LimitNone},
 	{"I2C_WR", OpI2cWr, 1, 0, 1, FlagRaw, PinNone, LimitI2C},
+	{"I2C_DISP", OpI2cDisp, 1, 0, 1, FlagBacklight, PinNone, LimitI2C},
 }
 
 // Lookup returns the description of op, or false for an unknown opcode.
@@ -214,10 +217,29 @@ func I2CMax(f uint8) int32 {
 	return 65535
 }
 
-// UsesI2C reports whether the program has an I2C_RD or I2C_WR node.
+// I2C display drivers, the driver field of an I2C_DISP target (docs/loop.md, Opcodes).
+const (
+	I2CDispHD44780 uint8 = 0
+	I2CDispSSD1306 uint8 = 1
+)
+
+// I2CDispDrivers are the driver names by code, as the graph's "driver" param spells them.
+var I2CDispDrivers = []string{"hd44780", "ssd1306"}
+
+// PackI2CDisp is an I2C_DISP target p0: addr | driver<<8 | line<<12.
+func PackI2CDisp(addr, driver, line uint8) int32 {
+	return int32(addr) | int32(driver)<<8 | int32(line)<<12
+}
+
+// UnpackI2CDisp splits an I2C_DISP target p0. It ignores reserved bits; Validate rejects them.
+func UnpackI2CDisp(p int32) (addr, driver, line uint8) {
+	return uint8(p), uint8(p>>8) & 0x0F, uint8(p>>12) & 0x0F
+}
+
+// UsesI2C reports whether the program has an I2C node.
 func UsesI2C(nodes []Node) bool {
 	for _, nd := range nodes {
-		if nd.Op == OpI2cRd || nd.Op == OpI2cWr {
+		if nd.Op == OpI2cRd || nd.Op == OpI2cWr || nd.Op == OpI2cDisp {
 			return true
 		}
 	}

@@ -166,7 +166,19 @@
         "min": {"type": "integer", "description": "Slider and number input only"}, "max": {"type": "integer"}}},
       "PublicPanel": {"type": "object", "required": ["name", "locked", "widgets"], "properties": {
         "name": {"type": "string"}, "locked": {"type": "boolean", "description": "Some widgets are behind the password"},
-        "widgets": {"type": "array", "items": {"$ref": "#/components/schemas/PublicWidget"}}}}
+        "widgets": {"type": "array", "items": {"$ref": "#/components/schemas/PublicWidget"}}}},
+      "UpdateStatus": {"type": "object", "required": ["enabled", "desktop", "auto_download", "current_version", "state", "can_install"], "properties": {
+        "enabled": {"type": "boolean"}, "desktop": {"type": "boolean"}, "auto_download": {"type": "boolean"},
+        "current_version": {"type": "string"},
+        "state": {"type": "string", "enum": ["idle", "checking", "available", "downloading", "downloaded", "installing", "error"]},
+        "latest_version": {"type": "string"}, "release_url": {"type": "string"}, "release_notes": {"type": "string"},
+        "published_at": {"type": "string", "format": "date-time"},
+        "asset_name": {"type": "string"}, "asset_kind": {"type": "string", "enum": ["installer", "archive"]},
+        "asset_size": {"type": "integer", "format": "int64"},
+        "downloaded_path": {"type": "string"}, "can_install": {"type": "boolean"}, "install_command": {"type": "string"},
+        "checked_at": {"type": "string", "format": "date-time"}, "error": {"type": "string"}}},
+      "UpdateInstallResult": {"type": "object", "required": ["launched", "restarting", "path"], "properties": {
+        "launched": {"type": "boolean"}, "restarting": {"type": "boolean"}, "path": {"type": "string"}, "command": {"type": "string"}}}
     }
   },
   "paths": {
@@ -633,6 +645,32 @@
         "responses": {"101": {"description": "Switching to WebSocket; one JSON event per text message"},
           "403": {"$ref": "#/components/responses/Error"},
           "426": {"description": "Not a WebSocket upgrade request"},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/updates": {
+      "get": {"operationId": "getUpdates", "summary": "Server release update status and downloaded installer state", "security": [{"cookie": []}],
+        "responses": {"200": {"description": "Update status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UpdateStatus"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "patch": {"operationId": "patchUpdates", "summary": "Set whether new releases download automatically", "security": [{"cookie": []}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["auto_download"], "properties": {
+          "auto_download": {"type": "boolean"}}}}}},
+        "responses": {"200": {"description": "Updated status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UpdateStatus"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/updates/check": {
+      "post": {"operationId": "checkUpdates", "summary": "Check GitHub releases for a newer machiotd version", "security": [{"cookie": []}],
+        "responses": {"200": {"description": "Update status", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UpdateStatus"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/updates/download": {
+      "post": {"operationId": "downloadUpdate", "summary": "Download the available release installer or archive", "security": [{"cookie": []}],
+        "responses": {"200": {"description": "Already downloaded", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UpdateStatus"}}}},
+          "202": {"description": "Download started", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UpdateStatus"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/updates/install": {
+      "post": {"operationId": "installUpdate", "summary": "Launch the downloaded installer (desktop loopback listener only)", "security": [{"cookie": []}],
+        "responses": {"200": {"description": "Installer result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UpdateInstallResult"}}}},
           "default": {"$ref": "#/components/responses/Error"}}}
     }
   }

@@ -141,6 +141,38 @@ func TestGenerateI2C(t *testing.T) {
 		"const int32_t n3 = op::i2cw(s.n3, c, 3, n0, 255);",
 		"    op::Out n2;\r\n",
 		"    c.out.i2cCount = 0;\r\n",
+		"    c.out.raw.len = 0;\r\n",
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("source lacks %q", want)
+		}
+	}
+}
+
+func TestGenerateI2CDisp(t *testing.T) {
+	src, _, err := Generate(Program{
+		Namespace: "iot::loop::test",
+		Nodes: []Node{
+			n(OpConst, 0, 42, 0),
+			n(OpI2cDisp, FlagBacklight, PackI2CDisp(0x27, I2CDispHD44780, 0), 0, 0),
+			n(OpI2cDisp, 0, PackI2CDisp(0x3C, I2CDispSSD1306, 2), 0, 0),
+		},
+		Prefixes: []string{"", "Count: ", "Cnt: "},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"DispBus dispBus[2];",
+		"uint8_t dispActive;",
+		"uint8_t dispYield;",
+		"dispRun(s.n1, s.dispBus[0], s.dispActive, s.dispYield, 2U, 0x27U, in, c.out, n0,",
+		"DispNode n1;",
+		"DispNode n2;",
+		"void lcdInit(",
+		"void oledInit(",
+		"kDispPre1",
+		"kDispPre2",
 	} {
 		if !strings.Contains(string(src), want) {
 			t.Errorf("source lacks %q", want)

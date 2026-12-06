@@ -42,7 +42,7 @@ var limitNames = []struct {
 	{LimitRemotes, "REMOTE"},
 	{LimitEmits, "EMIT_EVT and EMIT_TELEM"},
 	{LimitTriggers, "T_EDGE and T_THRESH"},
-	{LimitI2C, "I2C_RD and I2C_WR"},
+	{LimitI2C, "I2C_RD, I2C_WR and I2C_DISP"},
 }
 
 type validator struct {
@@ -143,6 +143,9 @@ func (v *validator) params(i int, nd Node, info OpInfo) {
 		if nd.Op == OpI2cRd && (nd.P[1] < 10 || nd.P[1] > 60000) {
 			v.failR(i, "out_of_range", "read period %d ms is outside 10..60000", nd.P[1])
 		}
+	case OpI2cDisp:
+		v.dispTarget(i, nd)
+		v.dispBacklight(i, nd)
 	case OpDout:
 		if nd.P[1] != 0 && nd.P[1] != 1 {
 			v.fail(i, "fail-safe level must be 0 or 1")
@@ -190,6 +193,47 @@ func (v *validator) target(i int, nd Node) {
 		v.fail(i, "I2C_WR writes u8, u16be or u16le")
 	case nd.Flags&FlagRaw != 0 && reg != 0:
 		v.fail(i, "raw mode has no register; set reg to 0")
+	}
+}
+
+// dispTarget checks an I2C_DISP node's p0 (addr | driver<<8 | line<<12) and that the board has a bus.
+func (v *validator) dispTarget(i int, nd Node) {
+	if !v.prof.HasCap("i2c") || v.prof.I2C == nil {
+		v.failR(i, "unsupported", "board %s has no I2C bus", v.prof.ID)
+		return
+	}
+	if nd.P[0]&^0x0000FF7F != 0 {
+		v.fail(i, "target bits 7 and 16-31 must be 0")
+		return
+	}
+	addr, drv, line := UnpackI2CDisp(nd.P[0])
+	switch {
+	case addr < 0x08 || addr > 0x77:
+		v.failR(i, "out_of_range", "address 0x%02x is outside 0x08..0x77", addr)
+	case drv > I2CDispSSD1306:
+		v.fail(i, "driver %d is not 0..1", drv)
+	case drv == I2CDispHD44780 && line > 3:
+		v.failR(i, "out_of_range", "HD44780 line %d is outside 0..3", line)
+	case drv == I2CDispSSD1306 && line > 7:
+		v.failR(i, "out_of_range", "SSD1306 line %d is outside 0..7", line)
+	}
+}
+
+// dispBacklight checks that an HD44780 node's backlight matches the earlier nodes on the same LCD:
+// the backlight is one setting for the whole display.
+func (v *validator) dispBacklight(i int, nd Node) {
+	addr, drv, _ := UnpackI2CDisp(nd.P[0])
+	if drv != I2CDispHD44780 {
+		return
+	}
+	for j, prev := range v.nodes[:i] {
+		pa, pd, _ := UnpackI2CDisp(prev.P[0])
+		if prev.Op == OpI2cDisp && pd == drv && pa == addr {
+			if (prev.Flags^nd.Flags)&FlagBacklight != 0 {
+				v.fail(i, "backlight must match node %d on the same LCD at 0x%02x", j, addr)
+			}
+			return
+		}
 	}
 }
 

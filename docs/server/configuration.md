@@ -26,6 +26,7 @@ Configuration is loaded once at startup into a typed `Config` struct and provide
 | `machiotd cmd send <device-id> <command> [args-json] [--ttl <d>] [--wait 10s]` | Send a command (`pin.read`, `pin.write`, `pin.mode`, `pwm.set`, `config.set`, `reboot`, `ping`, `i2c.scan`, `i2c.xfer`) and print the ack and, for a pin, its reported state. `--ttl` defaults to `commands.default_ttl`. Exits 1 on a non-`ok` ack or no ack within `--wait`; `--wait 0` only queues it |
 | `machiotd user add --email <e> [--role viewer]` | Add a user to the default organisation (`owner`, `admin`, `operator` or `viewer`). On a terminal it asks for the password twice without echo; otherwise it reads the first line of stdin. There is no `--password` flag, so the password never lands in shell history |
 | `machiotd user reset-2fa --email <e>` | Turns 2FA off for that user in the default organisation and records `totp_disabled`. Prints `2FA reset for user <id> (<email>); they sign in with their password and can set it up again`; exit 1 for an unknown email |
+| `machiotd update check` / `download` / `install` | Check GitHub releases for a newer `machiotd`, download the platform installer/archive, or launch it (`--yes` skips the confirmation prompt) |
 | `machiotd --version` | Print the version |
 
 `machiotd serve` shuts down gracefully on Ctrl+C or SIGTERM. `machiotd cmd send` stops waiting on Ctrl+C; the command stays queued until its expiry.
@@ -148,6 +149,15 @@ machiotd and fwbuild must come from the same release. machiotd compares the two 
 | Key | Default | Description |
 |---|---|---|
 | `mcp.enabled` | `true` | Serves the MCP endpoint `POST /mcp` for AI agents ([MCP](mcp.md)). It takes API tokens only, with the same roles, scopes and rate limit as the REST API |
+
+### Updates
+
+| Key | Default | Description |
+|---|---|---|
+| `updates.enabled` | `false` (`true` in `--desktop`) | Check GitHub releases (`v*`) on startup and periodically for newer `machiotd` installers |
+| `updates.auto_download` | `false` (`true` in `--desktop`) | Download new release installers automatically when found; when `false`, the dashboard asks first. Can be toggled in **Settings → Updates** |
+| `updates.check_every` | `6h` | Interval between automatic GitHub release checks (minimum `1m`) |
+| `updates.dir` | `./data/updates` (`<data dir>/updates` in `--desktop`) | Where downloaded installers and update preferences (`prefs.json`) are stored |
 
 ### Observability
 

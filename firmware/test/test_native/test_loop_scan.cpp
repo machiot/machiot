@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kScanVectors = 17;  // spec/loop/scan-*.json; update when it grows
+constexpr int kScanVectors = 19;  // spec/loop/scan-*.json; update when it grows
 
 using iot::loop::Node;
 using iot::loop::Op;

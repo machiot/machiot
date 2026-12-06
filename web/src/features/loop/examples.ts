@@ -324,6 +324,24 @@ export const examples: Example[] = [
       wires: [w('config', 'setup'), w('adc', 'hot'), w('hot', 'relay'), w('adc', 'ok'), w('ok', 'led')],
     }),
   },
+  {
+    id: 'counter-display',
+    title: 'Counter on an I2C display',
+    about: 'Counts button presses, resets on a second button, and shows the count on an I2C LCD or OLED. Both buttons pull their pins to ground.',
+    todo: 'Turn the I2C bus on in the I2C tab first. For an SSD1306 OLED, select the Display node and set Driver to ssd1306 and Addr to 3c.',
+    i2c: true,
+    build: (pin) => ({
+      nodes: [
+        n('button', 'DIN', 'Count button', 0, 0, { pin: pin('button'), pull: 'up' }),
+        n('reset', 'DIN', 'Reset button', 0, 1, { pin: pin('button'), pull: 'up' }),
+        n('pressed', 'NOT', 'Pressed', 1, 0),
+        n('reset_on', 'NOT', 'Reset pressed', 1, 1),
+        n('count', 'CTU', 'Presses', 2, 0, { limit: 9999 }),
+        n('display', 'I2C_DISP', 'Display', 3, 0, { driver: 'hd44780', addr: 0x27, line: 0, prefix: 'Count: ', backlight: 'on' }),
+      ],
+      wires: [w('button', 'pressed'), w('reset', 'reset_on'), w('pressed', 'count', 0), w('reset_on', 'count', 1), w('count', 'display')],
+    }),
+  },
 ]
 
 /** exampleFor builds ex on board's pins, or undefined when the board lacks a pin it needs, or an I2C bus for an I2C example. */

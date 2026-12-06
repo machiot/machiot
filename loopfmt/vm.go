@@ -323,6 +323,8 @@ func (m *VM) eval(i int, nd Node, in Inputs, r *Result) int32 {
 			s.q, s.written = v, true
 		}
 		return v
+	case OpI2cDisp:
+		return a
 	case OpEmitEvt:
 		if !s.written || s.q != a {
 			r.Events = append(r.Events, Emit{Node: i, V: a})

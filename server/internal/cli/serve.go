@@ -34,7 +34,10 @@ func newServeCmd() *cobra.Command {
 					openBrowser(c.Server.LocalAddr)
 				}
 			}
-			<-cmd.Context().Done() // SIGINT/SIGTERM, from main's signal context
+			select {
+			case <-cmd.Context().Done(): // SIGINT/SIGTERM, from main's signal context
+			case <-a.Done(): // fx.Shutdowner (e.g. desktop updater)
+			}
 			stop, cancelStop := context.WithTimeout(context.Background(), a.StopTimeout())
 			defer cancelStop()
 			return a.Stop(stop)

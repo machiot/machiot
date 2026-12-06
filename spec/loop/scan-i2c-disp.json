@@ -1,0 +1,13 @@
+{
+  "name": "I2C_DISP passes its input through and emits LCD and OLED sequences when i2cReady",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "CONST", "in": [], "p": [42, 0] },
+    { "op": "I2C_DISP", "flags": 1, "in": [0], "p": [39, 0] },
+    { "op": "I2C_DISP", "flags": 0, "in": [0], "p": [316, 0] }
+  ],
+  "scans": [
+    { "t": 0, "expect": { "slots": { "0": 42, "1": 42, "2": 42 } } },
+    { "t": 50, "expect": { "slots": { "0": 42, "1": 42, "2": 42 } } }
+  ]
+}

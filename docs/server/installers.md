@@ -4,11 +4,13 @@ Each `vX.Y.Z` release has desktop-mode installers next to the archives:
 
 | File | Installs | Start Machiot |
 |---|---|---|
-| `machiot-<version>-windows-setup.exe` | `machiotd.exe` and `machiotsim.exe` in Program Files, a firewall rule for port 8443 | **Machiot** in the Start menu or on the desktop |
+| `machiot-<version>-windows-setup.exe` | `machiotd.exe` and `machiotsim.exe` in Program Files, a firewall rule for ports 8443 and 8883 | **Machiot** in the Start menu or on the desktop |
 | `machiot-<version>-macos.pkg` | `machiotd` and `machiotsim` (universal) in `/usr/local/bin`, and `Machiot.app` | **Machiot** in Applications |
 | `machiot_<version>_amd64.deb`, `.rpm` (and `arm64`) | `machiotd` and `machiotsim` in `/usr/bin`, a menu entry | **Machiot** in the applications menu |
 
 Each shortcut runs `machiotd --desktop serve` in a terminal window. Closing that window stops Machiot. The first start shows a setup page in the browser while it downloads the database. Then it asks you to create the owner account. In the background it installs the firmware builder: a private Python if the computer has none, PlatformIO, and the ESP toolchains (about 1 GB). The dashboard shows each download with a progress bar. Data stays in `<user config dir>/machiot`, also after an uninstall.
+
+Desktop mode also checks GitHub releases for newer `machiotd` versions (on startup and every 6 hours) and downloads the platform installer to `<data dir>/updates` (or asks first if **Download updates automatically** is turned off in **Settings → Updates**). When ready, the dashboard notifies admins with an **Install update** action that launches the Windows setup or macOS `.pkg` (or shows the `apt`/`dnf` command on Linux). You can also run `machiotd update check`, `download`, or `install` from the command line.
 
 The Linux packages come from GoReleaser (`nfpms` in [`.goreleaser.yaml`](../../.goreleaser.yaml)). The Windows setup ([Inno Setup](../../deploy/installer/windows/machiot.iss)) and the macOS package ([build.sh](../../deploy/installer/macos/build.sh)) come from [`installers.yml`](../../.github/workflows/installers.yml). `release.yml` calls that workflow after GoReleaser. You can also run it by hand for an existing tag. On a pull request that changes the installers, it builds them from a snapshot and keeps them as workflow artifacts.
 

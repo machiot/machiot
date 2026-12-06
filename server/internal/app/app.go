@@ -33,6 +33,7 @@ import (
 	"github.com/machiot/machiot/server/internal/transport/httppoll"
 	"github.com/machiot/machiot/server/internal/transport/mqtt"
 	"github.com/machiot/machiot/server/internal/transport/ws"
+	"github.com/machiot/machiot/server/internal/updater"
 	"github.com/machiot/machiot/server/internal/users"
 )
 
@@ -76,6 +77,7 @@ func Options(cfg config.Config) fx.Option {
 		audit.Module,
 		users.Module,
 		api.Module,
+		updater.Module,
 		mcp.Module,
 		openapi.Module,
 		httpserver.Module,

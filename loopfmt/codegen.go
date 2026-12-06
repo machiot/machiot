@@ -14,6 +14,7 @@ import (
 type Program struct {
 	Nodes     []Node
 	Labels    []string // editor labels by node, for the comments; may be shorter than Nodes
+	Prefixes  []string // I2C_DISP text prefixes by node; may be shorter than Nodes
 	Namespace string   // C++ namespace inside iot::loop; "iot::loop::gen" on a device
 }
 
@@ -34,20 +35,38 @@ func Generate(p Program) ([]byte, uint32, error) {
 		return nil, 0, fmt.Errorf("%w: namespace %q is not inside iot::loop", ErrGenerate, p.Namespace)
 	}
 	var table, state, body strings.Builder
+	specs, buses, hasLCD, hasOLED := dispPlan(p)
+	dispBySlot := make(map[int]dispSpec, len(specs))
+	for _, sp := range specs {
+		dispBySlot[sp.slot] = sp
+	}
+	helpers := emitDispHelpers(specs, hasLCD, hasOLED)
+	state.WriteString(emitDispStateFields(len(buses)))
 	k := counters{remoteOf: map[uint8]int{}}
 	for i, n := range p.Nodes {
 		info, ok := Lookup(n.Op)
 		if !ok {
 			return nil, 0, fmt.Errorf("%w: node %d: unknown op %d", ErrGenerate, i, n.Op)
 		}
-		e, st, err := expr(i, n, &k)
-		if err != nil {
-			return nil, 0, err
+		var e, st string
+		var err error
+		if sp, isDisp := dispBySlot[i]; isDisp {
+			e = fmt.Sprintf(dispNodeExpr(sp), arg(n, 0))
+			st = "DispNode"
+		} else {
+			e, st, err = expr(i, n, &k)
+			if err != nil {
+				return nil, 0, err
+			}
 		}
 		fmt.Fprintf(&table, "    {%d, 0x%02X, {%d, %d, %d}, {%s, %s}},  // %s\n",
 			n.Op, n.Flags, n.In[0], n.In[1], n.In[2], lit(n.P[0]), lit(n.P[1]), info.Name)
 		if st != "" {
-			fmt.Fprintf(&state, "    op::%s n%d;\n", st, i)
+			if st == "DispNode" {
+				fmt.Fprintf(&state, "    DispNode n%d;\n", i)
+			} else {
+				fmt.Fprintf(&state, "    op::%s n%d;\n", st, i)
+			}
 		}
 		comment := info.Name
 		if l := label(p.Labels, i); l != "" {
@@ -55,7 +74,7 @@ func Generate(p Program) ([]byte, uint32, error) {
 		}
 		fmt.Fprintf(&body, "    const int32_t n%d = %s; trace(c, %d, n%d);  // %s\n", i, e, i, i, comment)
 	}
-	src := fmt.Sprintf(tmpl, p.Namespace, len(p.Nodes), table.String(), state.String(), body.String(),
+	src := fmt.Sprintf(tmpl, p.Namespace, len(p.Nodes), table.String(), helpers, state.String(), body.String(),
 		idHole, len(p.Nodes), p.Namespace)
 	src = strings.ReplaceAll(src, "\n", "\r\n")
 	zeroed := strings.Replace(src, idHole, "0x00000000", 1)
@@ -73,7 +92,7 @@ namespace {
 constexpr Node kNodes[%d] = {
 %s};
 
-struct State {
+%sstruct State {
 %s};
 
 State g{};
@@ -94,6 +113,7 @@ void run(const Inputs& in, Ctx& c) {
     c.out.writeCount = 0;
     c.out.eventCount = 0;
     c.out.i2cCount = 0;
+    c.out.raw.len = 0;
     scan(g, in, c);
     c.booted = true;
 }
