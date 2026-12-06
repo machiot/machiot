@@ -147,3 +147,21 @@ func TestCompileWritesSource(t *testing.T) {
 		t.Fatalf("source id %08x not in the source", c.SourceID)
 	}
 }
+
+func TestCompileI2CDisp(t *testing.T) {
+	c, es := compileJSON(t, `{"nodes":[
+		{"id":"btn","type":"DIN","params":{"pin":4,"pull":"up"}},
+		{"id":"rst","type":"DIN","params":{"pin":5,"pull":"up"}},
+		{"id":"cnt","type":"CTU","params":{"limit":9999}},
+		{"id":"lcd","type":"I2C_DISP","params":{"driver":"hd44780","addr":39,"line":0,"prefix":"Count: "}}],
+		"wires":[{"from":"btn","to":"cnt","port":0},{"from":"rst","to":"cnt","port":1},{"from":"cnt","to":"lcd","port":0}]}`)
+	if len(es) > 0 {
+		t.Fatal(es)
+	}
+	src := string(c.Source)
+	for _, want := range []string{"lcdInit(", "lcdStep(", "0x43U, 0x6FU, 0x75U, 0x6EU, 0x74U, 0x3AU, 0x20U"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("source lacks %q", want)
+		}
+	}
+}

@@ -49,7 +49,7 @@ What the server stores: `ads1115.0x48.a0` … `ads1115.0x48.a3` (0x48 is the chi
 
 ## Using I2C in a loop
 
-A [loop](loop.md) can read and write I2C chips on the device itself, with no server in the middle: three
+A [loop](loop.md) can read, write, and display values on I2C chips on the device itself, with no server in the middle: four
 nodes in the **I2C** group of the palette.
 
 - **I2C read** (`I2C_RD`) reads `reg` of the chip at `addr` every `every_ms` (100 ms by default) and outputs
@@ -60,17 +60,21 @@ nodes in the **I2C** group of the palette.
 - **I2C write** (`I2C_WR`) writes its input to `reg` as `u8`, `u16be` or `u16le`, clamped to 0..255 or
   0..65535. It writes on the first scan and then whenever the value changes. A failed write is retried until
   it goes through.
+- **I2C display** (`I2C_DISP`) shows its numeric input (with an optional up to 16-character `prefix`) on an
+  HD44780 LCD (PCF8574 backpack, `0x27`) or SSD1306 OLED (`0x3C`). The display packet sequence is generated
+  into that loop's compiled source (`loop_gen.cpp`) and sent as raw I2C writes; `IotCore` itself ships no
+  display firmware.
 
-Type the address and register in hex: `48` is 0x48. `mode` `raw` is for chips without registers, such as the
+Type the address and register in hex: `48` is 0x48, `27` is 0x27, `3C` is 0x3C. `mode` `raw` is for chips without registers, such as the
 PCF8574. It sends no register byte, and `reg` must be 0.
 
 1. Turn the bus on in the I2C tab. A loop with I2C nodes cannot be saved while it is off.
-2. Build the loop, or start from the **Relay on an ADS1115 reading** example.
+2. Build the loop, or start from the **Relay on an ADS1115 reading** or **Counter on an I2C display** example.
 3. Save and deploy. The bus cannot be turned off while the saved loop uses it. Save and deploy a loop without
    I2C nodes first.
 
 - A loop's I2C nodes cannot share the bus pins (SDA, SCL) with pin nodes.
-- At most 8 I2C read and write nodes in a loop. The device does at most 4 bus transfers a scan, so many reads
+- At most 8 I2C read, write, and display nodes in a loop. The device does at most 4 bus transfers a scan, so many reads
   at short intervals take turns.
 - A write goes out at the start of the next scan, one scan after the value changes.
 - The device starts the bus by itself (first SDA/SCL pair, 100 kHz) when a loop with I2C nodes starts offline.

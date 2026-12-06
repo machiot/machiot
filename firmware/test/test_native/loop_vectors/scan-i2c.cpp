@@ -4,18 +4,172 @@
 namespace iot::loop::vec::scan_i2c {
 namespace {
 
-constexpr Node kNodes[6] = {
+constexpr Node kNodes[7] = {
     {36, 0x00, {255, 255, 255}, {196680, 100}},  // I2C_RD
     {37, 0x00, {0, 255, 255}, {0, 0}},  // I2C_OK
     {1, 0x00, {255, 255, 255}, {70000, 0}},  // CONST
     {38, 0x00, {2, 255, 255}, {131400, 0}},  // I2C_WR
     {36, 0x01, {255, 255, 255}, {32, 50}},  // I2C_RD
     {38, 0x01, {4, 255, 255}, {33, 0}},  // I2C_WR
+    {39, 0x01, {4, 255, 255}, {39, 0}},  // I2C_DISP
 };
 
+struct DispBus {
+    uint8_t initStep;
+    bool inited;
+};
+
+struct DispNode {
+    int32_t target;
+    int32_t shown;
+    int32_t snap;
+    uint8_t step;
+    uint8_t prevDigits;
+    bool drawn;
+    bool dirty;
+};
+
+uint8_t dispFmtInt(int32_t v, uint8_t* out) {
+    uint8_t tmp[11] = {};
+    uint8_t k = 0U;
+    const bool neg = v < 0;
+    uint32_t mag = neg ? (0U - static_cast<uint32_t>(v)) : static_cast<uint32_t>(v);
+    do {
+        tmp[k++] = static_cast<uint8_t>('0' + (mag % 10U));
+        mag /= 10U;
+    } while (mag != 0U && k < 10U);
+    uint8_t n = 0U;
+    if (neg) {
+        out[n++] = '-';
+    }
+    while (k > 0U) {
+        out[n++] = tmp[--k];
+    }
+    return n;
+}
+
+template <typename InitFn, typename StepFn>
+int32_t dispRun(DispNode& d, DispBus& bus, uint8_t& active, uint8_t id, const Inputs& in,
+                ScanResult& out, int32_t val, InitFn initFn, StepFn stepFn) {
+    if (!d.drawn || d.target != val) {
+        d.target = val;
+        d.dirty = (!d.drawn || d.target != d.shown || d.step > 0U);
+    }
+    if (!in.i2cReady || out.raw.len != 0U) {
+        return val;
+    }
+    if (!bus.inited) {
+        if (active == 0U || active == id) {
+            active = id;
+            initFn(bus, out);
+            if (bus.inited) {
+                active = 0U;
+            }
+        }
+        return val;
+    }
+    if (d.dirty && (active == 0U || active == id)) {
+        active = id;
+        if (stepFn(d, out)) {
+            active = 0U;
+        }
+    }
+    return val;
+}
+void lcdNib(I2cRawWrite& w, uint8_t nib, uint8_t fl) {
+    const uint8_t d = static_cast<uint8_t>((nib << 4U) | fl);
+    if (w.len + 3U <= kMaxI2cRawBytes) {
+        w.data[w.len++] = d;
+        w.data[w.len++] = static_cast<uint8_t>(d | 0x04U);
+        w.data[w.len++] = d;
+    }
+}
+
+void lcdByte(I2cRawWrite& w, uint8_t v, uint8_t fl) {
+    lcdNib(w, static_cast<uint8_t>(v >> 4U), fl);
+    lcdNib(w, static_cast<uint8_t>(v & 0x0FU), fl);
+}
+
+void lcdInit(DispBus& b, ScanResult& out, uint8_t addr, uint8_t bl) {
+    out.raw.addr = addr;
+    out.raw.len = 0U;
+    if (b.initStep < 2U) {
+        lcdNib(out.raw, 0x03U, bl);
+        ++b.initStep;
+        return;
+    }
+    lcdNib(out.raw, 0x03U, bl);
+    lcdNib(out.raw, 0x02U, bl);
+    static constexpr uint8_t kCmds[4] = {0x28U, 0x0CU, 0x06U, 0x01U};
+    for (uint8_t k = 0U; k < 4U; ++k) {
+        lcdByte(out.raw, kCmds[k], bl);
+    }
+    b.initStep = 3U;
+    b.inited = true;
+}
+
+bool lcdStep(DispNode& d, ScanResult& out, uint8_t addr, uint8_t row, uint8_t bl,
+             const uint8_t* pre, uint8_t preLen) {
+    if (d.step == 0U) {
+        d.snap = d.target;
+    }
+    uint8_t dig[11] = {};
+    const uint8_t dLen = dispFmtInt(d.snap, dig);
+    const uint8_t startCol = d.drawn ? preLen : 0U;
+    const uint8_t endChars = d.drawn ? (dLen > d.prevDigits ? dLen : d.prevDigits) : dLen;
+    uint8_t total = static_cast<uint8_t>(preLen + endChars);
+    if (total > 20U) {
+        total = 20U;
+    }
+    if (startCol >= total) {
+        d.drawn = true;
+        d.shown = d.snap;
+        d.prevDigits = dLen;
+        d.step = 0U;
+        d.dirty = (d.target != d.shown);
+        return true;
+    }
+    const uint8_t count = static_cast<uint8_t>(total - startCol);
+    const uint8_t off = (d.step == 0U) ? 0U : static_cast<uint8_t>(4U + (d.step - 1U) * 5U);
+    out.raw.addr = addr;
+    out.raw.len = 0U;
+    if (d.step == 0U) {
+        lcdByte(out.raw, static_cast<uint8_t>(0x80U | (row + startCol)), bl);
+    }
+    const uint8_t chunk = (d.step == 0U) ? 4U : 5U;
+    uint8_t sent = 0U;
+    for (uint8_t k = 0U; k < chunk && (off + k) < count; ++k) {
+        const uint8_t ci = static_cast<uint8_t>(startCol + off + k);
+        uint8_t ch = ' ';
+        if (ci < preLen) {
+            ch = pre[ci];
+        } else {
+            const uint8_t di = static_cast<uint8_t>(ci - preLen);
+            if (di < dLen) {
+                ch = dig[di];
+            }
+        }
+        lcdByte(out.raw, ch, static_cast<uint8_t>(bl | 0x01U));
+        ++sent;
+    }
+    ++d.step;
+    if (off + sent >= count) {
+        d.drawn = true;
+        d.shown = d.snap;
+        d.prevDigits = dLen;
+        d.step = 0U;
+        d.dirty = (d.target != d.shown);
+        return true;
+    }
+    return false;
+}
+constexpr uint8_t kDispPre6[1] = {0x00U};
 struct State {
+    DispBus dispBus[1];
+    uint8_t dispActive;
     op::Out n3;
     op::Out n5;
+    DispNode n6;
 };
 
 State g{};
@@ -29,12 +183,13 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     const int32_t n3 = op::i2cw(s.n3, c, 3, n2, 65535); trace(c, 3, n3);  // I2C_WR
     const int32_t n4 = in.value[4]; trace(c, 4, n4);  // I2C_RD
     const int32_t n5 = op::i2cw(s.n5, c, 5, n4, 255); trace(c, 5, n5);  // I2C_WR
+    const int32_t n6 = dispRun(s.n6, s.dispBus[0], s.dispActive, 7U, in, c.out, n4, [](DispBus& b, ScanResult& o) { lcdInit(b, o, 0x27U, 0x08U); }, [](DispNode& d, ScanResult& o) { return lcdStep(d, o, 0x27U, 0x00U, 0x08U, kDispPre6, 0U); }); trace(c, 6, n6);  // I2C_DISP
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0xA8333029, 6, kNodes};
+const Meta kMeta = {0x80DE2239, 7, kNodes};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 
@@ -42,6 +197,7 @@ void run(const Inputs& in, Ctx& c) {
     c.out.writeCount = 0;
     c.out.eventCount = 0;
     c.out.i2cCount = 0;
+    c.out.raw.len = 0;
     scan(g, in, c);
     c.booted = true;
 }

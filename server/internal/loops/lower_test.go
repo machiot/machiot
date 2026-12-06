@@ -46,6 +46,8 @@ func TestLower(t *testing.T) {
 		{"I2C_RD", `{"addr":72,"format":"s16be","every_ms":250}`, rec(loopfmt.OpI2cRd, 0, loopfmt.PackI2C(0x48, 0, loopfmt.I2CS16BE), 250)},
 		{"I2C_RD", `{"addr":32,"mode":"raw"}`, rec(loopfmt.OpI2cRd, loopfmt.FlagRaw, loopfmt.PackI2C(0x20, 0, loopfmt.I2CU8), 100)},
 		{"I2C_WR", `{"addr":72,"reg":1,"format":"u16be"}`, rec(loopfmt.OpI2cWr, 0, loopfmt.PackI2C(0x48, 1, loopfmt.I2CU16BE), 0)},
+		{"I2C_DISP", `{"addr":39}`, rec(loopfmt.OpI2cDisp, loopfmt.FlagBacklight, loopfmt.PackI2CDisp(0x27, loopfmt.I2CDispHD44780, 0), 0)},
+		{"I2C_DISP", `{"driver":"ssd1306","addr":60,"line":3,"backlight":"off","prefix":"Count: "}`, rec(loopfmt.OpI2cDisp, 0, loopfmt.PackI2CDisp(0x3C, loopfmt.I2CDispSSD1306, 3), 0)},
 		{"I2C_OK", `{}`, rec(loopfmt.OpI2cOk, 0, 0, 0)},
 		{"AND", `{}`, rec(loopfmt.OpAnd, 0, 0, 0)},
 	}
@@ -93,6 +95,10 @@ func TestLowerErrors(t *testing.T) {
 		{"I2C_RD", `{"addr":"48"}`, []string{"n|invalid|param addr must be a 32-bit integer"}},
 		{"I2C_WR", `{"addr":72,"format":"s16be"}`, []string{"n|invalid|param format must be one of u8, u16be, u16le"}},
 		{"I2C_WR", `{"addr":72,"every_ms":100}`, []string{`n|invalid|unknown param "every_ms" for I2C_WR`}},
+		{"I2C_DISP", `{}`, []string{"n|invalid|param addr is missing"}},
+		{"I2C_DISP", `{"addr":39,"driver":"nope"}`, []string{"n|invalid|param driver must be one of hd44780, ssd1306"}},
+		{"I2C_DISP", `{"addr":39,"prefix":"12345678901234567"}`, []string{"n|out_of_range|param prefix must be at most 16 characters"}},
+		{"I2C_DISP", `{"addr":39,"prefix":"é"}`, []string{"n|invalid|param prefix must use printable ASCII"}},
 	}
 	for _, tc := range cases {
 		_, es := lowerJSON(t, tc.typ, tc.params)

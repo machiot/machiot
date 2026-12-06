@@ -44,7 +44,7 @@ func TestOpsMatchSpec(t *testing.T) {
 	}
 	flags := map[string]uint8{
 		"pull_mask": FlagPullMask, "pull_up": FlagPullUp, "pull_down": FlagPullDown,
-		"up": FlagUp, "down": FlagDown, "fallback": FlagFallback, "raw": FlagRaw,
+		"up": FlagUp, "down": FlagDown, "fallback": FlagFallback, "raw": FlagRaw, "backlight": FlagBacklight,
 	}
 	if !maps.Equal(s.Flags, flags) {
 		t.Errorf("flags %v, want %v", s.Flags, flags)
@@ -85,8 +85,12 @@ func TestPackI2C(t *testing.T) {
 	if I2CMax(I2CU8) != 255 || I2CMax(I2CU16LE) != 65535 {
 		t.Fatal("I2CMax")
 	}
-	if UsesI2C([]Node{{Op: OpConst}}) || !UsesI2C([]Node{{Op: OpConst}, {Op: OpI2cWr}}) {
+	if UsesI2C([]Node{{Op: OpConst}}) || !UsesI2C([]Node{{Op: OpConst}, {Op: OpI2cWr}}) || !UsesI2C([]Node{{Op: OpI2cDisp}}) {
 		t.Fatal("UsesI2C")
+	}
+	dp := PackI2CDisp(0x27, I2CDispHD44780, 2)
+	if a, d, l := UnpackI2CDisp(dp); a != 0x27 || d != I2CDispHD44780 || l != 2 {
+		t.Fatalf("UnpackI2CDisp = %#x %d %d", a, d, l)
 	}
 }
 

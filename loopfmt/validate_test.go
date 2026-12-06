@@ -85,7 +85,7 @@ func TestValidateStructure(t *testing.T) {
 	runCases(t, []vcase{
 		{"empty", nil, []string{"a loop has 1 to 64 nodes, not 0"}},
 		{"opcode 0", []Node{n(0, 0, 0, 0)}, []string{"node 0: unknown opcode 0"}},
-		{"opcode 39", []Node{n(39, 0, 0, 0)}, []string{"node 0: unknown opcode 39"}},
+		{"opcode 40", []Node{n(40, 0, 0, 0)}, []string{"node 0: unknown opcode 40"}},
 		{"missing input", []Node{c, n(OpNot, 0, 0, 0)}, []string{"node 1: input 0 is not connected"}},
 		{"forward input", []Node{c, n(OpNot, 0, 0, 0, 1)},
 			[]string{"node 1: input 0 must come from an earlier node, not node 1"}},
@@ -237,7 +237,19 @@ func TestValidateI2C(t *testing.T) {
 		{"bus pin", []Node{rd(0, 0x48, 0, I2CU8, 100), n(OpDin, 0, 21, 0)},
 			[]string{"node 1: pin 21 is the I2C bus's; a loop with I2C nodes cannot use it"}},
 		{"too many", slices.Repeat([]Node{rd(0, 0x48, 0, I2CU8, 100)}, 9),
-			[]string{"too many I2C_RD and I2C_WR nodes: 9, at most 8"}},
+			[]string{"too many I2C_RD, I2C_WR and I2C_DISP nodes: 9, at most 8"}},
+		{"disp ok", []Node{c, n(OpI2cDisp, FlagBacklight, PackI2CDisp(0x27, I2CDispHD44780, 1), 0, 0),
+			n(OpI2cDisp, 0, PackI2CDisp(0x3C, I2CDispSSD1306, 7), 0, 0)}, nil},
+		{"disp addr", []Node{c, n(OpI2cDisp, 0, PackI2CDisp(0x07, I2CDispHD44780, 0), 0, 0)},
+			[]string{"node 1: address 0x07 is outside 0x08..0x77"}},
+		{"disp driver", []Node{c, n(OpI2cDisp, 0, PackI2CDisp(0x27, 2, 0), 0, 0)},
+			[]string{"node 1: driver 2 is not 0..1"}},
+		{"disp lcd line", []Node{c, n(OpI2cDisp, 0, PackI2CDisp(0x27, I2CDispHD44780, 4), 0, 0)},
+			[]string{"node 1: HD44780 line 4 is outside 0..3"}},
+		{"disp oled line", []Node{c, n(OpI2cDisp, 0, PackI2CDisp(0x3C, I2CDispSSD1306, 8), 0, 0)},
+			[]string{"node 1: SSD1306 line 8 is outside 0..7"}},
+		{"disp reserved bits", []Node{c, n(OpI2cDisp, 0, 0x27|1<<16, 0, 0)},
+			[]string{"node 1: target bits 7 and 16-31 must be 0"}},
 	})
 	// Without I2C nodes the bus pins are ordinary pins.
 	runCases(t, []vcase{{"pin 21 without I2C", []Node{n(OpDin, 0, 21, 0)}, nil}})

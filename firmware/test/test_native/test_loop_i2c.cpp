@@ -5,6 +5,7 @@
 #include <iot_profile.h>
 
 #include "fake_hal.h"
+#include "loop_vectors/index.h"
 
 namespace {
 
@@ -204,6 +205,72 @@ void testNoI2cNodesLeavesTheBusAlone() {
     TEST_ASSERT_EQUAL_STRING("", r.i2c.log.c_str());
 }
 
+constexpr Node kDisp[] = {
+    {1, 0x00, {kUnused, kUnused, kUnused}, {7, 0}},
+    {static_cast<uint8_t>(iot::loop::Op::I2cDisp), 0x01, {0, kUnused, kUnused}, {0x27, 0}},
+};
+constexpr Meta kDispMeta = {0, 2, kDisp};
+
+void testRawWriteStartsBusRetriesNackAndSignalsReady() {
+    static Rig r;
+    iot::LoopI2c li{r.dev, kDispMeta};
+    li.start();
+    TEST_ASSERT_EQUAL_UINT32(1, r.i2c.begins);
+    static iot::loop::Inputs in{};
+    li.service(0, in);
+    TEST_ASSERT_TRUE(in.i2cReady);
+
+    static iot::loop::ScanResult out{};
+    out.raw.addr = 0x27;
+    out.raw.len = 3;
+    out.raw.data[0] = 0x38;
+    out.raw.data[1] = 0x3C;
+    out.raw.data[2] = 0x38;
+    li.queue(out);
+
+    li.service(10, in);  // nacks: stays pending, i2cReady becomes false
+    TEST_ASSERT_FALSE(in.i2cReady);
+    TEST_ASSERT_EQUAL_STRING("w39:383C38+stop ", r.i2c.log.c_str());
+
+    r.i2c.chips[0x27] = {};
+    li.service(20, in);  // acks: i2cReady returns true
+    TEST_ASSERT_TRUE(in.i2cReady);
+    TEST_ASSERT_EQUAL_STRING("w39:383C38+stop w39:383C38+stop ", r.i2c.log.c_str());
+}
+
+void testGeneratedDispEmitsLcdAndOledPackets() {
+    const testsupport::LoopVector* g = nullptr;
+    for (uint8_t i = 0; i < testsupport::kLoopVectorCount; ++i) {
+        if (std::string("scan-i2c-disp") == testsupport::kLoopVectors[i].stem) {
+            g = &testsupport::kLoopVectors[i];
+            break;
+        }
+    }
+    TEST_ASSERT_NOT_NULL(g);
+    static Rig r;
+    r.i2c.chips[0x27] = {};
+    r.i2c.chips[0x3C] = {};
+    iot::LoopI2c li{r.dev, *g->meta};
+    li.start();
+    static iot::loop::Ctx c{};
+    iot::loop::start(c, *g->meta);
+    g->restart(c);
+    static iot::loop::Inputs in{};
+    for (uint32_t t = 0; t < 2500U; t += 50U) {
+        in.nowMs = t;
+        li.service(t, in);
+        g->run(in, c);
+        li.queue(c.out);
+    }
+    // HD44780 0x27 (39): init nibble 0x3 + backlight 0x08 -> 383C38, and '4' (0x34 -> 393D39 494D49)
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, r.i2c.log.find("w39:383C38+stop "));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, r.i2c.log.find("w39:888C88080C08393D39494D49393D39292D29+stop "));
+    // SSD1306 0x3C (60): init + window for 2 chars (col 0..11) + '4' and '2' glyphs
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, r.i2c.log.find("w60:00AED580A83FD300408D142000A1C8DA1281CFD9F1DB40A4A6AF21007F220007+stop "));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, r.i2c.log.find("w60:0021000B220000+stop "));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, r.i2c.log.find("w60:401814127F1000426151494600+stop "));
+}
+
 }  // namespace
 
 void runLoopI2cTests() {
@@ -214,4 +281,6 @@ void runLoopI2cTests() {
     RUN_TEST(testNackingWritesStarveNeitherReadsNorLaterWrites);
     RUN_TEST(testNoBusMeansNotOk);
     RUN_TEST(testNoI2cNodesLeavesTheBusAlone);
+    RUN_TEST(testRawWriteStartsBusRetriesNackAndSignalsReady);
+    RUN_TEST(testGeneratedDispEmitsLcdAndOledPackets);
 }

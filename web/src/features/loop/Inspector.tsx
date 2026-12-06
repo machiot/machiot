@@ -12,6 +12,7 @@ const box = 'space-y-3 rounded-2xl border bg-card p-3 text-sm'
 const names: Record<string, string> = {
   ms: 'Time (ms)', freq: 'Frequency (Hz)', lo: 'Low', hi: 'High', in_lo: 'Input low', in_hi: 'Input high',
   out_lo: 'Output low', out_hi: 'Output high', on_stale: 'When stale', default: 'Default', value: 'Value',
+  backlight: 'Backlight (LCD)',
 }
 const title = (s: string) => names[s] ?? s[0].toUpperCase() + s.slice(1).replaceAll('_', ' ')
 
@@ -104,8 +105,9 @@ function FieldInput({ id, self, f, v, disabled, onSet }: {
       type={num ? 'number' : 'text'}
       value={v === undefined ? '' : String(v)}
       required={f.required}
-      min={f.min}
-      max={f.max}
+      min={num ? f.min : undefined}
+      max={num ? f.max : undefined}
+      maxLength={num ? undefined : f.max}
       disabled={disabled}
       onChange={(e) => onSet(e.target.value === '' ? undefined : num ? Number(e.target.value) : e.target.value)}
     />

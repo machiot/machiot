@@ -27,9 +27,11 @@ public:
     void queue(const loop::ScanResult& r);
 
 private:
+    enum class Kind : uint8_t { Read, Write, Disp };
+
     struct Slot {
         uint8_t node;
-        bool read;     // I2C_RD; else I2C_WR
+        Kind kind;
         bool seen;     // read at least once (a read is due on the first service)
         bool pending;  // I2C_WR: want is not written yet
         bool ok;       // I2C_RD: the last read succeeded
@@ -38,6 +40,7 @@ private:
         bool got;      // I2C_RD: read successfully in this service
     };
 
+    void serviceRaw(uint8_t& budget, uint8_t& writes, bool& busError);
     I2cResult read(Slot& s);
     I2cResult write(const Slot& s);
 
@@ -45,8 +48,10 @@ private:
     const loop::Meta& meta_;
     Slot slot_[loop::kMaxI2c] = {};
     uint8_t count_ = 0;
-    uint8_t next_ = 0;  // the slot the next round of reads starts at
+    uint8_t next_ = 0;   // the slot the next round of reads starts at
     uint8_t wnext_ = 0;  // the slot the next round of writes starts at
+    loop::I2cRawWrite raw_ = {};
+    bool rawPending_ = false;
 };
 
 }  // namespace iot
