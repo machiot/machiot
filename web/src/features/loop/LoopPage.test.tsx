@@ -195,7 +195,7 @@ const watched: Graph = {
   nodes: [
     ...doorLamp.nodes,
     { id: 'set', type: 'PARAM', params: { name: 'setpoint', default: 20, min: 0, max: 40 }, x: 40, y: 200 },
-    { id: 'count', type: 'EMIT_TELEM', label: 'Count', x: 240, y: 200 },
+    { id: 'count', type: 'EMIT_TELEM', label: 'Count', params: { name: 'count' }, x: 240, y: 200 },
   ],
   wires: [...doorLamp.wires, { from: 'set', to: 'count', port: 0 }],
 }
@@ -207,7 +207,7 @@ const live = (id: string) => within(screen.getByTestId(`rf__node-${id}`)).getByL
 it('shows live values in loop mode and follows live telemetry', async () => {
   server({
     loop: watchedLoop(),
-    more: { 'GET /api/v1/devices/d1/pins': pinsReply, 'GET /api/v1/devices/d1/telemetry': (req) => seriesReply(req, { 'loop.3': 7 }) },
+    more: { 'GET /api/v1/devices/d1/pins': pinsReply, 'GET /api/v1/devices/d1/telemetry': (req) => seriesReply(req, { count: 7 }) },
   })
   renderApp('/devices/d1/loop')
   await waitFor(() => expect(live('count')).toHaveTextContent('7'))
@@ -215,7 +215,7 @@ it('shows live values in loop mode and follows live telemetry', async () => {
   expect(live('lamp')).toHaveTextContent('low')
   expect(live('set')).toHaveTextContent('20')
 
-  act(() => sockets[0].emit({ type: 'telemetry', device_id: 'd1', data: { ts: Math.floor(Date.now() / 1000), values: { 'loop.3': 9 } } }))
+  act(() => sockets[0].emit({ type: 'telemetry', device_id: 'd1', data: { ts: Math.floor(Date.now() / 1000), values: { count: 9 } } }))
   await waitFor(() => expect(live('count')).toHaveTextContent('9'))
 })
 

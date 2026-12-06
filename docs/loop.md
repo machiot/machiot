@@ -11,7 +11,9 @@ The **Loop** tab of a device with the `loop` cap (ESP32 DevKit, ESP8266 NodeMCU)
 **Build it.** Operators and above get the palette on the left. Click a node type to add it, then drag from
 an output to an input to wire them. A wire whose types do not fit is refused while you drag: a number
 cannot feed a boolean input, a `REMOTE_OK` takes only a `REMOTE`, and an `I2C_OK` only an `I2C_RD`. Select
-a node to edit its label and params in the inspector. Its pin picker greys out the pins that cannot take the
+a node to edit its label and params in the inspector. A **Send event** or **Send telemetry** node needs a
+`name` (`door_open`, `tank_level`): the device sends its values under that name, so the charts and
+telemetry keys show it. Its pin picker greys out the pins that cannot take the
 mode the node needs. **Delete node** in the inspector removes the selected node with its wires. Backspace or
 Delete on the canvas does the same.
 
@@ -196,7 +198,7 @@ written in this scan.
   - `XOR` over three inputs is odd parity.
   - `PWM` duty is clamped to 0–1000.
 - **Outputs:** `DOUT` and `PWM` write on the first scan and then only when the value changes. `EMIT_EVT` works
-  the same way: it sends `{node, value}` on the first scan and on each change. `EMIT_TELEM` values are read
+  the same way: it sends `{node, name, value}` on the first scan and on each change. `EMIT_TELEM` values are read
   when the device builds a telemetry report.
 - **Time:** timers compare `uint32` milliseconds (`now − start ≥ p0`), so they work across a rollover and do not
   depend on the scan period.
@@ -308,6 +310,7 @@ Params by type (required in **bold**, defaults in brackets):
 | `REMOTE` | **`source`** `{ "device": "<id>", "pin": 4 }` or `{ "device": "<id>", "emit": "<node id>" }`, `fallback` [0], `on_stale` `hold`/`fallback` [hold] |
 | `I2C_RD` | **`addr`** 0x08..0x77, `reg` 0..255 [0], `format` `u8`/`s8`/`u16be`/`s16be`/`u16le`/`s16le` [u8], `every_ms` 10..60000 [100], `mode` `reg`/`raw` [reg] |
 | `I2C_WR` | **`addr`**, `reg` [0], `format` `u8`/`u16be`/`u16le` [u8], `mode` `reg`/`raw` [reg] |
+| `EMIT_EVT`, `EMIT_TELEM` | **`name`**, as `PARAM`'s and unique among the emits: the device sends the value under it as its telemetry key |
 | `I2C_DISP` | **`addr`** 0x08..0x77, `driver` `hd44780`/`ssd1306` [hd44780], `line` 0..3 (`hd44780`) / 0..7 (`ssd1306`) [0], `prefix` up to 16 printable ASCII chars [""], `backlight` `on`/`off` [on] |
 | others | none |
 
@@ -320,7 +323,8 @@ be turned off. See [Using I2C in a loop](i2c.md#using-i2c-in-a-loop).
 
 The compiler places nodes so that every wire runs forward, taking ties in graph order. The same graph always
 compiles to the same source and id.
-- A node's place is its slot. Loop events report it as `n`, and telemetry as `loop.<slot>`.
+- A node's place is its slot. Loop events report it as `n`. An emit's value is stored under its `name`
+  (firmware built before emit names sends none, and its values are stored as `loop.<slot>`).
 - `PARAM` and `REMOTE` indices count their nodes in slot order.
 
 ## How a loop reaches a device

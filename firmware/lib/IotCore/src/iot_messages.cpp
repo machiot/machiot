@@ -406,6 +406,11 @@ Result encodeLoopEvent(const OutHeader& h, const LoopEvent& e, char* out, size_t
     if (e.kind == LoopEventKind::Emit) {
         o.raw("\"k\":\"loop\",\"n\":");
         o.num(static_cast<uint32_t>(e.node));
+        if (e.name != nullptr) {  // a-z, 0-9 and _ only (loops.Compile): nothing to escape
+            o.raw(",\"name\":\"");
+            o.raw(e.name);
+            o.raw("\"");
+        }
         o.raw(",\"v\":");
         o.num(e.v);
     } else if (e.kind == LoopEventKind::Fault) {
@@ -424,8 +429,13 @@ Result encodeTelem(const OutHeader& h, const LoopReading* r, uint8_t n, char* ou
     header(o, h, MsgType::Telem);
     o.raw("\"r\":[");
     for (uint8_t i = 0; i < n; ++i) {
-        o.raw(i == 0U ? "{\"k\":\"loop." : ",{\"k\":\"loop.");
-        o.num(static_cast<uint32_t>(r[i].node));
+        o.raw(i == 0U ? "{\"k\":\"" : ",{\"k\":\"");
+        if (r[i].name != nullptr) {
+            o.raw(r[i].name);
+        } else {
+            o.raw("loop.");
+            o.num(static_cast<uint32_t>(r[i].node));
+        }
         o.raw("\",\"v\":");
         o.num(r[i].v);
         o.raw("}");

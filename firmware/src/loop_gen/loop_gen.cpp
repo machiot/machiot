@@ -6,7 +6,7 @@ namespace iot {
 namespace loop {
 namespace gen {
 
-const Meta kMeta = {0, 0, nullptr};
+const Meta kMeta = {0, 0, nullptr, nullptr};
 
 void restart(Ctx& c) { c.booted = false; }
 

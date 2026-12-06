@@ -276,18 +276,22 @@ void testI2cBatch() {
 void testEncodeLoopMessages() {
     char out[256];
     size_t n = 0;
-    TEST_ASSERT_TRUE(iot::encodeLoopEvent(kHeader, iot::LoopEvent{iot::LoopEventKind::Emit, 3, -7, nullptr}, out,
+    TEST_ASSERT_TRUE(iot::encodeLoopEvent(kHeader, iot::LoopEvent{iot::LoopEventKind::Emit, 3, -7, nullptr, nullptr}, out,
                                           sizeof out, n) == Result::Ok);
     checkText(R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","t":"event","ts":1731052800,"seq":7,)"
               R"("b":{"k":"loop","n":3,"v":-7}})", out, n);
-    TEST_ASSERT_TRUE(iot::encodeLoopEvent(kHeader, iot::LoopEvent{iot::LoopEventKind::Fault, 0, 0, "budget"}, out,
+    TEST_ASSERT_TRUE(iot::encodeLoopEvent(kHeader, iot::LoopEvent{iot::LoopEventKind::Emit, 3, 1, nullptr, "door_open"},
+                                          out, sizeof out, n) == Result::Ok);
+    checkText(R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","t":"event","ts":1731052800,"seq":7,)"
+              R"("b":{"k":"loop","n":3,"name":"door_open","v":1}})", out, n);
+    TEST_ASSERT_TRUE(iot::encodeLoopEvent(kHeader, iot::LoopEvent{iot::LoopEventKind::Fault, 0, 0, "budget", nullptr}, out,
                                           sizeof out, n) == Result::Ok);
     checkText(R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","t":"event","ts":1731052800,"seq":7,)"
               R"("b":{"k":"loop_fault","r":"budget"}})", out, n);
-    const iot::LoopReading r[] = {{2, 40}, {11, -1}};
+    const iot::LoopReading r[] = {{2, 40, nullptr}, {11, -1, "tank_level"}};
     TEST_ASSERT_TRUE(iot::encodeTelem(kHeader, r, 2, out, sizeof out, n) == Result::Ok);
     checkText(R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","t":"telem","ts":1731052800,"seq":7,)"
-              R"("b":{"r":[{"k":"loop.2","v":40},{"k":"loop.11","v":-1}]}})", out, n);
+              R"("b":{"r":[{"k":"loop.2","v":40},{"k":"tank_level","v":-1}]}})", out, n);
     TEST_ASSERT_TRUE(iot::encodeTelem(kHeader, r, 2, out, 40, n) == Result::NoSpace);
 }
 

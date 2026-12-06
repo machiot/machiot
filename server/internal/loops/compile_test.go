@@ -52,8 +52,8 @@ func TestCompileLinks(t *testing.T) {
 		{"id":"set","type":"PARAM","params":{"name":"setpoint","default":30,"min":0,"max":100}},
 		{"id":"far","type":"REMOTE","params":{"source":{"device":"dev-b","pin":4}}},
 		{"id":"hot","type":"GT"},
-		{"id":"ev","type":"EMIT_EVT"},
-		{"id":"tm","type":"EMIT_TELEM"}],
+		{"id":"ev","type":"EMIT_EVT","params":{"name":"door"}},
+		{"id":"tm","type":"EMIT_TELEM","params":{"name":"level"}}],
 		"wires":[{"from":"far","to":"hot","port":0},{"from":"set","to":"hot","port":1},
 		         {"from":"hot","to":"ev","port":0},{"from":"far","to":"tm","port":0}]}`)
 	if len(es) > 0 {
@@ -66,8 +66,12 @@ func TestCompileLinks(t *testing.T) {
 	if want := []Remote{{Index: 0, Node: "far", Source: Source{Device: "dev-b", Pin: &pin}}}; !reflect.DeepEqual(c.Remotes, want) {
 		t.Errorf("Remotes = %+v", c.Remotes)
 	}
-	if want := []Emit{{Node: "ev", Slot: 3}, {Node: "tm", Slot: 4, Telem: true}}; !reflect.DeepEqual(c.Emits, want) {
+	if want := []Emit{{Node: "ev", Slot: 3, Name: "door"}, {Node: "tm", Slot: 4, Name: "level", Telem: true}}; !reflect.DeepEqual(c.Emits, want) {
 		t.Errorf("Emits = %+v", c.Emits)
+	}
+	// the device sends each emit under its name, not loop.<slot>
+	if s := string(c.Source); !strings.Contains(s, `"door",`) || !strings.Contains(s, `"level",`) || !strings.Contains(s, "kNodes, kNames}") {
+		t.Errorf("names missing from the source:\n%s", s)
 	}
 }
 
@@ -81,6 +85,11 @@ func TestCompileErrors(t *testing.T) {
 		{"duplicate param name", `{"nodes":[
 			{"id":"p","type":"PARAM","params":{"name":"x","default":1,"min":0,"max":2}},
 			{"id":"q","type":"PARAM","params":{"name":"x","default":1,"min":0,"max":2}}],"wires":[]}`, []string{"q|invalid"}},
+		{"duplicate emit name", `{"nodes":[{"id":"one","type":"CONST","params":{"value":1}},
+			{"id":"e","type":"EMIT_EVT","params":{"name":"x"}},{"id":"f","type":"EMIT_TELEM","params":{"name":"x"}}],
+			"wires":[{"from":"one","to":"e","port":0},{"from":"one","to":"f","port":0}]}`, []string{"f|invalid"}},
+		{"emit without a name", `{"nodes":[{"id":"one","type":"CONST","params":{"value":1}},{"id":"e","type":"EMIT_EVT"}],
+			"wires":[{"from":"one","to":"e","port":0}]}`, []string{"e|invalid"}},
 		{"reserved pin", `{"nodes":[{"id":"a","type":"DIN","params":{"pin":6}}],"wires":[]}`, []string{"a|reserved_pin"}},
 		{"input-only pin", `{"nodes":[{"id":"one","type":"CONST","params":{"value":1}},{"id":"out","type":"DOUT","params":{"pin":34}}],
 			"wires":[{"from":"one","to":"out","port":0}]}`, []string{"out|input_only"}},

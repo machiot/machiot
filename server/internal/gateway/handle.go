@@ -152,8 +152,10 @@ func (g *Gateway) handle(ctx context.Context, c *conn, e msg.Envelope) error {
 func (g *Gateway) event(ctx context.Context, orgID, deviceID string, ts time.Time, ev msg.Event) error {
 	var r []msg.Reading
 	switch ev.K {
-	case "loop": // the live stream and charts read loop.<n>
-		if ev.N != nil {
+	case "loop": // stored under the node's name; firmware before names sends none, so loop.<n>
+		if ev.Name != "" {
+			r = []msg.Reading{{K: ev.Name, V: float64(ev.V)}}
+		} else if ev.N != nil {
 			r = []msg.Reading{{K: "loop." + strconv.Itoa(*ev.N), V: float64(ev.V)}}
 		}
 	case "loop_fault", "loop_invalid":
