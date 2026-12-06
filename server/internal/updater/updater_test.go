@@ -32,6 +32,15 @@ func TestParseAndCompareVersion(t *testing.T) {
 		{"0.2.0-rc.1", "0.2.0-rc.2", true},
 		{"dev", "0.2.0", false},
 		{"0.1.0", "0.2.0-rc.1", true},
+		{"0.2.0-rc.2", "0.2.0-rc.10", true},     // numeric identifiers compare as numbers
+		{"0.2.0-alpha", "0.2.0-beta", true},     // alphanumeric: lexical
+		{"0.2.0-rc.1", "0.2.0-rc.alpha", true},  // numeric < alphanumeric
+		{"0.2.0-rc.alpha", "0.2.0-rc.1", false}, // and the reverse
+		{"0.2.0-rc", "0.2.0-rc.1", true},        // more fields wins when equal so far
+		{"0.2.0-rc.1", "0.2.0-rc.1", false},
+		{"1.0.0", "v1.0.1+build.5", true},
+		{"1.x.0", "2.0.0", false},
+		{"1.0", "2.0.0", false},
 	}
 	for _, c := range cases {
 		if got := IsNewer(c.cur, c.cand); got != c.want {

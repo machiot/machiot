@@ -15,7 +15,7 @@ import (
 )
 
 // ReleasesURL lists the GitHub releases; overridden in tests.
-var ReleasesURL = "https://api.github.com/repos/machiot/machiot/releases?per_page=30"
+var ReleasesURL = "https://api.github.com/repos/machiot/machiot/releases?per_page=100" // max page; firmware/v* releases share the list
 
 const (
 	// maxReleaseResponse bounds the GitHub API JSON payload.

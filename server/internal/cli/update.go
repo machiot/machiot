@@ -89,7 +89,7 @@ func newUpdateCmd() *cobra.Command {
 			return nil
 		},
 	}
-	downloadCmd.Flags().StringVar(&dir, "dir", "", "directory to save the downloaded release")
+	cmd.PersistentFlags().StringVar(&dir, "dir", "", "directory for downloaded releases (default <data dir>/updates)")
 
 	installCmd := &cobra.Command{
 		Use:   "install",
@@ -139,7 +139,6 @@ func newUpdateCmd() *cobra.Command {
 			return nil
 		},
 	}
-	installCmd.Flags().StringVar(&dir, "dir", "", "directory to save the downloaded release")
 	installCmd.Flags().BoolVarP(&yes, "yes", "y", false, "download without prompting")
 
 	cmd.AddCommand(checkCmd, downloadCmd, installCmd)

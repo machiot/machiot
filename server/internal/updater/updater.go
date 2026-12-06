@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -142,6 +141,9 @@ func (s *Service) Close() {
 	s.bgCancel()
 }
 
+// startDelay lets startup tasks (Postgres/TLS) settle before the first check; tests shorten it.
+var startDelay = 2 * time.Second
+
 // StartLoop starts the initial and periodic GitHub release check when Enabled.
 func (s *Service) StartLoop(ctx context.Context) {
 	if !s.opts.Enabled {
@@ -150,7 +152,7 @@ func (s *Service) StartLoop(ctx context.Context) {
 	go func() {
 		// Brief delay so startup tasks (Postgres/TLS) settle first.
 		select {
-		case <-time.After(2 * time.Second):
+		case <-time.After(startDelay):
 		case <-ctx.Done():
 			return
 		}
@@ -321,7 +323,8 @@ func (s *Service) Check(ctx context.Context) (Status, error) {
 // StartDownload triggers an asynchronous download of the currently available release.
 func (s *Service) StartDownload() bool {
 	s.mu.Lock()
-	if s.downloading || s.installing || s.release == nil {
+	// A running check may replace s.release; let it finish first.
+	if s.downloading || s.checking || s.installing || s.release == nil {
 		s.mu.Unlock()
 		return false
 	}
@@ -365,9 +368,9 @@ func (s *Service) Download(ctx context.Context) (Status, error) {
 		return s.Status(), nil
 	}
 	s.mu.Lock()
-	if s.downloading {
+	if s.downloading || s.checking {
 		s.mu.Unlock()
-		return s.Status(), errors.New("download already in progress")
+		return s.Status(), errors.New("a check or download is already in progress")
 	}
 	s.downloading = true
 	s.lastErr = ""
@@ -407,9 +410,15 @@ func (s *Service) downloadRelease(ctx context.Context, rel *Release) (Status, er
 		return st, nil
 	}
 
+	// The installer runs elevated: never accept bytes we cannot verify.
 	expectedSHA, err := s.expectedSHA256(ctx, rel)
+	if err == nil && expectedSHA == "" {
+		err = errors.New("release publishes no checksum for it")
+	}
 	if err != nil {
-		s.opts.Log.Debug("checksum lookup skipped", "err", err)
+		err = fmt.Errorf("verify %s: %w", rel.Asset.Name, err)
+		s.setDownloadError(err)
+		return s.Status(), err
 	}
 
 	dlCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -555,7 +564,9 @@ func (s *Service) Install() (InstallResult, error) {
 	if err != nil {
 		return InstallResult{}, err
 	}
-	restarting := launched && runtime.GOOS == "windows" && s.opts.Shutdown != nil
+	// launched is only true for the Windows setup and the macOS .pkg; both
+	// replace machiotd on disk, so stop the old one either way.
+	restarting := launched && s.opts.Shutdown != nil
 	if restarting {
 		s.mu.Lock()
 		s.installing = true

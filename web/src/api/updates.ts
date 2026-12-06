@@ -19,7 +19,8 @@ export const updatesQuery = (enabled = true) =>
     retry: false,
     refetchInterval: (q) => {
       const s = q.state.data?.state
-      return s === 'downloading' || s === 'checking' ? 1000 : false
+      // Slow poll otherwise: the server checks and auto-downloads on its own.
+      return s === 'downloading' || s === 'checking' ? 1000 : 60_000
     },
   })
 
