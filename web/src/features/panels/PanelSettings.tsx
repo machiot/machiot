@@ -2,13 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { deletePanel, orderPanels, panelsKey, panelsQuery } from '@/api/panels'
-import { useOrgId } from '@/app/session'
+import { hasRole, useOrgId, useSession } from '@/app/session'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetHeader, SheetPanel, SheetPopup, SheetTitle } from '@/components/ui/sheet'
 import { useConfirm } from '@/hooks/use-confirm'
 import { icons } from './icons'
+import { SharingSettings } from './SharingSettings'
 
 /** PanelSettings edits the panel's name and icon (into the draft) and, immediately, its place in the sidebar or its existence. */
 export function PanelSettings({ id, open, onOpenChange, name, icon, setMeta, beforeLeave }: {
@@ -17,6 +18,7 @@ export function PanelSettings({ id, open, onOpenChange, name, icon, setMeta, bef
   beforeLeave: () => void // lets the unsaved-changes guard stand aside once the panel is gone
 }) {
   const orgId = useOrgId()
+  const session = useSession()
   const qc = useQueryClient()
   const nav = useNavigate()
   const confirm = useConfirm()
@@ -71,6 +73,7 @@ export function PanelSettings({ id, open, onOpenChange, name, icon, setMeta, bef
             <Button variant="outline" disabled={at <= 0} onClick={() => void swap(-1)}>Move up</Button>
             <Button variant="outline" disabled={at < 0 || at >= panels.length - 1} onClick={() => void swap(1)}>Move down</Button>
           </div>
+          {hasRole(session, 'admin') && <SharingSettings id={id} />}
           <Button variant="destructive" onClick={() => void del()}>Delete</Button>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {confirm.dialog}
