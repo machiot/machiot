@@ -58,6 +58,23 @@ func (l *lockout) wait(key string, now time.Time) time.Duration {
 func (l *lockout) fail(key string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.strike(key, now)
+}
+
+// take reserves an attempt before the slow hash runs, so parallel guesses cannot all pass the
+// check first. It returns the wait when key is locked out; otherwise it counts the attempt as a
+// failure, which clear undoes on success.
+func (l *lockout) take(key string, now time.Time) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if s := l.fails[key]; s != nil && now.Before(s.until) {
+		return s.until.Sub(now)
+	}
+	l.strike(key, now)
+	return 0
+}
+
+func (l *lockout) strike(key string, now time.Time) {
 	for k, s := range l.fails {
 		if now.Sub(s.last) > lockFor && !now.Before(s.until) {
 			delete(l.fails, k)
@@ -197,7 +214,7 @@ func unlockPublicPanel(d Deps, locks *lockout) http.Handler {
 		token := chi.URLParam(r, "token")
 		key := token + "|" + httpserver.ClientIP(r.Context())
 		now := time.Now()
-		if wait := locks.wait(key, now); wait > 0 {
+		if wait := locks.take(key, now); wait > 0 {
 			mins, unit := int(math.Ceil(wait.Minutes())), "minutes"
 			if mins == 1 {
 				unit = "minute"
@@ -215,7 +232,6 @@ func unlockPublicPanel(d Deps, locks *lockout) http.Handler {
 			}
 		}
 		if !right {
-			locks.fail(key, now)
 			httpserver.WriteError(w, http.StatusUnauthorized, "wrong_password", "Wrong password")
 			return
 		}

@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -211,5 +212,44 @@ func TestLockoutMinutes(t *testing.T) {
 	l.clear("k")
 	if len(l.fails) != 0 {
 		t.Fatal("clear kept the entry")
+	}
+}
+
+func TestPublicPanelLockoutParallel(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	pw := sharePW
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: panels.Everyone, Controls: panels.Password})
+	path := "/api/v1/public/panels/" + tok + "/unlock"
+	var mu sync.Mutex
+	got := map[int]int{}
+	var wg sync.WaitGroup
+	for range 15 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, _ := pub(t, f, http.MethodPost, path, "", `{"password":"wrong password!"}`)
+			mu.Lock()
+			got[r.status]++
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	if got[http.StatusUnauthorized] != 10 || got[http.StatusTooManyRequests] != 5 {
+		t.Fatalf("statuses = %v", got)
+	}
+}
+
+func TestLockoutSuccessClears(t *testing.T) {
+	l := &lockout{fails: map[string]*strike{}}
+	now := time.Now()
+	for range 9 {
+		l.take("k", now)
+	}
+	l.clear("k")
+	for range 9 {
+		if l.take("k", now) != 0 {
+			t.Fatal("count survived a success")
+		}
 	}
 }
