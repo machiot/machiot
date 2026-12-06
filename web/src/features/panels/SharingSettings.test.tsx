@@ -74,3 +74,51 @@ it('sets a password and clears the field', async () => {
   await waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue(''))
   expect(await puts(calls)).toEqual([{ link: true, display: 'everyone', controls: 'hidden', password: 'correct horse battery' }])
 })
+
+it('sends one PUT when Set password is double-clicked', async () => {
+  const calls = server(on)
+  const user = userEvent.setup()
+  wrap(<SharingSettings id="p1" />)
+  await user.type(await screen.findByLabelText('Password'), 'correct horse battery')
+  await user.dblClick(screen.getByRole('button', { name: 'Set password' }))
+  await waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue(''))
+  expect(await puts(calls)).toHaveLength(1)
+})
+
+it('clamps a stored level the cap has since lowered', async () => {
+  const calls = server({ ...off, controls: 'everyone', display: 'everyone', cap: 'view' })
+  const user = userEvent.setup()
+  wrap(<SharingSettings id="p1" />)
+  await user.click(await screen.findByRole('switch', { name: 'Public link' }))
+  await waitFor(async () => expect(await puts(calls)).toEqual([{ link: true, display: 'everyone', controls: 'hidden' }]))
+})
+
+it('removes the password', async () => {
+  const calls = server({ ...on, has_password: true })
+  const user = userEvent.setup()
+  wrap(<SharingSettings id="p1" />)
+  await user.click(await screen.findByRole('button', { name: 'Remove' }))
+  await waitFor(async () => expect(await puts(calls)).toEqual([{ link: true, display: 'everyone', controls: 'hidden', password: '' }]))
+})
+
+it('shows the new link after regenerating', async () => {
+  server(on)
+  const user = userEvent.setup()
+  wrap(<SharingSettings id="p1" />)
+  await user.click(await screen.findByRole('button', { name: 'Regenerate' }))
+  await answer(user, 'The current link and every unlocked visitor stop working')
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Public link URL' })).toHaveValue(`${location.origin}/p/NEW`))
+})
+
+it('shows the error when a change fails', async () => {
+  mockApi({
+    'GET /api/v1/panels/p1/sharing': () => json(200, on),
+    'PUT /api/v1/panels/p1/sharing': () => json(400, { code: 'bad', message: 'cap forbids that' }),
+    'GET /api/v1/panels/p1': () => json(200, controls),
+    'GET /api/v1/devices': () => json(200, { devices: [] }),
+  })
+  const user = userEvent.setup()
+  wrap(<SharingSettings id="p1" />)
+  await user.click(await screen.findByRole('switch', { name: 'Public link' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('cap forbids that')
+})

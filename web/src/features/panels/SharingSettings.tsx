@@ -36,11 +36,13 @@ export function SharingSettings({ id }: { id: string }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string>()
   const [copied, setCopied] = useState(false)
+  const [busy, setBusy] = useState(false)
   if (!s || !saved || devices.isPending) return null
   const url = `${location.origin}/p/${s.token}`
   const name = (d: string) => devices.data?.find((x) => x.id === d)?.name ?? d
 
   async function run(f: () => Promise<PanelSharing>): Promise<boolean> {
+    setBusy(true)
     try {
       setError(undefined)
       qc.setQueryData(sharingKey(orgId, id), await f())
@@ -50,11 +52,16 @@ export function SharingSettings({ id }: { id: string }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not change sharing')
       return false
+    } finally {
+      setBusy(false)
     }
   }
 
+  // clamp keeps a stored level the server cap has since lowered from being re-sent (and rejected).
+  const clamp = (k: 'display' | 'controls'): Level => (s.cap === 'off' || (k === 'controls' && s.cap === 'view') ? 'hidden' : s[k])
+
   async function save(next: Partial<SharingBody>): Promise<boolean> {
-    const body: SharingBody = { link: s!.link, display: s!.display, controls: s!.controls, ...next }
+    const body: SharingBody = { link: s!.link, display: clamp('display'), controls: clamp('controls'), ...next }
     if (body.link && body.display === 'hidden' && body.controls === 'hidden') {
       if (!(await confirm.ask({ title: 'Nothing is shared', description: 'Display and control widgets are both Hidden. Turn the public link off?', action: 'Turn link off' }))) return false
       body.link = false
@@ -80,24 +87,24 @@ export function SharingSettings({ id }: { id: string }) {
     <fieldset className="space-y-3 border-t pt-4">
       <legend className="text-sm font-medium">Sharing</legend>
       <div className="flex items-center gap-2">
-        <Switch aria-label="Public link" checked={s.link} disabled={s.cap === 'off' && !s.link}
-          onCheckedChange={(link) => void save(link && s.display === 'hidden' && s.controls === 'hidden' ? { link, display: 'everyone' } : { link })} />
+        <Switch aria-label="Public link" checked={s.link} disabled={busy || (s.cap === 'off' && !s.link)}
+          onCheckedChange={(link) => void save(link && clamp('display') === 'hidden' && clamp('controls') === 'hidden' ? { link, display: s.cap === 'off' ? 'hidden' : 'everyone' } : { link })} />
         <span className="text-sm">Public link</span>
       </div>
       {s.cap === 'off' && <p className="text-xs text-muted-foreground">Public links are off on this server (panels.public_sharing).</p>}
       {s.link && (
         <div className="flex gap-2">
           <Input readOnly aria-label="Public link URL" value={url} />
-          <Button variant="outline" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy'}</Button>
-          <Button variant="outline" onClick={() => void regenerate()}>Regenerate</Button>
+          <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => undefined)}>{copied ? 'Copied' : 'Copy'}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void regenerate()}>Regenerate</Button>
         </div>
       )}
       <div className="space-y-1">
         <Label htmlFor="share-password">Password</Label>
         <div className="flex gap-2">
           <Input id="share-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Button variant="outline" disabled={password.length < 12} onClick={() => void save({ password }).then((ok) => ok && setPassword(''))}>Set password</Button>
-          {s.has_password && <Button variant="ghost" onClick={() => void save({ password: '' })}>Remove</Button>}
+          <Button variant="outline" disabled={busy || password.length < 12} onClick={() => void save({ password }).then((ok) => ok && setPassword(''))}>Set password</Button>
+          {s.has_password && <Button variant="ghost" disabled={busy} onClick={() => void save({ password: '' })}>Remove</Button>}
         </div>
         <p className="text-xs text-muted-foreground">
           {s.has_password ? 'A password is set. ' : ''}At least 12 characters. Changing it signs out everyone who unlocked.
@@ -106,7 +113,7 @@ export function SharingSettings({ id }: { id: string }) {
       {(['display', 'controls'] as const).map((k) => (
         <div key={k} className="space-y-1">
           <Label htmlFor={`share-${k}`}>{k === 'display' ? 'Display widgets' : 'Control widgets'}</Label>
-          <NativeSelect id={`share-${k}`} value={s[k]} onChange={(e) => void save({ [k]: e.target.value as Level })}>
+          <NativeSelect id={`share-${k}`} value={clamp(k)} disabled={busy} onChange={(e) => void save({ [k]: e.target.value as Level })}>
             {levels.map(([v, l]) => <option key={v} value={v} disabled={disabled(k, v)}>{l}</option>)}
           </NativeSelect>
         </div>
