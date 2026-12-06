@@ -70,7 +70,7 @@ func TestCompileLinks(t *testing.T) {
 		t.Errorf("Emits = %+v", c.Emits)
 	}
 	// the device sends each emit under its name, not loop.<slot>
-	if s := string(c.Source); !strings.Contains(s, `"door",`) || !strings.Contains(s, `"level",`) || !strings.Contains(s, "kNodes, kNames}") {
+	if s := string(c.Source); !strings.Contains(s, `"door",`) || !strings.Contains(s, `"level",`) || !strings.Contains(s, "kNodes, kNames, gP}") {
 		t.Errorf("names missing from the source:\n%s", s)
 	}
 }

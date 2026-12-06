@@ -59,7 +59,8 @@ Result LoopRuntime::registerCommands(Dispatcher& d) {
                 {"loop.run", call<&LoopRuntime::runCmd>},
                 {"loop.param", call<&LoopRuntime::param>},
                 {"loop.in", call<&LoopRuntime::in>},
-                {"loop.force", call<&LoopRuntime::force>}};
+                {"loop.force", call<&LoopRuntime::force>},
+                {"loop.tune", call<&LoopRuntime::tune>}};
     for (const auto& c : cmds) {
         const Result r = d.add(c.name, c.fn, this);
         if (r != Result::Ok) {
@@ -190,6 +191,31 @@ Ack LoopRuntime::force(ArduinoJson::JsonObjectConst a) {
         return Ack::okValue(static_cast<int32_t>(v));
     }
     return Ack::rejected(AckReason::OutOfRange);  // not a pin this loop reads
+}
+
+// {id, t: [[n, p0, p1], ...]}: the built loop id the server tuned, then each node's new params.
+// All are checked before any applies; they hold until reboot or the next loop.tune.
+Ack LoopRuntime::tune(ArduinoJson::JsonObjectConst a) {
+    char id[9];
+    hex8(kMeta.id, id);
+    const char* want = a["id"] | "";
+    const ArduinoJson::JsonArrayConst t = a["t"];
+    if (strcmp(want, id) != 0 || t.isNull()) {
+        return kInvalid;  // built from another source: tuning it would set the wrong nodes
+    }
+    for (ArduinoJson::JsonVariantConst e : t) {
+        const ArduinoJson::JsonArrayConst x = e;
+        if (x.size() != 3U || !x[0].is<int32_t>() || !x[1].is<int32_t>() || !x[2].is<int32_t>()) {
+            return kInvalid;
+        }
+        if (!loop::checkTune(kMeta, x[0].as<int32_t>(), x[1].as<int32_t>(), x[2].as<int32_t>())) {
+            return Ack::rejected(AckReason::OutOfRange);
+        }
+    }
+    for (ArduinoJson::JsonVariantConst e : t) {
+        loop::tune(c_, kMeta, e[0].as<uint8_t>(), e[1].as<int32_t>(), e[2].as<int32_t>());
+    }
+    return Ack::ok();
 }
 
 bool LoopRuntime::startPins() {

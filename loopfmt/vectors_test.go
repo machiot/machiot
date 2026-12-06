@@ -28,6 +28,7 @@ type vecScan struct {
 	T      uint32              `json:"t"`
 	Levels map[string]int32    `json:"levels"`
 	Fired  map[string]uint8    `json:"fired"`
+	Tune   []Tune              `json:"tune"`
 	Params [][2]int32          `json:"params"`
 	Remote [][3]int32          `json:"remote"`
 	Unlink bool                `json:"unlink"`
@@ -98,6 +99,11 @@ func runVector(t *testing.T, path string) {
 	for k, sc := range v.Scans {
 		for pin, x := range sc.Levels {
 			levels[int32(atoi(t, pin))] = x
+		}
+		if len(sc.Tune) > 0 {
+			if err := m.Tune(sc.Tune); err != nil {
+				t.Fatalf("scan %d: %v", k, err)
+			}
 		}
 		for _, pv := range sc.Params {
 			if err := m.SetParam(int(pv[0]), pv[1]); err != nil {

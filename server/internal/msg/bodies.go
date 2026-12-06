@@ -3,6 +3,8 @@ package msg
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/machiot/machiot/loopfmt"
 )
 
 // Status is an ack status (protocol §3.8).
@@ -173,10 +175,17 @@ func (l *LoopHello) UnmarshalJSON(raw []byte) error {
 	return StrictUnmarshalReject(raw, (*plain)(l))
 }
 
-// LoopDesired is whether the loop should run, then PARAM values in PARAM order (protocol §3.2).
+// LoopDesired is whether the loop should run, the tuned node params, then PARAM values in PARAM order (protocol §3.2).
 type LoopDesired struct {
-	Run    bool    `json:"run"`
-	Params []int32 `json:"params"`
+	Run    bool      `json:"run"`
+	Tune   *LoopTune `json:"tune,omitempty"` // only when the device runs the saved graph's build
+	Params []int32   `json:"params"`
+}
+
+// LoopTune is loop.tune's args: the build it is for, then [node, p0, p1] per tunable node.
+type LoopTune struct {
+	ID string         `json:"id"`
+	T  []loopfmt.Tune `json:"t"`
 }
 
 // UnmarshalJSON decodes with case-sensitive keys (protocol §2).

@@ -9,6 +9,12 @@ constexpr Node kNodes[2] = {
     {21, 0x00, {0, 255, 255}, {100, 0}},  // TP
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[2][2] = {
+    {4, 0},
+    {100, 0},
+};
+
 struct State {
     op::Timer n1;
 };
@@ -19,13 +25,13 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)s;
     (void)in;
     const int32_t n0 = in.value[0]; trace(c, 0, n0);  // DIN
-    const int32_t n1 = op::tp(s.n1, n0, 100U, in.nowMs); trace(c, 1, n1);  // TP
+    const int32_t n1 = op::tp(s.n1, n0, static_cast<uint32_t>(gP[1][0]), in.nowMs); trace(c, 1, n1);  // TP
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x41D39C72, 2, kNodes, nullptr};
+const Meta kMeta = {0x9EA3E087, 2, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

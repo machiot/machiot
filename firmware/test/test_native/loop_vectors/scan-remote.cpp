@@ -11,6 +11,14 @@ constexpr Node kNodes[4] = {
     {33, 0x00, {1, 255, 255}, {0, 0}},  // REMOTE_OK
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[4][2] = {
+    {7, 0},
+    {-1, 0},
+    {0, 0},
+    {0, 0},
+};
+
 struct State {
 };
 
@@ -20,7 +28,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)s;
     (void)in;
     const int32_t n0 = c.remotes[0].v; trace(c, 0, n0);  // REMOTE
-    const int32_t n1 = op::remote(c.remotes[1], -1); trace(c, 1, n1);  // REMOTE
+    const int32_t n1 = op::remote(c.remotes[1], gP[1][0]); trace(c, 1, n1);  // REMOTE
     const int32_t n2 = op::boolv(c.remotes[0].ok); trace(c, 2, n2);  // REMOTE_OK
     const int32_t n3 = op::boolv(c.remotes[1].ok); trace(c, 3, n3);  // REMOTE_OK
 }
@@ -28,7 +36,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0xB93F10CB, 4, kNodes, nullptr};
+const Meta kMeta = {0x82FF3C7B, 4, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

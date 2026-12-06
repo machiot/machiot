@@ -57,6 +57,7 @@ public:
     Ack param(ArduinoJson::JsonObjectConst a);
     Ack in(ArduinoJson::JsonObjectConst a);
     Ack force(ArduinoJson::JsonObjectConst a);
+    Ack tune(ArduinoJson::JsonObjectConst a);  // loop.tune and desired.loop.tune
 
 private:
     enum class State : uint8_t { Stop, Run, Fault };

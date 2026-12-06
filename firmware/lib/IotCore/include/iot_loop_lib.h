@@ -65,7 +65,11 @@ struct Meta {
     uint8_t count;
     const Node* nodes;
     const char* const* names;  // by node: an EMIT_EVT/EMIT_TELEM's name, sent as its key; nullptr when none has one
+    int32_t (*p)[2];           // by node: the params the scan reads, which loop.tune writes; nullptr: nodes' p
 };
+
+// Node i's param k as the loop runs it: loop.tune's, else the built one.
+inline int32_t pv(const Meta& m, uint8_t i, uint8_t k) { return m.p != nullptr ? m.p[i][k] : m.nodes[i].p[k]; }
 
 // nameOf is node's name, or nullptr: the node is then sent as loop.<node>.
 inline const char* nameOf(const Meta& m, uint8_t node) {
@@ -152,10 +156,10 @@ inline void start(Ctx& c, const Meta& m) {
     for (uint8_t i = 0; i < m.count; ++i) {
         const Node& nd = m.nodes[i];
         if (nd.op == static_cast<uint8_t>(Op::Param) && np < kMaxParams) {
-            c.params[np++] = nd.p[0];
+            c.params[np++] = pv(m, i, 0);
         }
         if (nd.op == static_cast<uint8_t>(Op::Remote) && nr < kMaxRemotes) {
-            c.remotes[nr++] = Remote{nd.p[0], false};
+            c.remotes[nr++] = Remote{pv(m, i, 0), false};
         }
     }
 }
@@ -166,7 +170,7 @@ inline Reason setParam(Ctx& c, const Meta& m, uint8_t i, int32_t v) {
     if (n < 0 || i >= kMaxParams) {
         return Reason::OutOfRange;
     }
-    const int32_t range = m.nodes[n].p[1];
+    const int32_t range = pv(m, static_cast<uint8_t>(n), 1);
     if (v < lo16(range) || v > hi16(range)) {
         return Reason::OutOfRange;
     }
@@ -184,6 +188,61 @@ inline Reason setRemote(Ctx& c, const Meta& m, uint8_t i, int32_t v, bool ok) {
     }
     c.remotes[i].ok = ok;
     return Reason::Ok;
+}
+
+// Which params of op loop.tune may change: bit 0 p0, bit 1 p1. Mirrors loopfmt.Tunable.
+inline uint8_t tunable(uint8_t op) {
+    switch (static_cast<Op>(op)) {
+        case Op::Const: case Op::Ton: case Op::Tof: case Op::Tp: case Op::Ctu: case Op::TTick: case Op::Remote:
+            return 1;
+        case Op::Clamp: case Op::Map: case Op::Hyst: case Op::Param:
+            return 3;
+        case Op::I2cRd:
+            return 2;
+        default:
+            return 0;
+    }
+}
+
+// Whether node n may run with p0, p1: the checks of loopfmt.CheckTune.
+inline bool checkTune(const Meta& m, int32_t n, int32_t p0, int32_t p1) {
+    if (n < 0 || n >= m.count || m.p == nullptr) {
+        return false;
+    }
+    const Node& nd = m.nodes[n];
+    const uint8_t t = tunable(nd.op);
+    if (t == 0 || ((t & 1U) == 0 && p0 != nd.p[0]) || ((t & 2U) == 0 && p1 != nd.p[1])) {
+        return false;
+    }
+    switch (static_cast<Op>(nd.op)) {
+        case Op::Clamp: case Op::Hyst:
+            return p0 <= p1;
+        case Op::Ton: case Op::Tof: case Op::Tp: case Op::TTick: case Op::Ctu:
+            return p0 >= 1;
+        case Op::I2cRd:
+            return p1 >= 10 && p1 <= 60000;
+        case Op::Param:
+            return lo16(p1) <= hi16(p1) && p0 >= lo16(p1) && p0 <= hi16(p1);
+        default:
+            return true;
+    }
+}
+
+// loop.tune, after checkTune: node n runs with p0, p1 from the next scan. A PARAM keeps its value
+// while it is in the new range, else takes the new default.
+inline void tune(Ctx& c, const Meta& m, uint8_t n, int32_t p0, int32_t p1) {
+    m.p[n][0] = p0;
+    m.p[n][1] = p1;
+    if (m.nodes[n].op != static_cast<uint8_t>(Op::Param)) {
+        return;
+    }
+    uint8_t k = 0;
+    while (nth(m, Op::Param, k) != n) {
+        ++k;
+    }
+    if (k < kMaxParams && (c.params[k] < lo16(p1) || c.params[k] > hi16(p1))) {
+        c.params[k] = p0;
+    }
 }
 
 // Link loss: every REMOTE not fresh.

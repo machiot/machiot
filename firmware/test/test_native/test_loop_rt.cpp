@@ -157,6 +157,27 @@ void testParamAndIn() {
     checkAck(r.rt.in(r.args(R"({"i":0,"v":3,"ok":2})")), AckStatus::Rejected, AckReason::Invalid);
 }
 
+// gen.cpp's PARAM is node 2, 40 in 0..100 (p1 6553600). Its tune is global: the test puts it back.
+void testTune() {
+    Rig r;
+    r.rt.boot();
+    checkAck(r.rt.param(r.args(R"({"i":0,"v":70})")), AckStatus::Ok, AckReason::None);
+    checkAck(r.rt.tune(r.args(R"({"id":"00000000","t":[[2,20,3276800]]})")), AckStatus::Rejected, AckReason::Invalid);
+    checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,20,3276800],[1,3,1]]})")), AckStatus::Rejected,
+             AckReason::OutOfRange);  // a DOUT's pin needs a build; nothing applied
+    checkAck(r.rt.param(r.args(R"({"i":0,"v":90})")), AckStatus::Ok, AckReason::None);
+    checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,99,3276800]]})")), AckStatus::Rejected,
+             AckReason::OutOfRange);  // default outside 0..50
+    checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,20,3276800]]})")), AckStatus::Ok, AckReason::None);
+    checkAck(r.rt.param(r.args(R"({"i":0,"v":60})")), AckStatus::Rejected, AckReason::OutOfRange);  // now 0..50
+    uint32_t now = 0;
+    runFor(r, now, 100);
+    iot::LoopReading out[1];
+    TEST_ASSERT_EQUAL_UINT8(1, r.rt.telemetry(out, 1));
+    TEST_ASSERT_EQUAL_INT32(20, out[0].v);  // 90 fell outside the new range: the new default
+    checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,40,6553600]]})")), AckStatus::Ok, AckReason::None);
+}
+
 void testForcePressesALoopInput() {
     Rig r;
     r.rt.boot();
@@ -199,7 +220,7 @@ void testCommandsNeedTheCap() {
     Rig r;
     iot::Dispatcher d;
     TEST_ASSERT_TRUE(r.rt.registerCommands(d) == iot::Result::Ok);
-    TEST_ASSERT_EQUAL_UINT8(5, d.size());
+    TEST_ASSERT_EQUAL_UINT8(6, d.size());
     iot::BoardProfile noLoop = *iot::findProfile("esp32-devkit");
     noLoop.caps = static_cast<uint8_t>(noLoop.caps & ~iot::kCapLoop);
     iot::Device bare{noLoop, r.hw.hal()};
@@ -304,6 +325,7 @@ void runLoopRtTests() {
     RUN_TEST(testRepeatRunSkipsTheFlashWrite);
     RUN_TEST(testDesiredRunKeepsARunningLoop);
     RUN_TEST(testParamAndIn);
+    RUN_TEST(testTune);
     RUN_TEST(testForcePressesALoopInput);
     RUN_TEST(testEmits);
     RUN_TEST(testCommandsNeedTheCap);

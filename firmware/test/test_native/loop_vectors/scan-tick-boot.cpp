@@ -11,6 +11,14 @@ constexpr Node kNodes[4] = {
     {22, 0x00, {1, 255, 255}, {10, 0}},  // CTU
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[4][2] = {
+    {100, 0},
+    {0, 0},
+    {1000, 0},
+    {10, 0},
+};
+
 struct State {
     op::Tick n0;
     op::Count n2;
@@ -22,16 +30,16 @@ State g{};
 void scan(State& s, const Inputs& in, Ctx& c) {
     (void)s;
     (void)in;
-    const int32_t n0 = op::tick(s.n0, c, in.nowMs, 100U); trace(c, 0, n0);  // T_TICK
+    const int32_t n0 = op::tick(s.n0, c, in.nowMs, static_cast<uint32_t>(gP[0][0])); trace(c, 0, n0);  // T_TICK
     const int32_t n1 = op::boot(c); trace(c, 1, n1);  // T_BOOT
-    const int32_t n2 = op::ctu(s.n2, n0, 0, 1000); trace(c, 2, n2);  // CTU
-    const int32_t n3 = op::ctu(s.n3, n1, 0, 10); trace(c, 3, n3);  // CTU
+    const int32_t n2 = op::ctu(s.n2, n0, 0, gP[2][0]); trace(c, 2, n2);  // CTU
+    const int32_t n3 = op::ctu(s.n3, n1, 0, gP[3][0]); trace(c, 3, n3);  // CTU
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x38630D23, 4, kNodes, nullptr};
+const Meta kMeta = {0xC86A264C, 4, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

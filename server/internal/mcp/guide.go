@@ -24,7 +24,9 @@ const guidePreface = "# Writing a Machiot loop\n\n" +
 	`  {"from": "hot", "to": "fan", "port": 0}` + "\n" +
 	`]}` + "\n" +
 	"```\n\n" +
-	"After deploy, set_loop_param changes limit without a redeploy.\n\n"
+	"After deploy, set_loop_param changes limit without a redeploy. Saving a graph that changes only numbers " +
+	"(timer times, constants, CLAMP/MAP/HYST bounds, PARAM defaults and ranges, I2C_RD periods) or labels " +
+	"also needs no redeploy: the server tunes the running loop (docs/loop.md, Tuning).\n\n"
 
 // loopGuideText is the preface plus docs/loop.md's Opcodes and Graph sections.
 func loopGuideText() string {

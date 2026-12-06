@@ -16,6 +16,19 @@ constexpr Node kNodes[9] = {
     {9, 0x00, {0, 255, 255}, {0, 0}},  // NOT
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[9][2] = {
+    {4, 0},
+    {5, 0},
+    {13, 0},
+    {0, 0},
+    {0, 0},
+    {0, 0},
+    {0, 0},
+    {0, 0},
+    {0, 0},
+};
+
 struct State {
 };
 
@@ -38,7 +51,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0xCADC9DA2, 9, kNodes, nullptr};
+const Meta kMeta = {0xD29BEBA0, 9, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

@@ -365,8 +365,8 @@ void Runtime::applyDesired(ArduinoJson::JsonObjectConst desired) {
 }
 
 #if IOT_FEATURE_LOOP
-// desired.loop: run first, then params by index. A stopped loop that starts
-// begins at the compiled defaults, so params follow run.
+// desired.loop: run first, then tune, then params by index. A stopped loop that starts
+// begins at the compiled defaults, so the rest follow run; a tune can move a PARAM's range.
 void Runtime::applyDesiredLoop(ArduinoJson::JsonVariantConst v) {
     if (v.isNull()) {
         return;
@@ -379,6 +379,10 @@ void Runtime::applyDesiredLoop(ArduinoJson::JsonVariantConst v) {
         return;
     }
     if (!loop_.setDesired(run.as<bool>())) {
+        ++stats_.desiredRejected;
+    }
+    const ArduinoJson::JsonVariantConst tune = v["tune"];
+    if (!tune.isNull() && loop_.tune(tune.as<ArduinoJson::JsonObjectConst>()).status != AckStatus::Ok) {
         ++stats_.desiredRejected;
     }
     const ArduinoJson::JsonArrayConst ps = params.as<ArduinoJson::JsonArrayConst>();

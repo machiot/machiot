@@ -11,6 +11,14 @@ constexpr Node kNodes[4] = {
     {39, 0x01, {2, 255, 255}, {4135, 0}},  // I2C_DISP
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[4][2] = {
+    {34, 0},
+    {39, 0},
+    {5, 0},
+    {4135, 0},
+};
+
 struct DispBus {
     uint8_t initStep;
     bool inited;
@@ -210,14 +218,14 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)in;
     const int32_t n0 = in.value[0]; trace(c, 0, n0);  // AIN
     const int32_t n1 = dispRun(s.n1, s.dispBus[0], s.dispActive, s.dispYield, 2U, 0x27U, in, c.out, n0, [](DispBus& b, ScanResult& o) { lcdInit(b, o, 0x27U, 0x08U); }, [](DispNode& d, ScanResult& o) { return lcdStep(d, o, 0x27U, 0x00U, 0x08U, kDispPre1, 0U); }); trace(c, 1, n1);  // I2C_DISP
-    const int32_t n2 = 5; trace(c, 2, n2);  // CONST
+    const int32_t n2 = gP[2][0]; trace(c, 2, n2);  // CONST
     const int32_t n3 = dispRun(s.n3, s.dispBus[0], s.dispActive, s.dispYield, 4U, 0x27U, in, c.out, n2, [](DispBus& b, ScanResult& o) { lcdInit(b, o, 0x27U, 0x08U); }, [](DispNode& d, ScanResult& o) { return lcdStep(d, o, 0x27U, 0x40U, 0x08U, kDispPre3, 0U); }); trace(c, 3, n3);  // I2C_DISP
 }
 
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0x4D90CACC, 4, kNodes, nullptr};
+const Meta kMeta = {0x27D9FFFA, 4, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 

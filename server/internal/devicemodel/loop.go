@@ -3,6 +3,7 @@ package devicemodel
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/machiot/machiot/loopfmt"
 	"github.com/machiot/machiot/server/internal/msg"
@@ -25,7 +26,7 @@ func (d *Device) SetLoop(nodes []loopfmt.Node) error {
 	if err != nil {
 		return err
 	}
-	d.nodes, d.loopID = nodes, id
+	d.nodes, d.loopID = slices.Clone(nodes), id
 	d.startLoop()
 	return nil
 }
@@ -151,6 +152,22 @@ func cmdLoopForce(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) 
 	return result(*a.V), ""
 }
 
+// cmdLoopTune is loop.tune: {id, t} sets each [node, p0, p1] when id is the running build's. The
+// params hold across loop.run, as the firmware's gP does.
+func cmdLoopTune(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
+	a, ok := args[msg.LoopTune](raw)
+	if !ok || d.nodes == nil || a.ID != fmt.Sprintf("%08x", d.loopID) || a.T == nil {
+		return nil, msg.ReasonInvalid
+	}
+	if d.vm.Tune(a.T) != nil {
+		return nil, msg.ReasonOutOfRange
+	}
+	for _, t := range a.T {
+		d.nodes[t[0]].P = [2]int32{t[1], t[2]}
+	}
+	return nil, ""
+}
+
 // release hands pin p back to its real level; p < 0 releases every forced pin.
 func (d *Device) release(p int) {
 	for q, v := range d.held {
@@ -162,7 +179,7 @@ func (d *Device) release(p int) {
 }
 
 // applyLoop applies desired.loop (protocol §3.2): run first (a running loop keeps its state), then
-// loop.param per entry. A rejected entry is skipped, as in Apply.
+// loop.tune, then loop.param per entry. A rejected entry is skipped, as in Apply.
 func (d *Device) applyLoop(l *msg.LoopDesired) {
 	if l == nil || d.nodes == nil {
 		return
@@ -172,6 +189,9 @@ func (d *Device) applyLoop(l *msg.LoopDesired) {
 		d.startLoop()
 	case !l.Run:
 		d.stopLoop()
+	}
+	if l.Tune != nil {
+		cmdLoopTune(d, mustJSON(l.Tune))
 	}
 	for i, v := range l.Params {
 		cmdLoopParam(d, mustJSON(map[string]any{"i": i, "v": v}))

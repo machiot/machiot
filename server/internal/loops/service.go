@@ -53,7 +53,8 @@ type Loop struct {
 	Run           bool // desired: run or stop
 	Params        []Value
 	Slots         map[string]int // graph id → slot: event n; an unnamed emit's telemetry key loop.<slot>
-	SourceID      string         // %08x of the generated source, as hello.loop.id
+	SourceID      string         // %08x of the generated source with its tunable params blank, as hello.loop.id
+	Tune          []loopfmt.Tune // the tunable params: loop.tune changes them on a device running SourceID
 	FirmwareID    *string        // the image last deployed from this graph; nil: edited since
 	ReportedID    string
 	ReportedState string // run, stop, fault, legacy; "" before the first hello
@@ -64,13 +65,16 @@ type Loop struct {
 }
 
 const loopCols = `device_id, graph::text, desired_run, params::text, slots::text, source_id, firmware_id,
-	reported_id, reported_state, reported_r, updated_by, updated_at`
+	reported_id, reported_state, reported_r, updated_by, updated_at, tune::text`
 
 func scanLoop(row pgx.Row) (Loop, error) {
 	var l Loop
-	var graph, params, slots string
+	var graph, params, slots, tune string
 	if err := row.Scan(&l.DeviceID, &graph, &l.Run, &params, &slots, &l.SourceID, &l.FirmwareID,
-		&l.ReportedID, &l.ReportedState, &l.ReportedR, &l.UpdatedBy, &l.UpdatedAt); err != nil {
+		&l.ReportedID, &l.ReportedState, &l.ReportedR, &l.UpdatedBy, &l.UpdatedAt, &tune); err != nil {
+		return Loop{}, err
+	}
+	if err := json.Unmarshal([]byte(tune), &l.Tune); err != nil {
 		return Loop{}, err
 	}
 	var b bytes.Buffer
@@ -135,9 +139,10 @@ func (s *Service) Check(ctx context.Context, orgID, deviceID string, g Graph) (C
 	return c, nil
 }
 
-// Save compiles g for the device's board and stores it with its links. Nothing is sent: the graph
-// reaches the device in firmware. A bad graph returns Errors and stores
-// nothing. firmware_id is kept only when the source is unchanged.
+// Save compiles g for the device's board and stores it with its links. A change of shape reaches the
+// device in firmware; a change of tunable params alone (docs/loop.md, Tuning) keeps the source id, and
+// a device running that build gets loop.tune now. A bad graph returns Errors and stores
+// nothing. firmware_id is kept only when the source id is unchanged.
 func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by string) (Loop, error) {
 	graph, err := json.Marshal(g)
 	if err != nil {
@@ -158,6 +163,15 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 			return err
 		}
 		vals := keep(c.Params, old)
+		var oldTune string
+		if err := tx.QueryRow(ctx, `SELECT tune::text FROM loops WHERE device_id = $1`, deviceID).Scan(&oldTune); err != nil &&
+			!errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		tune, err := json.Marshal(c.Tune)
+		if err != nil {
+			return err
+		}
 		params, err := json.Marshal(vals)
 		if err != nil {
 			return err
@@ -166,18 +180,28 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 		if err != nil {
 			return err
 		}
-		l, err = scanLoop(tx.QueryRow(ctx, `INSERT INTO loops (device_id, org_id, graph, params, slots, source_id, pins, updated_by, i2c)
-			VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8, $9)
+		l, err = scanLoop(tx.QueryRow(ctx, `INSERT INTO loops (device_id, org_id, graph, params, slots, source_id, pins, updated_by, i2c, tune)
+			VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10::jsonb)
 			ON CONFLICT (device_id) DO UPDATE SET graph = excluded.graph, params = excluded.params, slots = excluded.slots,
 				firmware_id = CASE WHEN loops.source_id = excluded.source_id THEN loops.firmware_id END,
 				emitted = CASE WHEN loops.source_id = excluded.source_id THEN loops.emitted ELSE '{}' END,
-				source_id = excluded.source_id, pins = excluded.pins, updated_by = excluded.updated_by, i2c = excluded.i2c, updated_at = now()
+				source_id = excluded.source_id, pins = excluded.pins, updated_by = excluded.updated_by, i2c = excluded.i2c,
+				tune = excluded.tune, updated_at = now()
 			RETURNING `+loopCols, deviceID, orgID, string(graph), string(params), string(slots),
-			fmt.Sprintf("%08x", c.SourceID), PinsOf(c.Nodes), by, loopfmt.UsesI2C(c.Nodes)))
+			fmt.Sprintf("%08x", c.SourceID), PinsOf(c.Nodes), by, loopfmt.UsesI2C(c.Nodes), string(tune)))
 		if err != nil {
 			return err
 		}
 		l.Warnings = c.Warnings
+		var was bytes.Buffer
+		if l.ReportedID == l.SourceID && l.ReportedState != StateLegacy &&
+			(json.Compact(&was, []byte(oldTune)) != nil || was.String() != string(tune)) {
+			// The device runs this build: retune it now. Hello resends it on every connection.
+			if err := s.queue(ctx, tx, orgID, deviceID, "loop.tune", tuneOf(l), by); err != nil &&
+				!errors.Is(err, commands.ErrFeatureAbsent) {
+				return err
+			}
+		}
 		return link(ctx, tx, orgID, deviceID, c.Remotes)
 	})
 	if err != nil {
@@ -308,8 +332,12 @@ func StoredSource(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Compi
 	}
 	// A newer server can generate different code from the same graph: store its id, or MarkDeployed
 	// never matches and the loop stays "pending deploy" until it is saved again.
-	if _, err := tx.Exec(ctx, `UPDATE loops SET source_id = $2 WHERE device_id = $1 AND source_id <> $2`,
-		deviceID, fmt.Sprintf("%08x", c.SourceID)); err != nil {
+	tune, err := json.Marshal(c.Tune)
+	if err != nil {
+		return Compiled{}, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE loops SET source_id = $2, tune = $3::jsonb WHERE device_id = $1`,
+		deviceID, fmt.Sprintf("%08x", c.SourceID), string(tune)); err != nil {
 		return Compiled{}, err
 	}
 	return c, nil
@@ -535,5 +563,16 @@ func (s *Service) Desired(ctx context.Context, orgID, deviceID string) (*msg.Loo
 	if l.ReportedState == StateLegacy {
 		return nil, nil
 	}
-	return &msg.LoopDesired{Run: l.Run, Params: values(l.Params)}, nil
+	return desired(l), nil
 }
+
+// desired is hello.desired.loop for l: run, the tune when the device runs l's build, the PARAM values.
+func desired(l Loop) *msg.LoopDesired {
+	d := &msg.LoopDesired{Run: l.Run, Params: values(l.Params)}
+	if l.ReportedID == l.SourceID && len(l.Tune) > 0 {
+		d.Tune = tuneOf(l)
+	}
+	return d
+}
+
+func tuneOf(l Loop) *msg.LoopTune { return &msg.LoopTune{ID: l.SourceID, T: l.Tune} }

@@ -1,0 +1,20 @@
+{
+  "name": "loop.tune changes params of a running loop and keeps its state",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "AIN", "p": [34] },
+    { "op": "CONST", "p": [50] },
+    { "op": "GT", "in": [0, 1] },
+    { "op": "TON", "in": [2], "p": [100] },
+    { "op": "DOUT", "in": [3], "p": [2] },
+    { "op": "CLAMP", "in": [0], "p": [0, 60] },
+    { "op": "PARAM", "p": [30, [0, 100]] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "34": 70 }, "expect": { "slots": { "1": 50, "2": 1, "3": 0, "5": 60, "6": 30 }, "writes": [[2, 0]] } },
+    { "t": 50, "tune": [[3, 40, 0]], "expect": { "slots": { "3": 1 }, "writes": [[2, 1]] } },
+    { "t": 60, "tune": [[1, 80, 0], [5, 0, 100]], "expect": { "slots": { "2": 0, "3": 0, "5": 70 }, "writes": [[2, 0]] } },
+    { "t": 70, "tune": [[6, 5, 1310720]], "expect": { "slots": { "6": 5 } } },
+    { "t": 80, "tune": [[6, 5, 3276800]], "expect": { "slots": { "6": 5 } } }
+  ]
+}

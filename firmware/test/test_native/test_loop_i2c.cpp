@@ -29,7 +29,7 @@ constexpr Node kMixed[] = {
     {kWr, 0x00, {1, kUnused, kUnused}, {0x48 | (1 << 8) | (2 << 16), 0}},
     {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x20, 50}},
 };
-constexpr Meta kMixedMeta = {0, 4, kMixed, nullptr};
+constexpr Meta kMixedMeta = {0, 4, kMixed, nullptr, nullptr};
 
 void testStartsTheBusAndReadsWhenDue() {
     static Rig r;
@@ -73,7 +73,7 @@ constexpr Node kWriter[] = {
     {1, 0x00, {kUnused, kUnused, kUnused}, {500, 0}},
     {kWr, 0x00, {0, kUnused, kUnused}, {0x48 | (1 << 8) | (2 << 16), 0}},
 };
-constexpr Meta kWriterMeta = {0, 2, kWriter, nullptr};
+constexpr Meta kWriterMeta = {0, 2, kWriter, nullptr, nullptr};
 
 void testWritesRetryUntilAcked() {
     static Rig r;
@@ -101,7 +101,7 @@ constexpr Node kSix[] = {
     {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x22, 10}}, {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x23, 10}},
     {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x24, 10}}, {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x25, 10}},
 };
-constexpr Meta kSixMeta = {0, 6, kSix, nullptr};
+constexpr Meta kSixMeta = {0, 6, kSix, nullptr, nullptr};
 
 void testCapsTransactionsAndStopsOnBusError() {
     static Rig r;
@@ -157,7 +157,7 @@ constexpr Node kNackers[] = {
     {kWr, 0x00, {0, kUnused, kUnused}, {0x48, 0}},
     {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x20, 10}},
 };
-constexpr Meta kNackersMeta = {0, 7, kNackers, nullptr};
+constexpr Meta kNackersMeta = {0, 7, kNackers, nullptr, nullptr};
 
 void testNackingWritesStarveNeitherReadsNorLaterWrites() {
     static Rig r;
@@ -193,7 +193,7 @@ void testNoBusMeansNotOk() {
 }
 
 constexpr Node kPlain[] = {{1, 0x00, {kUnused, kUnused, kUnused}, {1, 0}}};
-constexpr Meta kPlainMeta = {0, 1, kPlain, nullptr};
+constexpr Meta kPlainMeta = {0, 1, kPlain, nullptr, nullptr};
 
 void testNoI2cNodesLeavesTheBusAlone() {
     static Rig r;
@@ -209,7 +209,7 @@ constexpr Node kDisp[] = {
     {1, 0x00, {kUnused, kUnused, kUnused}, {7, 0}},
     {static_cast<uint8_t>(iot::loop::Op::I2cDisp), 0x01, {0, kUnused, kUnused}, {0x27, 0}},
 };
-constexpr Meta kDispMeta = {0, 2, kDisp, nullptr};
+constexpr Meta kDispMeta = {0, 2, kDisp, nullptr, nullptr};
 
 void queueRaw(iot::LoopI2c& li, uint8_t addr) {
     static iot::loop::ScanResult out{};
@@ -257,7 +257,7 @@ constexpr Node kDispMixed[] = {
     {kRd, 0x01, {kUnused, kUnused, kUnused}, {0x20, 10}},
     {kWr, 0x00, {0, kUnused, kUnused}, {0x48 | (1 << 8), 0}},
 };
-constexpr Meta kDispMixedMeta = {0, 5, kDispMixed, nullptr};
+constexpr Meta kDispMixedMeta = {0, 5, kDispMixed, nullptr, nullptr};
 
 void testRawWriteLeavesOneReadAndTakesTurnsWithWrites() {
     static Rig r;

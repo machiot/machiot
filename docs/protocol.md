@@ -71,7 +71,7 @@ Encoding in v1 is **JSON** (UTF-8). Implementations MUST access encoding through
 | `max` | Maximum envelope size the device accepts, in bytes. |
 | `reset` | Reason for the last reset: `power_on`, `watchdog`, `brownout`, `software`, `assert`, `ota`, `unknown`. |
 | `up` | Seconds since the last boot. Lets the server tell a reboot from a reconnect that still reports an old reset reason. |
-| `loop` | Capability `loop` only. The compiled loop: `{ "id": "9f3a1c2e", "state": "run" }`. `id` is the first 32 bits of the SHA-256 of the generated source, as 8 lowercase hex digits. `state` is `run`, `stop` or `fault`. `r` is present only for `fault`: `budget` or `assert` ([§3.4](#34-event)). A loop build sends `loop` and its `caps` have no `gpio`, `adc` or `pwm`. A direct build has no `loop` cap. |
+| `loop` | Capability `loop` only. The compiled loop: `{ "id": "9f3a1c2e", "state": "run" }`. `id` is the first 32 bits of the SHA-256 of the generated source with its tunable params blank, as 8 lowercase hex digits. `state` is `run`, `stop` or `fault`. `r` is present only for `fault`: `budget` or `assert` ([§3.4](#34-event)). A loop build sends `loop` and its `caps` have no `gpio`, `adc` or `pwm`. A direct build has no `loop` cap. |
 
 The device MUST send `hello` first on every connection and MUST NOT send other messages until it receives the server's `hello` reply.
 
@@ -113,7 +113,7 @@ The device checks the whole list before applying any of it. A list that breaks a
 
 The server enforces the same rules before it sends `desired`, so a device refuses jobs only when the two disagree.
 
-`desired.loop` says whether the loop runs, and gives its parameters (capability `loop`): `{ "run": true, "params": [22, 5] }`. `run: true` starts a stopped loop from its compiled defaults and leaves a running or faulted one alone. `run: false` stops it, as `loop.stop` does. `params` is positional, in `PARAM` order, and applies after `run`. A `run` that is not a boolean, or a `params` that is not an array, rejects the whole `desired.loop`. The device applies it after the I²C bus and before `pins`. While the loop runs, the device ignores `desired.pins`.
+`desired.loop` says whether the loop runs, and gives its parameters (capability `loop`): `{ "run": true, "tune": { "id": "9f3a1c2e", "t": [[3, 500, 0]] }, "params": [22, 5] }`. `tune` is present only when the device reports the saved loop's id; it applies as `loop.tune` does, after `run` and before `params`. `run: true` starts a stopped loop from its compiled defaults and leaves a running or faulted one alone. `run: false` stops it, as `loop.stop` does. `params` is positional, in `PARAM` order, and applies after `run`. A `run` that is not a boolean, or a `params` that is not an array, rejects the whole `desired.loop`. The device applies it after the I²C bus and before `pins`. While the loop runs, the device ignores `desired.pins`.
 
 If the device's `proto` is not supported (the server supports N and N−1), the server MUST close the connection. Over MQTT and WebSocket it SHOULD first send an `ack` with `s: "rejected"`, `r: "unsupported_version"` and `ref` set to the device `hello` ID.
 
@@ -223,6 +223,7 @@ Batching: the device buffers at most 16 samples. Before buffering a sample it se
 | `loop.stop` | — | — | Requires capability `loop`. Drives the loop's outputs to fail-safe, stops scanning and saves the stop flag. Ok when already stopped. Acks `error` with reason `storage` when the flag cannot be saved; nothing changes. |
 | `loop.param` | `i` (`PARAM` index), `v` | `{ "v": <value> }` | Requires capability `loop`. An unknown index, or a value outside the `PARAM`'s min and max, is `out_of_range`. Works whether the loop runs or not. |
 | `loop.in` | `i` (`REMOTE` index), `v`, `ok` (0 or 1) | — | Requires capability `loop`. Sets a relayed value; `ok: 0` marks it not fresh. An unknown index is `out_of_range`. The server sends it with `exp` 5 s after `ts`. |
+| `loop.tune` | `id` (8 hex digits), `t` (`[[node, p0, p1], ...]`) | — | Requires capability `loop`. Sets the params of tunable nodes ([loop.md](loop.md#tuning)) without a build. `id` must be the running build's `hello.loop.id`, else `invalid`. A node that is not tunable, a changed param that needs a build, or a value `Validate` would refuse is `out_of_range`, and then nothing applies. Works whether the loop runs or not; values hold until reboot. |
 | `loop.force` | `p` (pin), `v` (optional) | `{ "v": <value> }` | Requires capability `loop` and a running loop, else `invalid`. Holds a pin the loop reads as `DIN` (`v` 0 or 1) or `AIN` (`v` 0..4095) at `v`, as if the hardware read it. Without `v` the pin is released. A pin the loop does not read, or `v` out of range, is `out_of_range`. Forces are not saved; a loop restart, `loop.stop` or link loss releases them. |
 
 The device MUST validate every command against its board profile and firmware limits before acting. A command that fails validation MUST be acked `rejected` with the matching reason and MUST NOT change device state.

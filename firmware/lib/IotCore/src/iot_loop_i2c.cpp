@@ -91,7 +91,7 @@ void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
     for (uint8_t j = 0; j < count_ && budget > 0U; ++j) {
         const uint8_t k = static_cast<uint8_t>((base + j) % count_);
         Slot& s = slot_[k];
-        if (s.kind != Kind::Read || (s.seen && nowMs - s.last < static_cast<uint32_t>(meta_.nodes[s.node].p[1]))) {
+        if (s.kind != Kind::Read || (s.seen && nowMs - s.last < static_cast<uint32_t>(loop::pv(meta_, s.node, 1)))) {
             continue;
         }
         --budget;

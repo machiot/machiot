@@ -14,6 +14,17 @@ constexpr Node kNodes[7] = {
     {39, 0x01, {4, 255, 255}, {39, 0}},  // I2C_DISP
 };
 
+// The params the scan reads: kNodes' at boot, then loop.tune's.
+int32_t gP[7][2] = {
+    {196680, 100},
+    {0, 0},
+    {70000, 0},
+    {131400, 0},
+    {32, 50},
+    {33, 0},
+    {39, 0},
+};
+
 struct DispBus {
     uint8_t initStep;
     bool inited;
@@ -213,7 +224,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
     (void)in;
     const int32_t n0 = in.value[0]; trace(c, 0, n0);  // I2C_RD
     const int32_t n1 = op::boolv(in.ok[0]); trace(c, 1, n1);  // I2C_OK
-    const int32_t n2 = 70000; trace(c, 2, n2);  // CONST
+    const int32_t n2 = gP[2][0]; trace(c, 2, n2);  // CONST
     const int32_t n3 = op::i2cw(s.n3, c, 3, n2, 65535); trace(c, 3, n3);  // I2C_WR
     const int32_t n4 = in.value[4]; trace(c, 4, n4);  // I2C_RD
     const int32_t n5 = op::i2cw(s.n5, c, 5, n4, 255); trace(c, 5, n5);  // I2C_WR
@@ -223,7 +234,7 @@ void scan(State& s, const Inputs& in, Ctx& c) {
 }  // namespace
 
 extern const Meta kMeta;
-const Meta kMeta = {0xBED51D61, 7, kNodes, nullptr};
+const Meta kMeta = {0x63013676, 7, kNodes, nullptr, gP};
 
 void restart(Ctx& c) { g = State{}; c.booted = false; }
 
