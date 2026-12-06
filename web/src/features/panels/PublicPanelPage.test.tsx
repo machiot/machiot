@@ -61,6 +61,50 @@ it('sends a switch through the act endpoint', async () => {
   expect(await calls.find((r) => r.url.endsWith('/widgets/s/act'))!.json()).toEqual({ value: 1 })
 })
 
+it('flips the page to gone when an act answers 404', async () => {
+  let gone = false
+  mockApi({
+    'GET /api/v1/public/panels/TOK': () => (gone ? json(404, { code: 'link_gone', message: 'This link no longer works' }) : json(200, { name: 'G', locked: false, widgets: [sw] })),
+    'POST /api/v1/public/panels/TOK/widgets/s/act': () => {
+      gone = true
+      return json(404, { code: 'not_found', message: 'no such control on this link' })
+    },
+  })
+  const user = userEvent.setup()
+  renderApp('/p/TOK')
+  await user.click(await screen.findByRole('switch', { name: 'Pump' }))
+  expect(await screen.findByText('This link no longer works')).toBeInTheDocument()
+})
+
+it('disables the switch while its act is in flight', async () => {
+  let finish!: () => void
+  const held = new Promise<void>((r) => (finish = r))
+  mockApi({
+    'GET /api/v1/public/panels/TOK': () => json(200, { name: 'G', locked: false, widgets: [sw] }),
+    'POST /api/v1/public/panels/TOK/widgets/s/act': async () => {
+      await held
+      return json(200, { failed: [] })
+    },
+  })
+  const user = userEvent.setup()
+  renderApp('/p/TOK')
+  const toggle = await screen.findByRole('switch', { name: 'Pump' })
+  await user.click(toggle)
+  await waitFor(() => expect(toggle).toHaveAttribute('aria-disabled', 'true'))
+  finish()
+  await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled', 'true'))
+})
+
+it('ignores a live frame that is not JSON', async () => {
+  mockApi({ 'GET /api/v1/public/panels/TOK': () => json(200, { name: 'G', locked: false, widgets: [value] }) })
+  renderApp('/p/TOK')
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  sockets[0].open()
+  sockets[0].onmessage?.({ data: 'not json' } as MessageEvent)
+  sockets[0].emit({ values: { 'v.0': { v: 7, online: true } } })
+  expect(await screen.findByText('7.0')).toBeInTheDocument()
+})
+
 it('says the link no longer works on 404, and after the socket closes with 1008', async () => {
   let gone = false
   mockApi({

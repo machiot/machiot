@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { ApiError } from '@/api/client'
-import { actWidget, publicSeriesQuery, type PublicWidget } from '@/api/publicPanels'
+import { actWidget, publicPanelKey, publicSeriesQuery, type PublicWidget } from '@/api/publicPanels'
 import { LineChart } from '@/components/LineChart'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -98,17 +98,24 @@ function Text({ widget }: Props) {
 /** useAct sends through the act endpoint, honouring the widget's confirm option; failures show per target label. */
 function useAct(token: string, widget: PublicWidget) {
   const confirm = useConfirm()
+  const qc = useQueryClient()
   const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
   async function act(body: { value?: number; release?: boolean }): Promise<boolean> {
     if (!body.release && opt(widget, 'confirm', false) && !(await confirm.ask({ title: `Send to ${widget.title || widget.type}?`, action: 'Send' }))) return false
     try {
       setError(undefined)
+      setBusy(true)
       const res = await actWidget(token, widget.id, body)
       if (res.failed.length) setError(res.failed.map((f) => `${widget.targets.find((t) => t.ref === f.ref)?.label ?? f.ref}: ${f.message}`).join('; '))
       return true
     } catch (e) {
+      // 404: the link or this control is gone; refetch so the page says so.
+      if (e instanceof ApiError && e.status === 404) void qc.invalidateQueries({ queryKey: publicPanelKey(token) })
       setError(e instanceof ApiError ? e.message : 'Could not send')
       return false
+    } finally {
+      setBusy(false)
     }
   }
   const footer = (
@@ -117,7 +124,7 @@ function useAct(token: string, widget: PublicWidget) {
       {confirm.dialog}
     </>
   )
-  return { act, footer }
+  return { act, footer, busy }
 }
 
 /** same is the one value every target reports, or undefined when they differ or none has reported. */
@@ -130,7 +137,7 @@ function SwitchView({ token, widget, values }: Props) {
   const a = useAct(token, widget)
   return (
     <WidgetFrame widget={widget}>
-      <Toggle aria-label={widget.title || 'Switch'} checked={same(widget, values) === 1} onCheckedChange={(next) => void a.act({ value: next ? 1 : 0 })} />
+      <Toggle aria-label={widget.title || 'Switch'} checked={same(widget, values) === 1} disabled={a.busy} onCheckedChange={(next) => void a.act({ value: next ? 1 : 0 })} />
       {a.footer}
     </WidgetFrame>
   )

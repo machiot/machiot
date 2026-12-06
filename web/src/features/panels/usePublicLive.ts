@@ -20,8 +20,12 @@ export function usePublicLive(token: string, enabled: boolean): { values: LiveVa
       ws = new WebSocket(publicLiveURL(token))
       ws.onmessage = (e) => {
         delay = 2000
-        const f = JSON.parse(e.data as string) as { values: LiveValues }
-        setValues((prev) => ({ ...prev, ...f.values }))
+        try {
+          const f = JSON.parse(e.data as string) as { values: LiveValues }
+          setValues((prev) => ({ ...prev, ...f.values }))
+        } catch {
+          // a bad frame is ignored; the next one carries the values
+        }
       }
       ws.onclose = (e) => {
         if (stopped) return
