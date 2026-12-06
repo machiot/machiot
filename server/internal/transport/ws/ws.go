@@ -101,6 +101,9 @@ func (s *Server) Close() {
 	s.mu.Lock()
 	s.closed = true
 	for ss := range s.conns {
+		if ss.closeWhy() != "" {
+			continue // already closing (replaced, revoked) with its own code
+		}
 		ss.setWhy("server shutting down")
 		ss.closeSoon(websocket.StatusGoingAway, "server shutting down")
 	}
