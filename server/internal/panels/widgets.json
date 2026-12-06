@@ -1,0 +1,12 @@
+{
+  "value":  {"kind": "display", "sources": ["pin", "telemetry", "param"],    "min": 1, "max": 8,  "size": [3, 2], "minSize": [2, 2]},
+  "led":    {"kind": "display", "sources": ["pin", "presence", "loop"],      "min": 1, "max": 8,  "size": [3, 2], "minSize": [2, 1]},
+  "gauge":  {"kind": "display", "sources": ["pin", "telemetry", "param"],    "min": 1, "max": 4,  "size": [3, 3], "minSize": [2, 2]},
+  "chart":  {"kind": "display", "sources": ["telemetry"],                    "min": 1, "max": 8,  "size": [6, 4], "minSize": [4, 3]},
+  "status": {"kind": "display", "sources": ["presence"],                     "min": 1, "max": 16, "size": [4, 3], "minSize": [3, 2]},
+  "switch": {"kind": "control", "sources": ["pin"],                          "min": 1, "max": 16, "size": [3, 2], "minSize": [2, 2]},
+  "button": {"kind": "control", "sources": ["pin", "param"],                 "min": 1, "max": 16, "size": [3, 2], "minSize": [2, 1]},
+  "slider": {"kind": "control", "sources": ["pin", "param"],                 "min": 1, "max": 16, "size": [4, 2], "minSize": [3, 2]},
+  "number": {"kind": "control", "sources": ["pin", "param"],                 "min": 1, "max": 16, "size": [3, 2], "minSize": [2, 2]},
+  "text":   {"kind": "layout",  "sources": [],                               "min": 0, "max": 0,  "size": [4, 2], "minSize": [2, 1]}
+}

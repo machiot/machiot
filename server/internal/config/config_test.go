@@ -48,6 +48,7 @@ func TestDefaults(t *testing.T) {
 		{"transport.ws.enabled", c.Transport.WS.Enabled, true},
 		{"transport.httppoll.enabled", c.Transport.HTTPPoll.Enabled, true},
 		{"mcp.enabled", c.MCP.Enabled, true},
+		{"panels.public_sharing", c.Panels.PublicSharing, "off"},
 		{"transport.httppoll.max_wait", c.Transport.HTTPPoll.MaxWait, 60 * time.Second},
 		{"transport.httppoll.max_batch", c.Transport.HTTPPoll.MaxBatch, 16},
 		{"devices.offline_after", c.Devices.OfflineAfter, 90 * time.Second},
@@ -267,6 +268,21 @@ func TestValidateHTTPPoll(t *testing.T) {
 				t.Fatalf("checked although httppoll is disabled: %v", err)
 			}
 		})
+	}
+}
+
+func TestValidatePanelsPublicSharing(t *testing.T) {
+	for _, v := range []string{"off", "view", "full"} {
+		minimal(t)
+		t.Setenv("MACHIOT_PANELS_PUBLIC_SHARING", v)
+		if _, err := Load(viper.New(), ""); err != nil {
+			t.Fatalf("%s: %v", v, err)
+		}
+	}
+	minimal(t)
+	t.Setenv("MACHIOT_PANELS_PUBLIC_SHARING", "on")
+	if _, err := Load(viper.New(), ""); err == nil || !strings.Contains(err.Error(), "panels.public_sharing") {
+		t.Fatalf("want an error naming panels.public_sharing, got %v", err)
 	}
 }
 

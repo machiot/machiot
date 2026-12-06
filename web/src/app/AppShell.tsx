@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
-import { Cpu, KeyRound, LogOut, type LucideIcon, Puzzle, Settings, ShieldCheck, UploadCloud, Users } from 'lucide-react'
+import { useState } from 'react'
+import { Cpu, Globe, Plus, KeyRound, LogOut, type LucideIcon, Puzzle, Settings, ShieldCheck, UploadCloud, Users } from 'lucide-react'
 import { api, setCsrf, unwrap } from '@/api/client'
 import {
   Sidebar,
@@ -12,6 +13,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -19,12 +21,15 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { useLive } from '@/live/useLive'
-import { hasRole, useSession } from './session'
+import { hasRole, useOrgId, useSession } from './session'
+import { panelsQuery } from '@/api/panels'
+import { NewPanelDialog } from '@/features/panels/NewPanelDialog'
+import { iconOf } from '@/features/panels/icons'
 import { extensionNav, type NavItem } from '@/extensions'
 import { Mark, Wordmark } from '@/components/logo'
 import { UpdateBanner } from '@/features/settings/UpdateBanner'
 
-type Item = NavItem & { icon: LucideIcon }
+type Item = NavItem & { icon: LucideIcon; public?: boolean; publicControls?: boolean }
 
 // Admin pages are added here; extensions add theirs with registerNavItems.
 const fleet: Item[] = [
@@ -43,12 +48,18 @@ export function AppShell() {
   const session = useSession()
   const path = useRouterState({ select: (s) => s.location.pathname })
   const allowed = (n: NavItem) => !n.minRole || hasRole(session, n.minRole)
+  const orgId = useOrgId()
+  const panels = useQuery(panelsQuery(orgId)).data ?? []
+  const canMake = hasRole(session, 'operator')
+  const [making, setMaking] = useState(false)
+  const panelItems: Item[] = [...panels].sort((a, b) => a.position - b.position).map((p) => ({ to: `/panels/${p.id}`, label: p.name, icon: iconOf(p.icon), public: p.public, publicControls: p.public_controls }))
   const groups: [string, Item[]][] = [
     ['Fleet', fleet.filter(allowed)],
+    ...(panelItems.length || canMake ? [['Panels', panelItems] as [string, Item[]]] : []),
     ['Extensions', extensionNav().filter(allowed).map((n) => ({ ...n, icon: Puzzle }))],
     ['Account', account.filter(allowed)],
   ]
-  const current = groups.flatMap(([, items]) => items).find((n) => path.startsWith(n.to))
+  const current = groups.flatMap(([, items]) => items).find((n) => path === n.to || path.startsWith(`${n.to}/`))
   const qc = useQueryClient()
   const router = useRouter()
   const logout = useMutation({
@@ -78,7 +89,7 @@ export function AppShell() {
         <SidebarContent>
           <nav aria-label="Main">
             {groups
-              .filter(([, items]) => items.length > 0)
+              .filter(([label, items]) => items.length > 0 || label === 'Panels')
               .map(([label, items]) => (
                 <SidebarGroup key={label}>
                   <SidebarGroupLabel>{label}</SidebarGroupLabel>
@@ -90,8 +101,23 @@ export function AppShell() {
                             <n.icon />
                             <span>{n.label}</span>
                           </SidebarMenuButton>
+                          {n.public && (
+                            <SidebarMenuBadge>
+                              <span role="img" aria-label={n.publicControls ? 'Public controls' : 'Public'} title={n.publicControls ? 'Public link with public controls' : 'Public link'}>
+                                <Globe aria-hidden className={n.publicControls ? 'size-3.5 text-warning-foreground' : 'size-3.5'} />
+                              </span>
+                            </SidebarMenuBadge>
+                          )}
                         </SidebarMenuItem>
                       ))}
+                      {label === 'Panels' && canMake && (
+                        <SidebarMenuItem>
+                          <SidebarMenuButton tooltip="New panel" onClick={() => setMaking(true)}>
+                            <Plus />
+                            <span>New panel</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      )}
                     </SidebarMenu>
                   </SidebarGroupContent>
                 </SidebarGroup>
@@ -123,6 +149,7 @@ export function AppShell() {
           <Outlet />
         </main>
       </SidebarInset>
+      <NewPanelDialog open={making} onOpenChange={setMaking} />
     </SidebarProvider>
   )
 }

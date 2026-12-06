@@ -259,6 +259,180 @@ export interface paths {
         patch: operations["setUserRole"];
         trace?: never;
     };
+    "/api/v1/panels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Panels of your organisation, in sidebar order */
+        get: operations["listPanels"];
+        put?: never;
+        /** Create an empty panel (operator) */
+        post: operations["createPanel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/panels/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the sidebar order; ids lists every panel once (operator) */
+        put: operations["orderPanels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/panels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One panel with its doc */
+        get: operations["getPanel"];
+        /** Save name, icon and doc against the loaded version; 409 version_conflict when stale unless force (operator) */
+        put: operations["savePanel"];
+        post?: never;
+        /** Delete a panel (operator) */
+        delete: operations["deletePanel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/panels/{id}/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A panel's public link settings (admin) */
+        get: operations["getPanelSharing"];
+        /** Set link on/off, password and levels; 422 invalid_sharing when the cap or a missing password forbids it (admin) */
+        put: operations["setPanelSharing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/panels/{id}/sharing/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the link token; the old link and unlock cookies stop working (admin) */
+        post: operations["regeneratePanelLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/panels/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A shared panel's name and the widgets the visitor's level allows; 404 link_gone */
+        get: operations["getPublicPanel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/panels/{token}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Password in, 12-hour cookie scoped to this link out; 401 wrong_password, 429 too_many_attempts after 10 failures per link and IP */
+        post: operations["unlockPublicPanel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/panels/{token}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** WebSocket of {values: {ref: {v, online}}} for the visitor's widgets; closes 1008 when the link changes */
+        get: operations["publicPanelLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/panels/{token}/widgets/{wid}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One allowed chart's series over its range option */
+        get: operations["publicPanelSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/panels/{token}/widgets/{wid}/act": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Perform one allowed control widget's action; rate limited per link and IP; 422 invalid_value */
+        post: operations["actPublicPanel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices": {
         parameters: {
             query?: never;
@@ -769,7 +943,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** WebSocket of the organisation's device events (presence, pins, command, alert, telemetry, stats, ota); see docs/server/api.md */
+        /** WebSocket of the organisation's device events (presence, pins, command, alert, telemetry, stats, ota, panel); see docs/server/api.md */
         get: operations["live"];
         put?: never;
         post?: never;
@@ -1104,6 +1278,104 @@ export interface components {
             /** Format: date-time */
             finished_at?: string;
         };
+        /** @description A device plus exactly one source: pin, telemetry, presence, loop or param. value and pwm are what a button sends. */
+        PanelTarget: {
+            device: string;
+            pin?: number;
+            telemetry?: string;
+            presence?: boolean;
+            loop?: boolean;
+            param?: string;
+            value?: number;
+            pwm?: boolean;
+        };
+        PanelWidget: {
+            id: string;
+            /** @enum {string} */
+            type: "value" | "led" | "gauge" | "chart" | "status" | "switch" | "button" | "slider" | "number" | "text";
+            title: string;
+            layout: {
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+            };
+            targets: components["schemas"]["PanelTarget"][];
+            options?: {
+                [key: string]: unknown;
+            };
+        };
+        PanelDoc: {
+            widgets: components["schemas"]["PanelWidget"][];
+        };
+        PanelSummary: {
+            id: string;
+            name: string;
+            icon: string;
+            position: number;
+            public: boolean;
+            public_controls: boolean;
+        };
+        Panel: {
+            id: string;
+            name: string;
+            icon: string;
+            position: number;
+            doc: components["schemas"]["PanelDoc"];
+            version: number;
+            updated_by: string;
+            /** Format: date-time */
+            updated_at: string;
+            public: boolean;
+            public_controls: boolean;
+        };
+        PanelSharing: {
+            link: boolean;
+            /** @description Empty while the link is off; the public page is /p/{token} */
+            token: string;
+            has_password: boolean;
+            /** @enum {string} */
+            display: "everyone" | "password" | "hidden";
+            /** @enum {string} */
+            controls: "everyone" | "password" | "hidden";
+            /**
+             * @description The server's panels.public_sharing
+             * @enum {string}
+             */
+            cap: "off" | "view" | "full";
+        };
+        PublicTarget: {
+            /** @description Opaque: widget id, a dot, target index */
+            ref: string;
+            label: string;
+            /** @enum {string} */
+            kind: "pin" | "telemetry" | "presence" | "loop" | "param";
+        };
+        PublicWidget: {
+            id: string;
+            /** @enum {string} */
+            type: "value" | "led" | "gauge" | "chart" | "status" | "switch" | "button" | "slider" | "number" | "text";
+            title: string;
+            layout: {
+                x: number;
+                y: number;
+                w: number;
+                h: number;
+            };
+            options?: {
+                [key: string]: unknown;
+            };
+            targets: components["schemas"]["PublicTarget"][];
+            /** @description Slider and number input only */
+            min?: number;
+            max?: number;
+        };
+        PublicPanel: {
+            name: string;
+            /** @description Some widgets are behind the password */
+            locked: boolean;
+            widgets: components["schemas"]["PublicWidget"][];
+        };
         UpdateStatus: {
             enabled: boolean;
             desktop: boolean;
@@ -1155,6 +1427,10 @@ export interface components {
     };
     parameters: {
         id: string;
+        /** @description A panel's public link token */
+        token: string;
+        /** @description A widget id on the panel */
+        wid: string;
         /** @description 7-bit I2C address, decimal */
         addr: number;
     };
@@ -1616,6 +1892,392 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPanels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Panels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        panels: components["schemas"]["PanelSummary"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createPanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    icon?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Panel"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    orderPanels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Ordered */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Panel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Panel"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    savePanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    icon?: string;
+                    doc: components["schemas"]["PanelDoc"];
+                    version: number;
+                    force?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Panel"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deletePanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPanelSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sharing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSharing"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setPanelSharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    link: boolean;
+                    /** @description Omit to keep; empty removes; else 12 to 1024 characters */
+                    password?: string;
+                    /** @enum {string} */
+                    display: "everyone" | "password" | "hidden";
+                    /** @enum {string} */
+                    controls: "everyone" | "password" | "hidden";
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSharing"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    regeneratePanelLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description New token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelSharing"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPublicPanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A panel's public link token */
+                token: components["parameters"]["token"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Panel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPanel"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unlockPublicPanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A panel's public link token */
+                token: components["parameters"]["token"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            204: components["responses"]["NoContent"];
+            default: components["responses"]["Error"];
+        };
+    };
+    publicPanelLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A panel's public link token */
+                token: components["parameters"]["token"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching to WebSocket; one JSON frame per text message */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a WebSocket upgrade request */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    publicPanelSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A panel's public link token */
+                token: components["parameters"]["token"];
+                /** @description A widget id on the panel */
+                wid: components["parameters"]["wid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One series per target */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        series: {
+                            ref: string;
+                            points: {
+                                /** Format: date-time */
+                                ts: string;
+                                v: number;
+                                min?: number;
+                                max?: number;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    actPublicPanel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A panel's public link token */
+                token: components["parameters"]["token"];
+                /** @description A widget id on the panel */
+                wid: components["parameters"]["wid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Switch 0 or 1; slider or number in range; none for a button */
+                    value?: number;
+                    /** @description Momentary button release */
+                    release?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Sent; failed lists targets that did not take it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        failed: {
+                            ref: string;
+                            message: string;
+                        }[];
+                    };
                 };
             };
             default: components["responses"]["Error"];
@@ -2634,8 +3296,8 @@ export interface operations {
     live: {
         parameters: {
             query?: {
-                /** @description Also stream this device's telemetry; needs telemetry:read, else 403 insufficient_scope */
-                device?: string;
+                /** @description Also stream this device's telemetry; needs telemetry:read, else 403 insufficient_scope. May be repeated, up to 32 (else 400 too_many_devices) */
+                device?: string[];
             };
             header?: never;
             path?: never;

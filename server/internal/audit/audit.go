@@ -34,7 +34,14 @@ const (
 	FirmwareUploaded     = "firmware_uploaded"
 	OTARolloutStarted    = "ota_rollout_started"
 	OTARolloutCancelled  = "ota_rollout_cancelled"
-	LoopSaved            = "loop_saved"     // Detail: the source id
+	LoopSaved            = "loop_saved" // Detail: the source id
+	PanelCreated         = "panel_created"
+	PanelSaved           = "panel_saved"
+	PanelDeleted         = "panel_deleted"
+	PanelsOrdered        = "panels_ordered"
+	PanelSharingSet      = "panel_sharing_set"
+	PanelLinkRegenerated = "panel_link_regenerated"
+	PanelPublicAct       = "panel_public_act"
 	LoopRunSet           = "loop_run_set"   // Detail: run or stop
 	LoopParamSet         = "loop_param_set" // Detail: name=value
 	LoopDeleted          = "loop_deleted"

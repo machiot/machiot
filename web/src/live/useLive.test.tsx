@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { sockets } from '@/test/fakeWs'
 import { device, json, mockApi, session } from '@/test/mockApi'
 import { renderApp } from '@/test/render'
+import { liveURL } from './useLive'
 
 /** signedIn mocks a session; set valid to false to end it. */
 function signedIn(state = { valid: true }) {
@@ -68,4 +69,11 @@ it('follows the device on its page and reconnects when the page changes', async 
   expect(sockets[0].closed).toBe(true)
   expect(sockets).toHaveLength(2)
   expect(sockets[1].url).toMatch(/\/api\/v1\/live$/)
+})
+
+it('liveURL repeats device and caps at 32', () => {
+  expect(liveURL([])).toMatch(/\/api\/v1\/live$/)
+  expect(liveURL(['a', 'b'])).toMatch(/\/api\/v1\/live\?device=a&device=b$/)
+  const many = Array.from({ length: 40 }, (_, i) => `d${i}`)
+  expect(new URL(liveURL(many)).searchParams.getAll('device')).toHaveLength(32)
 })
