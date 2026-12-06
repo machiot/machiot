@@ -163,6 +163,8 @@ async function firmwareWhenReady(board: string) {
   }
 }
 
+const OTHER = '<other network: type its name>' // select value; longer than any SSID (32 bytes), so it never collides
+
 /** UsbSetup flashes the board over Web Serial and registers it in one go: token, firmware, Wi-Fi, server. */
 function UsbSetup({ board, name }: { board: Board; name: string }) {
   const session = useSession()
@@ -172,6 +174,9 @@ function UsbSetup({ board, name }: { board: Board; name: string }) {
   const [password, setPassword] = useState('')
   const [status, setStatus] = useState<{ message: string; percent?: number }>()
   const wifi = useQuery({ queryKey: ['wifi-networks'], queryFn: listWifiNetworks, enabled: canFlash })
+  const networks = wifi.data ?? []
+  const [other, setOther] = useState(false) // picked "Other network…" in the scanned list
+  const typing = other || networks.length === 0
   const [fetching, setFetching] = useState(false)
   // Desktop mode: what the server is downloading or building for this firmware, as bars.
   const tasks = useQuery({ ...desktopTasksQuery(fetching ? 1000 : false), enabled: fetching })
@@ -217,27 +222,53 @@ function UsbSetup({ board, name }: { board: Board; name: string }) {
             }}
           >
             <div className="grid gap-1.5">
-              <Label htmlFor="usb-ssid">Wi-Fi name</Label>
-              <Input
-                id="usb-ssid"
-                required
-                maxLength={32}
-                list="usb-ssids"
-                placeholder={wifi.data?.length ? 'Pick a network or type its name' : undefined}
-                value={ssid}
-                onChange={(e) => setSsid(e.target.value)}
-              />
-              <datalist id="usb-ssids">
-                {wifi.data?.map((n) => (
-                  <option key={n} value={n} />
-                ))}
-              </datalist>
+              <Label htmlFor={networks.length ? 'usb-network' : 'usb-ssid'}>Wi-Fi name</Label>
+              {networks.length > 0 && (
+                <NativeSelect
+                  id="usb-network"
+                  className="w-full"
+                  required
+                  value={typing ? OTHER : ssid}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setOther(v === OTHER)
+                    setSsid(v === OTHER ? '' : v)
+                  }}
+                >
+                  <option value="" disabled>
+                    Choose a network
+                  </option>
+                  {networks.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                  <option value={OTHER}>Other network…</option>
+                </NativeSelect>
+              )}
+              {typing && (
+                <Input
+                  id="usb-ssid"
+                  aria-label={networks.length ? 'Network name' : undefined}
+                  required
+                  maxLength={32}
+                  autoComplete="off"
+                  autoFocus={other}
+                  placeholder={networks.length ? 'Type the network name' : undefined}
+                  value={ssid}
+                  onChange={(e) => setSsid(e.target.value)}
+                />
+              )}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="usb-pass">Wi-Fi password</Label>
               <Input
                 id="usb-pass"
                 type="password"
+                // Not a login: keep the browser's password manager from filling a saved site password here.
+                autoComplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
                 pattern=".{8,63}"
                 title="Empty for an open network, otherwise 8 to 63 characters"
                 placeholder="Empty for an open network"
