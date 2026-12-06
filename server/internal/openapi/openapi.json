@@ -12,6 +12,8 @@
     },
     "parameters": {
       "id": {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+      "token": {"name": "token", "in": "path", "required": true, "description": "A panel's public link token", "schema": {"type": "string"}},
+      "wid": {"name": "wid", "in": "path", "required": true, "description": "A widget id on the panel", "schema": {"type": "string"}},
       "addr": {"name": "addr", "in": "path", "required": true, "description": "7-bit I2C address, decimal", "schema": {"type": "integer"}}
     },
     "responses": {
@@ -143,7 +145,28 @@
         "id": {"type": "string"}, "name": {"type": "string"}, "icon": {"type": "string"}, "position": {"type": "integer"},
         "doc": {"$ref": "#/components/schemas/PanelDoc"}, "version": {"type": "integer"},
         "updated_by": {"type": "string"}, "updated_at": {"type": "string", "format": "date-time"},
-        "public": {"type": "boolean"}, "public_controls": {"type": "boolean"}}}
+        "public": {"type": "boolean"}, "public_controls": {"type": "boolean"}}},
+      "PanelSharing": {"type": "object", "required": ["link", "token", "has_password", "display", "controls", "cap"], "properties": {
+        "link": {"type": "boolean"}, "token": {"type": "string", "description": "Empty while the link is off; the public page is /p/{token}"},
+        "has_password": {"type": "boolean"},
+        "display": {"type": "string", "enum": ["everyone", "password", "hidden"]},
+        "controls": {"type": "string", "enum": ["everyone", "password", "hidden"]},
+        "cap": {"type": "string", "enum": ["off", "view", "full"], "description": "The server's panels.public_sharing"}}},
+      "PublicTarget": {"type": "object", "required": ["ref", "label", "kind"], "properties": {
+        "ref": {"type": "string", "description": "Opaque: widget id, a dot, target index"}, "label": {"type": "string"},
+        "kind": {"type": "string", "enum": ["pin", "telemetry", "presence", "loop", "param"]}}},
+      "PublicWidget": {"type": "object", "required": ["id", "type", "title", "layout", "targets"], "properties": {
+        "id": {"type": "string"},
+        "type": {"type": "string", "enum": ["value", "led", "gauge", "chart", "status", "switch", "button", "slider", "number", "text"]},
+        "title": {"type": "string"},
+        "layout": {"type": "object", "required": ["x", "y", "w", "h"], "properties": {
+          "x": {"type": "integer"}, "y": {"type": "integer"}, "w": {"type": "integer"}, "h": {"type": "integer"}}},
+        "options": {"type": "object", "additionalProperties": true},
+        "targets": {"type": "array", "items": {"$ref": "#/components/schemas/PublicTarget"}},
+        "min": {"type": "integer", "description": "Slider and number input only"}, "max": {"type": "integer"}}},
+      "PublicPanel": {"type": "object", "required": ["name", "locked", "widgets"], "properties": {
+        "name": {"type": "string"}, "locked": {"type": "boolean", "description": "Some widgets are behind the password"},
+        "widgets": {"type": "array", "items": {"$ref": "#/components/schemas/PublicWidget"}}}}
     }
   },
   "paths": {
@@ -290,6 +313,68 @@
       "delete": {"operationId": "deletePanel", "summary": "Delete a panel (operator)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
         "parameters": [{"$ref": "#/components/parameters/id"}],
         "responses": {"204": {"description": "Deleted"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/panels/{id}/sharing": {
+      "get": {"operationId": "getPanelSharing", "summary": "A panel's public link settings (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "Sharing", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PanelSharing"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}},
+      "put": {"operationId": "setPanelSharing", "summary": "Set link on/off, password and levels; 422 invalid_sharing when the cap or a missing password forbids it (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["link", "display", "controls"], "additionalProperties": false, "properties": {
+          "link": {"type": "boolean"},
+          "password": {"type": "string", "description": "Omit to keep; empty removes; else 12 to 1024 characters"},
+          "display": {"type": "string", "enum": ["everyone", "password", "hidden"]},
+          "controls": {"type": "string", "enum": ["everyone", "password", "hidden"]}}}}}},
+        "responses": {"200": {"description": "Saved", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PanelSharing"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/panels/{id}/sharing/regenerate": {
+      "post": {"operationId": "regeneratePanelLink", "summary": "Replace the link token; the old link and unlock cookies stop working (admin)", "security": [{"cookie": []}, {"token": ["devices:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}],
+        "responses": {"200": {"description": "New token", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PanelSharing"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/public/panels/{token}": {
+      "get": {"operationId": "getPublicPanel", "summary": "A shared panel's name and the widgets the visitor's level allows; 404 link_gone", "security": [],
+        "parameters": [{"$ref": "#/components/parameters/token"}],
+        "responses": {"200": {"description": "Panel", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PublicPanel"}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/public/panels/{token}/unlock": {
+      "post": {"operationId": "unlockPublicPanel", "summary": "Password in, 12-hour cookie scoped to this link out; 401 wrong_password, 429 too_many_attempts after 10 failures per link and IP", "security": [],
+        "parameters": [{"$ref": "#/components/parameters/token"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["password"], "additionalProperties": false, "properties": {
+          "password": {"type": "string"}}}}}},
+        "responses": {"204": {"$ref": "#/components/responses/NoContent"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/public/panels/{token}/live": {
+      "get": {"operationId": "publicPanelLive", "summary": "WebSocket of {values: {ref: {v, online}}} for the visitor's widgets; closes 1008 when the link changes", "security": [],
+        "parameters": [{"$ref": "#/components/parameters/token"}],
+        "responses": {"101": {"description": "Switching to WebSocket; one JSON frame per text message"},
+          "426": {"description": "Not a WebSocket upgrade request"},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/public/panels/{token}/widgets/{wid}/series": {
+      "get": {"operationId": "publicPanelSeries", "summary": "One allowed chart's series over its range option", "security": [],
+        "parameters": [{"$ref": "#/components/parameters/token"}, {"$ref": "#/components/parameters/wid"}],
+        "responses": {"200": {"description": "One series per target", "content": {"application/json": {"schema": {"type": "object", "required": ["series"], "properties": {
+          "series": {"type": "array", "items": {"type": "object", "required": ["ref", "points"], "properties": {
+            "ref": {"type": "string"},
+            "points": {"type": "array", "items": {"type": "object", "required": ["ts", "v"], "properties": {
+              "ts": {"type": "string", "format": "date-time"}, "v": {"type": "number"}, "min": {"type": "number"}, "max": {"type": "number"}}}}}}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/public/panels/{token}/widgets/{wid}/act": {
+      "post": {"operationId": "actPublicPanel", "summary": "Perform one allowed control widget's action; rate limited per link and IP; 422 invalid_value", "security": [],
+        "parameters": [{"$ref": "#/components/parameters/token"}, {"$ref": "#/components/parameters/wid"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "additionalProperties": false, "properties": {
+          "value": {"type": "integer", "description": "Switch 0 or 1; slider or number in range; none for a button"},
+          "release": {"type": "boolean", "description": "Momentary button release"}}}}}},
+        "responses": {"200": {"description": "Sent; failed lists targets that did not take it", "content": {"application/json": {"schema": {"type": "object", "required": ["failed"], "properties": {
+          "failed": {"type": "array", "items": {"type": "object", "required": ["ref", "message"], "properties": {
+            "ref": {"type": "string"}, "message": {"type": "string"}}}}}}}}},
+          "default": {"$ref": "#/components/responses/Error"}}}
     },
     "/api/v1/devices": {
       "get": {"operationId": "listDevices", "summary": "Devices of your organisation", "security": [{"cookie": []}, {"token": ["devices:read"]}],
