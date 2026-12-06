@@ -270,7 +270,7 @@ func isoCases(a *tenant) map[string]isoCase {
 		"POST /api/v1/setup/owner":                               {skip: "loopback listener only; creates the first user, 409 once any user exists"},
 		"GET /api/v1/desktop/status":                             {skip: "loopback listener only; this process's download progress, no organisation data"},
 		"GET /api/v1/updates":                                    {path: "/api/v1/updates", want: 200, cookieOnly: true},
-		"PATCH /api/v1/updates":                                  {path: "/api/v1/updates", body: `{"auto_download":false}`, want: 200, cookieOnly: true},
+		"PATCH /api/v1/updates":                                  {path: "/api/v1/updates", body: `{"auto_download":false}`, want: 409, cookieOnly: true},
 		"POST /api/v1/updates/check":                             {skip: "queries external GitHub releases; host-wide, no organisation data"},
 		"POST /api/v1/updates/download":                          {path: "/api/v1/updates/download", want: 409, cookieOnly: true},
 		"POST /api/v1/updates/install":                           {path: "/api/v1/updates/install", want: 403, cookieOnly: true},

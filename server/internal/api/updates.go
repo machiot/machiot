@@ -34,8 +34,8 @@ type updatePrefsRequest struct {
 
 func patchUpdates(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if d.Updater == nil {
-			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updater is not configured")
+		if !updatesOn(d) {
+			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updates are turned off (updates.enabled)")
 			return
 		}
 		var req updatePrefsRequest
@@ -57,8 +57,8 @@ func patchUpdates(d Deps) http.Handler {
 
 func checkUpdates(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if d.Updater == nil {
-			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updater is not configured")
+		if !updatesOn(d) {
+			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updates are turned off (updates.enabled)")
 			return
 		}
 		st, err := d.Updater.Check(r.Context())
@@ -72,8 +72,8 @@ func checkUpdates(d Deps) http.Handler {
 
 func downloadUpdate(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if d.Updater == nil {
-			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updater is not configured")
+		if !updatesOn(d) {
+			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updates are turned off (updates.enabled)")
 			return
 		}
 		st := d.Updater.Status()
@@ -98,8 +98,8 @@ func installUpdate(d Deps) http.Handler {
 			httpserver.WriteError(w, http.StatusForbidden, "forbidden", "updates can only be installed from this computer in desktop mode")
 			return
 		}
-		if d.Updater == nil {
-			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updater is not configured")
+		if !updatesOn(d) {
+			httpserver.WriteError(w, http.StatusConflict, "updates_off", "updates are turned off (updates.enabled)")
 			return
 		}
 		res, err := d.Updater.Install()
@@ -109,4 +109,10 @@ func installUpdate(d Deps) http.Handler {
 		}
 		httpserver.WriteJSON(w, http.StatusOK, res)
 	})
+}
+
+// updatesOn reports whether updates.enabled is on. When off, the updater is
+// read-only: nothing may contact GitHub or write to updates.dir.
+func updatesOn(d Deps) bool {
+	return d.Updater != nil && d.Updater.Status().Enabled
 }

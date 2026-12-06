@@ -298,9 +298,9 @@ Owners and admins only, and only with a browser session: API tokens cannot manag
 | `POST /api/v1/setup/owner` | Creates the first user as owner and signs it in, like login. `409 owner_exists` once a user exists. Same restriction |
 | `GET /api/v1/desktop/status` | `200 {"ready", "tasks": [{"id", "label", "done", "total", "state", "error"}]}`: the downloads and installs in progress; `total` 0 means unknown. Same restriction |
 | `GET /api/v1/updates` | Admin, browser session only. `200 UpdateStatus`: current version, latest GitHub release and download state |
-| `PATCH /api/v1/updates` `{"auto_download"}` | Admin, browser session only. `200 UpdateStatus`: toggles automatic downloads |
-| `POST /api/v1/updates/check` | Admin, browser session only. `200 UpdateStatus`: checks GitHub releases immediately |
-| `POST /api/v1/updates/download` | Admin, browser session only. `202 UpdateStatus` (or `200` if cached): downloads the release asset |
+| `PATCH /api/v1/updates` `{"auto_download"}` | Admin, browser session only. `200 UpdateStatus`: toggles automatic downloads; `409 updates_off` while `updates.enabled` is false |
+| `POST /api/v1/updates/check` | Admin, browser session only. `200 UpdateStatus`: checks GitHub releases immediately; `409 updates_off` while `updates.enabled` is false |
+| `POST /api/v1/updates/download` | Admin, browser session only. `202 UpdateStatus` (or `200` if cached): downloads the release asset (refused unless it has a published SHA-256); `409 updates_off` while `updates.enabled` is false |
 | `POST /api/v1/updates/install` | Admin, browser session on `localhost:8444` only. `200 {"launched", "restarting", "path", "command"?}`: runs the downloaded installer |
 | `POST /api/v1/auth/logout` | `204`; ends the session |
 | `GET /api/v1/auth/me` | `200`, the current session and user |
