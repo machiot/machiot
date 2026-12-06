@@ -49,6 +49,7 @@ type Deps struct {
 func Routes(d Deps) []httpserver.Route {
 	u := d.Users
 	locks := &lockout{fails: map[string]*strike{}}
+	perLink, perIP := httpserver.NewLimiter(120, 30), httpserver.NewLimiter(60, 20) // public act
 	return []httpserver.Route{
 		{Method: http.MethodGet, Pattern: "/api/v1/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listDevices(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDevice(d))},
@@ -103,6 +104,7 @@ func Routes(d Deps) []httpserver.Route {
 		// Public panel links: no session; the token picks the panel (docs/panels.md#sharing).
 		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}", Handler: getPublicPanel(d)},
 		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/unlock", Handler: unlockPublicPanel(d, locks)},
+		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/act", Handler: actPublicPanel(d, perLink, perIP)},
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machiot/machiot/server/internal/msg"
 	"github.com/machiot/machiot/server/internal/panels"
 )
 
@@ -251,5 +252,122 @@ func TestLockoutSuccessClears(t *testing.T) {
 		if l.take("k", now) != 0 {
 			t.Fatal("count survived a success")
 		}
+	}
+}
+
+// outputs reports pins 4 and 5 as outputs and 18 as PWM, as a device's state message would.
+func outputs(t *testing.T, f *fixture, dev string) {
+	t.Helper()
+	if err := f.deps.Pins.Report(ctx, f.org, dev, msg.State{Pins: []msg.PinState{
+		{P: 4, M: msg.ModeOutput}, {P: 5, M: msg.ModeOutput}, {P: 18, M: msg.ModePWM}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPublicAct(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	outputs(t, f, dev)
+	id, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Everyone})
+	act := func(wid, body string) reply {
+		r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/widgets/"+wid+"/act", "", body)
+		return r
+	}
+
+	if r := act("s", `{"value":1}`); r.status != http.StatusOK || len(r.body["failed"].([]any)) != 0 {
+		t.Fatalf("switch = %d %v", r.status, r.body)
+	}
+	if r := act("b", `{}`); r.status != http.StatusOK {
+		t.Fatalf("button press = %d %v", r.status, r.body)
+	}
+	if r := act("b", `{"release":true}`); r.status != http.StatusOK {
+		t.Fatalf("button release = %d %v", r.status, r.body)
+	}
+	if r := act("l", `{"value":400}`); r.status != http.StatusOK {
+		t.Fatalf("slider = %d %v", r.status, r.body)
+	}
+	cmds, err := f.deps.Commands.List(ctx, f.org, dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, c := range cmds {
+		if c.CreatedBy != "panel:"+id+"/public" {
+			t.Fatalf("created_by = %q", c.CreatedBy)
+		}
+		got[c.Name+" "+string(c.Args)] = true
+	}
+	for _, want := range []string{`pin.write {"p":4,"v":1}`, `pin.write {"p":5,"v":1}`, `pin.write {"p":5,"v":0}`, `pwm.set {"p":18,"duty":400}`} {
+		if !got[want] {
+			t.Errorf("missing command %s; have %v", want, got)
+		}
+	}
+
+	for body, wid := range map[string]string{
+		`{"value":2}`:                "s",
+		`{}`:                         "s",
+		`{"value":1}`:                "b",
+		`{"value":1001}`:             "l",
+		`{"value":5,"release":true}`: "l",
+	} {
+		if r := act(wid, body); r.status != http.StatusUnprocessableEntity || r.body["code"] != "invalid_value" {
+			t.Errorf("%s %s = %d %v", wid, body, r.status, r.body)
+		}
+	}
+	for _, wid := range []string{"v", "t", "c", "nope"} {
+		if r := act(wid, `{"value":1}`); r.status != http.StatusNotFound {
+			t.Errorf("act on %s = %d", wid, r.status)
+		}
+	}
+}
+
+// A slider always sends pwm.set, so a pin that is only an output is refused.
+func TestPublicActSliderNeedsPWM(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	if err := f.deps.Pins.Report(ctx, f.org, dev, msg.State{Pins: []msg.PinState{{P: 18, M: msg.ModeOutput}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Everyone})
+	r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/widgets/l/act", "", `{"value":400}`)
+	failed, _ := r.body["failed"].([]any)
+	if r.status != http.StatusOK || len(failed) != 1 || failed[0].(map[string]any)["message"] != "pin 18 is not set to pwm" {
+		t.Fatalf("slider on output pin = %d %v", r.status, r.body)
+	}
+	if cmds, _ := f.deps.Commands.List(ctx, f.org, dev); len(cmds) != 0 {
+		t.Fatalf("sent %d commands", len(cmds))
+	}
+}
+
+func TestPublicActRefusals(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	pw := sharePW
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: panels.Everyone, Controls: panels.Password})
+	path := "/api/v1/public/panels/" + tok + "/widgets/s/act"
+
+	// Locked: the switch is behind the password.
+	if r, _ := pub(t, f, http.MethodPost, path, "", `{"value":1}`); r.status != http.StatusNotFound {
+		t.Fatalf("locked act = %d", r.status)
+	}
+	// Unlocked, but pin 4 is not reported as an output: the target fails, nothing is sent.
+	cookie := unlock(t, f, tok, sharePW)
+	r, _ := pub(t, f, http.MethodPost, path, cookie, `{"value":1}`)
+	failed, _ := r.body["failed"].([]any)
+	if r.status != http.StatusOK || len(failed) != 1 || failed[0].(map[string]any)["ref"] != "s.0" ||
+		failed[0].(map[string]any)["message"] != "pin 4 is not set to output" {
+		t.Fatalf("wrong mode = %d %v", r.status, r.body)
+	}
+	if cmds, _ := f.deps.Commands.List(ctx, f.org, dev); len(cmds) != 0 {
+		t.Fatalf("sent %d commands to a pin in the wrong mode", len(cmds))
+	}
+	// Rate limit per IP: 20 at once (the locked and the wrong-mode acts spent two), then 429.
+	for i := 3; i <= 20; i++ {
+		if r, _ := pub(t, f, http.MethodPost, path, cookie, `{"value":1}`); r.status != http.StatusOK {
+			t.Fatalf("act %d = %d", i, r.status)
+		}
+	}
+	if r, _ := pub(t, f, http.MethodPost, path, cookie, `{"value":1}`); r.status != http.StatusTooManyRequests || r.body["code"] != "rate_limited" {
+		t.Fatalf("act 21 = %d %v", r.status, r.body)
 	}
 }

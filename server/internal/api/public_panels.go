@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -16,8 +17,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/machiot/machiot/server/internal/audit"
+	"github.com/machiot/machiot/server/internal/commands"
 	"github.com/machiot/machiot/server/internal/httpserver"
 	"github.com/machiot/machiot/server/internal/loops"
+	"github.com/machiot/machiot/server/internal/msg"
 	"github.com/machiot/machiot/server/internal/panels"
 	"github.com/machiot/machiot/server/internal/users"
 )
@@ -243,5 +247,180 @@ func unlockPublicPanel(d Deps, locks *lockout) http.Handler {
 			HttpOnly: true, Secure: !d.Cfg.Server.DevMode, SameSite: http.SameSiteStrictMode,
 		})
 		w.WriteHeader(http.StatusNoContent)
+	})
+}
+
+// option reads one of w's options, or def when it is unset or of another type.
+func option[T any](w panels.Widget, key string, def T) T {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(w.Options, &m) != nil {
+		return def
+	}
+	var v T
+	if raw, ok := m[key]; !ok || json.Unmarshal(raw, &v) != nil {
+		return def
+	}
+	return v
+}
+
+type actIn struct {
+	Value   *int64 `json:"value"`
+	Release bool   `json:"release"`
+}
+
+// send is one target's share of an action. duty marks a button's pwm target; sliders and
+// number inputs always send pwm.set and need a PWM pin, as useTargetStatus pinProblem does.
+type send struct {
+	i     int
+	value int64
+	duty  bool
+}
+
+// plan turns one act request into what the widget allows: a switch takes 0 or 1, a button
+// sends its scene (or, when momentary, the opposite on release), a slider or number input
+// takes one value in its range. The error is for the visitor.
+func plan(w panels.Widget, in actIn, lo, hi int64) ([]send, error) {
+	var out []send
+	switch w.Type {
+	case "switch":
+		if in.Release || in.Value == nil || (*in.Value != 0 && *in.Value != 1) {
+			return nil, errors.New("a switch takes value 0 or 1")
+		}
+		for i := range w.Targets {
+			out = append(out, send{i: i, value: *in.Value})
+		}
+	case "button":
+		if in.Value != nil {
+			return nil, errors.New("a button takes no value")
+		}
+		if in.Release && !option(w, "momentary", false) {
+			return nil, errors.New("this button is not momentary")
+		}
+		for i, t := range w.Targets {
+			if t.Value == nil {
+				continue
+			}
+			v := *t.Value
+			if in.Release {
+				v = 1 // the opposite of the press, as Button.tsx sends it
+				if t.PWM || *t.Value != 0 {
+					v = 0
+				}
+			}
+			out = append(out, send{i: i, value: v, duty: t.PWM})
+		}
+	case "slider", "number":
+		if in.Release || in.Value == nil || *in.Value < lo || *in.Value > hi {
+			return nil, fmt.Errorf("value must be %d to %d", lo, hi)
+		}
+		for i := range w.Targets {
+			out = append(out, send{i: i, value: *in.Value})
+		}
+	default:
+		return nil, errors.New("this widget takes no action")
+	}
+	return out, nil
+}
+
+// perform sends one target's share and returns "" or a message for the visitor. Messages
+// name no device and never pass on an internal error. Controls never change pin modes.
+func perform(ctx context.Context, d Deps, org, by, typ string, t panels.Target, s send) string {
+	if t.Param != "" {
+		_, err := d.Loops.SetParam(ctx, org, t.Device, t.Param, int32(s.value), by)
+		switch {
+		case err == nil:
+			return ""
+		case errors.Is(err, loops.ErrOutOfRange):
+			return "value is outside the parameter's range"
+		case errors.Is(err, loops.ErrNotFound), errors.Is(err, loops.ErrUnknownParam):
+			return "parameter not available"
+		}
+		d.Log.Error("public act: param", "err", err)
+		return "could not send"
+	}
+	if t.Pin == nil {
+		return "this target takes no action"
+	}
+	ps, err := d.Pins.List(ctx, org, t.Device)
+	if err != nil {
+		d.Log.Error("public act: pins", "err", err)
+		return "could not send"
+	}
+	var mode msg.Mode
+	for _, p := range ps {
+		if p.Pin == *t.Pin {
+			mode = p.ReportedMode
+		}
+	}
+	pwm := s.duty || typ == "slider" || typ == "number"
+	name, args, want := "pin.write", fmt.Sprintf(`{"p":%d,"v":%d}`, *t.Pin, s.value), msg.ModeOutput
+	if pwm {
+		name, args, want = "pwm.set", fmt.Sprintf(`{"p":%d,"duty":%d}`, *t.Pin, s.value), msg.ModePWM
+	}
+	if mode != want {
+		return fmt.Sprintf("pin %d is not set to %s", *t.Pin, want)
+	}
+	_, err = d.Commands.Create(ctx, org, t.Device, commands.New{Name: name, Args: json.RawMessage(args), CreatedBy: by})
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, commands.ErrFeatureAbsent):
+		return "the device's firmware cannot do this"
+	case errors.Is(err, commands.ErrNotFound):
+		return "device not available"
+	case errors.Is(err, commands.ErrInvalid), errors.Is(err, commands.ErrDevice):
+		return "the device does not take this value"
+	}
+	d.Log.Error("public act: command", "err", err)
+	return "could not send"
+}
+
+func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		now := time.Now()
+		if !perLink.Take(chi.URLParam(r, "token"), now) || !perIP.Take(httpserver.ClientIP(r.Context()), now) {
+			perIP.Refuse(w)
+			return
+		}
+		sh, open, ok := shared(w, r, d)
+		if !ok {
+			return
+		}
+		wg, found := sh.Widget(open, chi.URLParam(r, "wid"))
+		if !found || panels.Registry[wg.Type].Kind != "control" {
+			httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such control on this link")
+			return
+		}
+		var in actIn
+		if !httpserver.ReadJSON(w, r, &in, 1<<10) {
+			return
+		}
+		lo, hi, err := bounds(r.Context(), d, sh.OrgID, wg)
+		if err != nil {
+			internal(w, d.Log, "public act bounds", err)
+			return
+		}
+		sends, err := plan(wg, in, lo, hi)
+		if err != nil {
+			httpserver.WriteError(w, http.StatusUnprocessableEntity, "invalid_value", err.Error())
+			return
+		}
+		by := "panel:" + sh.ID + "/public"
+		failed := []map[string]string{}
+		for _, s := range sends {
+			if m := perform(r.Context(), d, sh.OrgID, by, wg.Type, wg.Targets[s.i], s); m != "" {
+				failed = append(failed, map[string]string{"ref": panels.Ref(wg, s.i), "message": m})
+			}
+		}
+		what := "press"
+		switch {
+		case in.Release:
+			what = "release"
+		case in.Value != nil:
+			what = fmt.Sprintf("value %d", *in.Value)
+		}
+		d.Panels.Audit.Record(r.Context(), audit.Event{OrgID: sh.OrgID, Kind: audit.PanelPublicAct, ActorID: by, SubjectID: sh.ID,
+			Detail: fmt.Sprintf("widget %s: %s, %d failed", wg.ID, what, len(failed))})
+		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"failed": failed})
 	})
 }
