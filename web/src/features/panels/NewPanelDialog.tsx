@@ -17,19 +17,28 @@ export function NewPanelDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('layout-grid')
   const [error, setError] = useState<string>()
+  const [pending, setPending] = useState(false)
+  // Closing, however it happens, clears the form for the next time.
+  const change = (o: boolean) => {
+    if (!o) { setName(''); setIcon('layout-grid'); setError(undefined) }
+    onOpenChange(o)
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault()
+    setPending(true)
     try {
       const p = await createPanel({ name: name.trim(), icon })
       await qc.invalidateQueries({ queryKey: panelsKey(orgId) })
-      onOpenChange(false)
+      change(false)
       void nav({ to: '/panels/$id', params: { id: p.id }, search: { edit: 1 } })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create the panel')
+    } finally {
+      setPending(false)
     }
   }
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={change}>
       <SheetPopup>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <SheetHeader><SheetTitle>New panel</SheetTitle></SheetHeader>
@@ -45,7 +54,7 @@ export function NewPanelDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </fieldset>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </div>
-          <SheetFooter><Button type="submit">Create</Button></SheetFooter>
+          <SheetFooter><Button type="submit" disabled={pending}>Create</Button></SheetFooter>
         </form>
       </SheetPopup>
     </Sheet>

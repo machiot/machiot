@@ -18,6 +18,7 @@ export function PanelGrid({ items, editing, onLayout, render }: {
   render?: (w: PanelWidget, body: React.ReactElement) => React.ReactElement // edit-mode chrome (Task 11)
 }) {
   const mobile = useIsMobile()
+  items = items.filter((w) => components[w.type]) // a type from a newer server has no component here
   const { width, containerRef, mounted } = useContainerWidth()
   const body = (w: PanelWidget) => {
     const C = components[w.type]

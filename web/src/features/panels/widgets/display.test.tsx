@@ -3,7 +3,9 @@ import { expect, it, vi } from 'vitest'
 import { device, json, mockApi, pin, seriesReply } from '@/test/mockApi'
 import { wrap } from '../test'
 import { Chart } from './Chart'
+import { Gauge } from './Gauge'
 import { Led } from './Led'
+import { Status } from './Status'
 import { Value } from './Value'
 
 vi.mock('@/app/session', async (orig) => ({ ...(await orig<object>()), useOrgId: () => 'o1' }))
@@ -19,6 +21,28 @@ it('a value widget shows each target and dims an offline device', async () => {
   expect(await screen.findByText('Pump · pin 34')).toBeInTheDocument()
   expect(await screen.findByText('1 device offline')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Status: Offline' })).toBeInTheDocument()
+})
+
+it('a gauge shows the reported value with its decimals, also in its label', async () => {
+  mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: [{ ...device, id: 'd1', name: 'Pump', online: true }] }),
+    'GET /api/v1/devices/d1/pins': () => json(200, { pins: [pin(34, { reported_mode: 'input', reported_value: 7 })] }),
+  })
+  wrap(<Gauge editing={false} widget={{ id: 'w1', type: 'gauge', title: 'Level', layout: { x: 0, y: 0, w: 3, h: 3 },
+    targets: [{ device: 'd1', pin: 34 }], options: { unit: 'cm' } }} />)
+  expect(await screen.findByText('7.0 cm')).toBeInTheDocument()
+  expect(screen.getByRole('img', { name: 'Pump · pin 34: 7.0 cm' })).toBeInTheDocument()
+})
+
+it('a status widget shows each device online or offline', async () => {
+  mockApi({
+    'GET /api/v1/devices': () => json(200, { devices: [{ ...device, id: 'd1', name: 'Pump', online: true }, { ...device, id: 'd2', name: 'Tank', online: false }] }),
+  })
+  wrap(<Status editing={false} widget={{ id: 'w1', type: 'status', title: 'Fleet', layout: { x: 0, y: 0, w: 4, h: 3 },
+    targets: [{ device: 'd1', presence: true }, { device: 'd2', presence: true }] }} />)
+  expect(await screen.findByText('online')).toBeInTheDocument()
+  expect(screen.getByText('offline')).toBeInTheDocument()
+  expect(screen.getByText('Tank')).toBeInTheDocument()
 })
 
 it('a removed device makes its target unusable without breaking the widget', async () => {

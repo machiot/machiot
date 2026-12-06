@@ -20,7 +20,6 @@ import { WidgetSettings } from './WidgetSettings'
 export function PanelPage({ id, edit }: { id: string; edit?: boolean }) {
   const orgId = useOrgId()
   const q = useQuery(panelQuery(orgId, id))
-  useFollow(q.data ? [...new Set(q.data.doc.widgets.flatMap((w) => w.targets.filter((t) => t.telemetry).map((t) => t.device)))] : [])
 
   if (q.error instanceof ApiError && q.error.status === 404)
     return (
@@ -91,9 +90,13 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
 
   async function loadTheirs() {
     if (d.dirty && !(await confirm.ask({ title: 'Discard your changes?', action: 'Discard', destructive: true }))) return
-    d.reset(await qc.fetchQuery({ ...panelQuery(orgId, p.id), staleTime: 0 }))
-    setConflict(false)
-    setErrors({})
+    try {
+      d.reset(await qc.fetchQuery({ ...panelQuery(orgId, p.id), staleTime: 0 }))
+      setConflict(false)
+      setErrors({})
+    } catch {
+      setErrors({ '': 'Could not load their version. Try again.' })
+    }
   }
 
   async function cancel() {
@@ -105,6 +108,8 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
   }
 
   const widgets = editing ? d.draft.doc.widgets : p.doc.widgets
+  // Editing follows the draft, so a telemetry widget just added is live before it is saved.
+  useFollow(widgets.flatMap((w) => w.targets.filter((t) => t.telemetry && t.device).map((t) => t.device)))
   const chrome = (w: PanelWidget, body: React.ReactElement) => (
     <div className={`relative h-full ${errors[w.id] ? 'rounded-lg outline-2 outline-destructive' : ''}`}>
       {body}
@@ -135,7 +140,7 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
           <Button size="sm" variant="outline" onClick={() => void loadTheirs()}>Load theirs</Button>
         </div>
       )}
-      {errors[''] &&<p role="alert" className="text-sm text-destructive">{errors['']}</p>}
+      {errors[''] && <p role="alert" className="text-sm text-destructive">{errors['']}</p>}
       {widgets.length === 0 ? (
         <Empty>
           <EmptyHeader>

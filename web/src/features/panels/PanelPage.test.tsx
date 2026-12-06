@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import { sockets } from '@/test/fakeWs'
 import { renderApp } from '@/test/render'
-import { panel, server } from './test'
+import { json, mockApi } from '@/test/mockApi'
+import { handlers, panel, server } from './test'
 
 it('lists panels in the sidebar and shows the live widget', async () => {
   server()
@@ -22,6 +23,24 @@ it('follows the panel devices on the live socket', async () => {
   await screen.findByRole('region', { name: 'Level' })
   await waitFor(() => expect(sockets.at(-1)!.url).toContain('device=d1'))
   expect(sockets.at(-1)!.url).toContain('device=d1')
+})
+
+it('an unknown widget type from the server is skipped, not thrown on', async () => {
+  const odd = { ...panel.doc.widgets[0], id: 'w9', type: 'hologram', title: 'Odd' }
+  server('operator', { ...panel, doc: { widgets: [odd, panel.doc.widgets[0]] } })
+  renderApp('/panels/p1')
+  expect(await screen.findByRole('region', { name: 'Level' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Odd' })).not.toBeInTheDocument()
+})
+
+it('the sidebar sorts by position and /panels/p1 does not light up /panels/p10', async () => {
+  const mk = (id: string, position: number) => ({ id, name: `P ${id}`, icon: 'sprout', position, public: false, public_controls: false })
+  mockApi({ ...handlers(), 'GET /api/v1/panels': () => json(200, { panels: [mk('p10', 1), mk('p1', 0)] }) })
+  renderApp('/panels/p1')
+  const links = (await screen.findAllByRole('link', { name: /^P p/ })).map((a) => a.textContent)
+  expect(links).toEqual(['P p1', 'P p10'])
+  expect(screen.getByRole('link', { name: 'P p1' }).closest('[data-active]')).toHaveAttribute('data-active', 'true')
+  expect(screen.getByRole('link', { name: 'P p10' }).closest('[data-active]')).toHaveAttribute('data-active', 'false')
 })
 
 it('a panel deleted while open says so', async () => {

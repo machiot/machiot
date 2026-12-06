@@ -2,6 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import { json, mockApi, pin } from '@/test/mockApi'
+import { sockets } from '@/test/fakeWs'
 import { answer, renderApp } from '@/test/render'
 import { handlers, panel } from './test'
 
@@ -137,4 +138,47 @@ it('no commands go out in edit mode', async () => {
   await user.click(screen.getByRole('switch', { name: 'Pump' }))
   expect(calls.some((r) => r.method !== 'GET')).toBe(false)
   expect(screen.getByText('not in edit mode')).toBeInTheDocument()
+})
+
+it('edit mode follows the draft telemetry devices before saving', async () => {
+  mockApi({ ...handlers('operator'), 'GET /api/v1/devices/d1/telemetry/keys': () => json(200, { keys: ['sys.net.rssi'] }) })
+  renderApp('/panels/p1')
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await user.click(screen.getByRole('button', { name: 'Add widget' }))
+  await user.click(screen.getByRole('button', { name: 'Line chart' }))
+  await user.click(screen.getAllByRole('button', { name: 'Widget menu' }).at(-1)!)
+  await user.click(screen.getByRole('button', { name: 'Edit', hidden: false }))
+  await user.click(await screen.findByRole('button', { name: 'Add device' }))
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Device' }), 'd1')
+  await user.selectOptions(await screen.findByRole('combobox', { name: 'Key' }), 'sys.net.rssi')
+  await waitFor(() => expect(sockets.at(-1)!.url).toContain('device=d1'))
+})
+
+it('a failed Load theirs shows the error and keeps the draft', async () => {
+  let fail = false
+  mockApi({ ...conflicting(theirs), 'GET /api/v1/panels/p1': () => (fail ? json(403, { code: 'forbidden', message: 'nope' }) : json(200, panel)) })
+  renderApp('/panels/p1')
+  const user = userEvent.setup()
+  await conflict(user)
+  fail = true
+  await user.click(screen.getByRole('button', { name: 'Load theirs' }))
+  await answer(user, 'Discard your changes?')
+  expect(await screen.findByText('Could not load their version. Try again.')).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Text' })).toBeInTheDocument()
+})
+
+it('turning momentary on hides and clears confirm', async () => {
+  const w = { id: 'w1', type: 'button', title: 'Hold', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [], options: { confirm: true } }
+  mockApi({ ...handlers('operator'), 'GET /api/v1/panels/p1': () => json(200, { ...panel, doc: { widgets: [w] } }) })
+  renderApp('/panels/p1')
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'Edit' }))
+  await user.click(screen.getByRole('button', { name: 'Widget menu' }))
+  await user.click(screen.getByRole('button', { name: 'Edit', hidden: false }))
+  expect(await screen.findByRole('switch', { name: 'confirm' })).toHaveAttribute('aria-checked', 'true')
+  await user.click(screen.getByRole('switch', { name: 'momentary' }))
+  expect(screen.queryByRole('switch', { name: 'confirm' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('switch', { name: 'momentary' }))
+  expect(await screen.findByRole('switch', { name: 'confirm' })).toHaveAttribute('aria-checked', 'false')
 })

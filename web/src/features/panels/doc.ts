@@ -19,6 +19,7 @@ const overlaps = (a: PanelWidget['layout'], b: PanelWidget['layout']) =>
 
 /** firstFree is the first place, row by row, where a w×h widget overlaps nothing. */
 export function firstFree(widgets: readonly PanelWidget[], w: number, h: number): { x: number; y: number } {
+  w = Math.min(w, COLS) // a wider widget would never fit and the loop would never end
   for (let y = 0; ; y++)
     for (let x = 0; x + w <= COLS; x++) if (!widgets.some((o) => overlaps(o.layout, { x, y, w, h }))) return { x, y }
 }

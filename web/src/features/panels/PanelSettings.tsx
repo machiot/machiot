@@ -44,9 +44,12 @@ export function PanelSettings({ id, open, onOpenChange, name, icon, setMeta, bef
       return
     }
     beforeLeave()
-    // Leave first: refetching the deleted panel would swap this page for "deleted" before the navigation.
-    await nav({ to: '/devices' })
-    void qc.invalidateQueries({ queryKey: panelsKey(orgId) })
+    try {
+      // Leave first: refetching the deleted panel would swap this page for "deleted" before the navigation.
+      await nav({ to: '/devices' })
+    } finally {
+      void qc.invalidateQueries({ queryKey: panelsKey(orgId) })
+    }
   }
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

@@ -50,14 +50,14 @@ export function AppShell() {
   const panels = useQuery(panelsQuery(orgId)).data ?? []
   const canMake = hasRole(session, 'operator')
   const [making, setMaking] = useState(false)
-  const panelItems: Item[] = panels.map((p) => ({ to: `/panels/${p.id}`, label: p.name, icon: iconOf(p.icon) }))
+  const panelItems: Item[] = [...panels].sort((a, b) => a.position - b.position).map((p) => ({ to: `/panels/${p.id}`, label: p.name, icon: iconOf(p.icon) }))
   const groups: [string, Item[]][] = [
     ['Fleet', fleet.filter(allowed)],
     ...(panelItems.length || canMake ? [['Panels', panelItems] as [string, Item[]]] : []),
     ['Extensions', extensionNav().filter(allowed).map((n) => ({ ...n, icon: Puzzle }))],
     ['Account', account.filter(allowed)],
   ]
-  const current = groups.flatMap(([, items]) => items).find((n) => path.startsWith(n.to))
+  const current = groups.flatMap(([, items]) => items).find((n) => path === n.to || path.startsWith(`${n.to}/`))
   const qc = useQueryClient()
   const router = useRouter()
   const logout = useMutation({
