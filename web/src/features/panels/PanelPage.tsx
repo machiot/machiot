@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router'
-import { EllipsisVertical } from 'lucide-react'
+import { EllipsisVertical, Globe } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { useEffect, useRef, useState } from 'react'
 import { panelKey, panelQuery, savePanel, type Panel, type PanelWidget } from '@/api/panels'
 import { ApiError } from '@/api/client'
@@ -121,7 +122,15 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">{editing ? d.draft.name : p.name}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-xl font-semibold">{editing ? d.draft.name : p.name}</h1>
+          {p.public && (
+            <span role="img" aria-label="Public" title="Public link">
+              <Globe aria-hidden className="size-4 text-muted-foreground" />
+            </span>
+          )}
+          {p.public_controls && <Badge variant="warning">Public controls</Badge>}
+        </div>
         {editing ? (
           <div className="flex gap-2">
             <Button variant="outline" onClick={() => setAdding(true)}>Add widget</Button>

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Cpu, Plus, KeyRound, LogOut, type LucideIcon, Puzzle, Settings, ShieldCheck, UploadCloud, Users } from 'lucide-react'
+import { Cpu, Globe, Plus, KeyRound, LogOut, type LucideIcon, Puzzle, Settings, ShieldCheck, UploadCloud, Users } from 'lucide-react'
 import { api, setCsrf, unwrap } from '@/api/client'
 import {
   Sidebar,
@@ -13,6 +13,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -27,7 +28,7 @@ import { iconOf } from '@/features/panels/icons'
 import { extensionNav, type NavItem } from '@/extensions'
 import { Mark, Wordmark } from '@/components/logo'
 
-type Item = NavItem & { icon: LucideIcon }
+type Item = NavItem & { icon: LucideIcon; public?: boolean; publicControls?: boolean }
 
 // Admin pages are added here; extensions add theirs with registerNavItems.
 const fleet: Item[] = [
@@ -50,7 +51,7 @@ export function AppShell() {
   const panels = useQuery(panelsQuery(orgId)).data ?? []
   const canMake = hasRole(session, 'operator')
   const [making, setMaking] = useState(false)
-  const panelItems: Item[] = [...panels].sort((a, b) => a.position - b.position).map((p) => ({ to: `/panels/${p.id}`, label: p.name, icon: iconOf(p.icon) }))
+  const panelItems: Item[] = [...panels].sort((a, b) => a.position - b.position).map((p) => ({ to: `/panels/${p.id}`, label: p.name, icon: iconOf(p.icon), public: p.public, publicControls: p.public_controls }))
   const groups: [string, Item[]][] = [
     ['Fleet', fleet.filter(allowed)],
     ...(panelItems.length || canMake ? [['Panels', panelItems] as [string, Item[]]] : []),
@@ -99,6 +100,13 @@ export function AppShell() {
                             <n.icon />
                             <span>{n.label}</span>
                           </SidebarMenuButton>
+                          {n.public && (
+                            <SidebarMenuBadge>
+                              <span role="img" aria-label={n.publicControls ? 'Public controls' : 'Public'} title={n.publicControls ? 'Public link with public controls' : 'Public link'}>
+                                <Globe aria-hidden className={n.publicControls ? 'size-3.5 text-warning-foreground' : 'size-3.5'} />
+                              </span>
+                            </SidebarMenuBadge>
+                          )}
                         </SidebarMenuItem>
                       ))}
                       {label === 'Panels' && canMake && (
