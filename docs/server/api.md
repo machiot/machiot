@@ -140,6 +140,7 @@ Attaching needs a board with an I²C bus, but not a bus that is on. Detaching, o
 | `POST /api/v1/devices/{id}/loop/run` | Operator, `commands:write` | `200 Loop`; stores `run` and sends `loop.run` |
 | `POST /api/v1/devices/{id}/loop/stop` | Operator, `commands:write` | `200 Loop`; stores `run` false and sends `loop.stop` |
 | `PUT /api/v1/devices/{id}/loop/params/{name}` `{"value"}` | Operator, `commands:write` | `200 Loop`; 404 for an unknown name, 400 outside its `min`..`max` |
+| `PUT /api/v1/devices/{id}/loop/inputs/{pin}` `{"value": n or null}` | Operator, `commands:write` | `202`; 404 for a pin the loop does not read, 400 out of range; `null` releases (`loop.force`) |
 | `DELETE /api/v1/devices/{id}/loop` | Operator, `commands:write` | `204`; drops the stored loop and sends `loop.stop`, unless the device's build has no loop feature |
 The loop run, stop and param routes, like the commands, answer 409 `feature_absent` when the device's build was made without the loop feature. Its hello `caps` say which features it has.
 

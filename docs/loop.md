@@ -218,6 +218,10 @@ written in this scan.
   which a fired bit matches its direction flags (`flags >> 2`).
 - **Parameters:** `PARAM` starts at p0. `loop.param` changes it within min..max; a value outside is
   `out_of_range`.
+- **Virtual press:** `loop.force` holds a pin the loop reads (`DIN`, `AIN`) at a value, like pressing the
+  real button. The forced level goes through the sampler: debounce, change events, `T_EDGE` and `T_THRESH`
+  all see it. `loop.force` without `v` lets go. Forces are not saved: a loop restart, `loop.stop` or a dropped
+  link releases them all. Panels use it for a control whose pin the loop reads on a loop build.
 - **Remote inputs:** a `REMOTE` starts not fresh, with p0 as its value.
   - `loop.in` with `ok: 1` sets the value and marks it fresh.
   - `ok: 0` keeps the value and marks it not fresh.

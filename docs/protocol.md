@@ -223,6 +223,7 @@ Batching: the device buffers at most 16 samples. Before buffering a sample it se
 | `loop.stop` | — | — | Requires capability `loop`. Drives the loop's outputs to fail-safe, stops scanning and saves the stop flag. Ok when already stopped. Acks `error` with reason `storage` when the flag cannot be saved; nothing changes. |
 | `loop.param` | `i` (`PARAM` index), `v` | `{ "v": <value> }` | Requires capability `loop`. An unknown index, or a value outside the `PARAM`'s min and max, is `out_of_range`. Works whether the loop runs or not. |
 | `loop.in` | `i` (`REMOTE` index), `v`, `ok` (0 or 1) | — | Requires capability `loop`. Sets a relayed value; `ok: 0` marks it not fresh. An unknown index is `out_of_range`. The server sends it with `exp` 5 s after `ts`. |
+| `loop.force` | `p` (pin), `v` (optional) | `{ "v": <value> }` | Requires capability `loop` and a running loop, else `invalid`. Holds a pin the loop reads as `DIN` (`v` 0 or 1) or `AIN` (`v` 0..4095) at `v`, as if the hardware read it. Without `v` the pin is released. A pin the loop does not read, or `v` out of range, is `out_of_range`. Forces are not saved; a loop restart, `loop.stop` or link loss releases them. |
 
 The device MUST validate every command against its board profile and firmware limits before acting. A command that fails validation MUST be acked `rejected` with the matching reason and MUST NOT change device state.
 
