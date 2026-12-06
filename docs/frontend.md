@@ -63,6 +63,7 @@ Feature folders mirror the server's domain modules.
 | `/devices/$id/commands` | Command history: status, latency, failure reasons | all |
 | `/devices/new` | Wizard: choose board → one-time token and QR code → connection instructions → Done returns to the fleet, where the device appears when it connects (presence event) | admin+ |
 | `/panels/$id` | A panel: live widgets and controls across devices. Edit (md screens and up) adds, moves and configures widgets, with save conflicts and an unsaved-changes guard. See [Panels](panels.md) | view: all; build and control: operator+ |
+| `/p/$token` | A shared panel for visitors, outside the signed-in layout: the allowed widgets, live values by opaque ref, an unlock form when something is behind the password, and "This link no longer works" for a revoked link. See [Panels](panels.md#sharing) | anyone with the link |
 | `/ota` | Firmware images (upload a signed image: admin+) and rollouts with progress | view: all; upload: admin+ |
 | `/ota/firmware/$id` | One image and the active devices of its board; roll out to all or a selection, with a confirmation | view: all; roll out: operator+ |
 | `/ota/rollouts/$id` | Rollout progress, per-device jobs, rollback and failure reasons, live; cancel | view: all; cancel: operator+ |

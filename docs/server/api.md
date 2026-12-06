@@ -165,6 +165,14 @@ Org-shared pages of widgets. See [Panels](../panels.md) for the widget rules.
 | `GET /api/v1/panels/{id}` | Viewer, `devices:read` | `200 Panel` |
 | `PUT /api/v1/panels/{id}` `{"name", "icon", "doc", "version", "force"}` | Operator, `devices:write` | `200 Panel` with the new `version`. The body is at most 256 KiB |
 | `DELETE /api/v1/panels/{id}` | Operator, `devices:write` | `204` |
+| `GET /api/v1/panels/{id}/sharing` | Admin, `devices:write` | `200 {"link", "token", "has_password", "display", "controls", "cap"}` |
+| `PUT /api/v1/panels/{id}/sharing` `{"link", "password"?, "display", "controls"}` | Admin, `devices:write` | `200` sharing. Leave out `password` to keep it; `""` removes it. `422 invalid_sharing` when the cap forbids a level, a password level has no password, or the password is not 12 to 1024 characters. Recorded as `panel_sharing_set` |
+| `POST /api/v1/panels/{id}/sharing/regenerate` | Admin, `devices:write` | `200` sharing with a new `token`; `422 invalid_sharing` while the link is off. Recorded as `panel_link_regenerated` |
+| `GET /api/v1/public/panels/{token}` | none | `200 {"name", "locked", "widgets": [PublicWidget]}`; `404 link_gone` "This link no longer works" |
+| `POST /api/v1/public/panels/{token}/unlock` `{"password"}` | none | `204` with an HttpOnly, SameSite=Strict cookie (Secure unless `server.dev_mode`) scoped to the link, valid 12 hours. `401 wrong_password`; `429 too_many_attempts` with `Retry-After` after 10 attempts per link and IP; `422 no_password` |
+| `GET /api/v1/public/panels/{token}/live` | none | WebSocket. Text frames `{"values": {"<ref>": {"v", "online"}}}`; the first and one every 30 s hold every ref. Closes `1008` when the link, its sharing, the visitor's unlock or the widgets change. `429 too_many_connections` past 5 open sockets per IP |
+| `GET /api/v1/public/panels/{token}/widgets/{wid}/series` | none | `200 {"series": [{"ref", "points"}]}` over the chart's own range |
+| `POST /api/v1/public/panels/{token}/widgets/{wid}/act` `{"value"?, "release"?}` | none | `200 {"failed": [{"ref", "message"}]}`; `404 not_found` for a widget that is not an allowed control; `422 invalid_value`; `429 rate_limited`. Commands are created by `panel:<id>/public` |
 
 `Panel`: `{"id", "name", "icon", "position", "doc", "version", "updated_by", "updated_at", "public", "public_controls"}`. `PanelSummary` is the same without `doc`, `version`, `updated_by` and `updated_at`. `doc` is `{"widgets": [{"id", "type", "title", "layout": {"x", "y", "w", "h"}, "targets", "options"}]}`.
 

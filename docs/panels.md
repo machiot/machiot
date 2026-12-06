@@ -76,6 +76,43 @@ Operators see **Edit** on screens at least `md` wide. In edit mode:
 
 If the panel is deleted while you view it, the page says "This panel was deleted".
 
+## Sharing
+
+An admin can share a panel through a public link, from **Panel settings** in edit mode. Sharing changes apply at once, not on Save, and always to the saved panel.
+
+- **Public link:** on or off. On makes a link `/p/<token>` with 128 random bits. **Regenerate** replaces it, and the old link and every unlocked visitor stop working at once.
+- **Password:** optional, at least 12 characters. Changing or removing it signs out every visitor who unlocked.
+- **Display widgets** (with text) and **control widgets** each have their own level: **Everyone**, **Password** or **Hidden**. All nine combinations are allowed. Password levels need a password.
+
+Saving with both levels Hidden asks to turn the link off instead. Setting controls to Everyone asks for confirmation and lists the exact targets, such as "Anyone with this link can operate: dev_a pin 4, dev_b PWM 5".
+
+A visitor needs no account and gets:
+
+- the widgets their level allows, packed with no holes. Hidden widgets, and widgets behind a password they have not entered, are never sent.
+- an **Unlock** prompt, but only when something is behind the password. A right password gives a cookie for this link that lasts 12 hours.
+- no device ids, device names or firmware. Targets become opaque refs with labels such as `pin 4`. A widget over several devices names them `Device 1`, `Device 2`.
+- live values for those refs only, and chart data refreshed every 30 seconds.
+- controls that send only that widget's own action:
+  - a switch sends 0 or 1;
+  - a button sends its scene, and the opposite on release when momentary;
+  - a slider or number input sends a value within its range, always as `pwm.set`, so the pin must be in PWM mode.
+
+  As in the app, a pin must already be in the right mode (output for a switch or button). Public controls never change pin modes.
+
+Public actions are rate limited per IP and then per link, and audited as `panel:<id>/public`. The server setting [`panels.public_sharing`](server/configuration.md#panels) caps all of this:
+
+- `off` (the default): no public links.
+- `view`: control widgets can only be Hidden.
+- `full`: anything is allowed.
+
+Settings the cap does not allow are refused, and existing ones are served as Hidden.
+
+A public panel has a globe badge in the sidebar and header. One with controls set to Everyone also shows **Public controls**.
+
+### Limits behind a proxy
+
+The limits below are kept in memory by each server process: a restart clears them, and each replica counts on its own. The client IP is the TCP peer address, and `X-Forwarded-For` is not trusted (see [security](security.md#abuse-limits)). Behind a reverse proxy every visitor therefore shares the proxy's IP. One person's 10 wrong passwords lock **everyone** out of that link for 15 minutes, and the per-IP limits below apply to all visitors together. Lockouts end by themselves after 15 minutes.
+
 ## API
 
 All under `/api/v1`; see [REST API](server/api.md#panels). Reads need Viewer and `devices:read`; writes need Operator and `devices:write`.
@@ -88,6 +125,14 @@ All under `/api/v1`; see [REST API](server/api.md#panels). Reads need Viewer and
 | `GET /panels/{id}` | Viewer, `devices:read` | One panel with its document |
 | `PUT /panels/{id}` | Operator, `devices:write` | Save name, icon and document |
 | `DELETE /panels/{id}` | Operator, `devices:write` | Delete a panel |
+| `GET /panels/{id}/sharing` | Admin, `devices:write` | The link, whether a password is set, both levels and the server cap |
+| `PUT /panels/{id}/sharing` | Admin, `devices:write` | Set link on/off, password and levels |
+| `POST /panels/{id}/sharing/regenerate` | Admin, `devices:write` | New token; old link and cookies stop working |
+| `GET /public/panels/{token}` | none | The name, `locked`, and the widgets the visitor may see |
+| `POST /public/panels/{token}/unlock` | none | Password in, link-scoped cookie out |
+| `GET /public/panels/{token}/live` | none | WebSocket of the visitor's values by ref |
+| `GET /public/panels/{token}/widgets/{wid}/series` | none | One allowed chart's data |
+| `POST /public/panels/{token}/widgets/{wid}/act` | none | Perform one allowed control's action |
 
 Every change sends a `panel` event on `/api/v1/live` to every subscriber of the organisation: `{"id": "...", "op": "upsert" | "delete" | "order"}`. Open panels and the sidebar refetch.
 
@@ -103,3 +148,7 @@ Telemetry is only streamed to a socket that asks for it. A panel with telemetry 
 | Panel name | 1 to 64 characters |
 | Followed devices on the live socket | 32 |
 | Chart series | 8 |
+| Public actions | Per IP 20 at once then 60 a minute, checked first; per link 30 at once then 120 a minute |
+| Public live and series | Per IP 20 at once then 60 a minute; at most 5 open live sockets per IP (`429 too_many_connections`) |
+| Wrong public passwords | 10 per link and IP, then locked out for 15 minutes. Every attempt is counted before the password is checked |
+| Public unlock cookie | 12 hours |
