@@ -4,7 +4,7 @@ Each `vX.Y.Z` release has desktop-mode installers next to the archives:
 
 | File | Installs | Start Machiot |
 |---|---|---|
-| `machiot-<version>-windows-setup.exe` | `machiotd.exe` and `machiotsim.exe` in Program Files, a firewall rule for port 8443 | **Machiot** in the Start menu or on the desktop |
+| `machiot-<version>-windows-setup.exe` | `machiotd.exe` and `machiotsim.exe` in Program Files, a firewall rule for ports 8443 and 8883 | **Machiot** in the Start menu or on the desktop |
 | `machiot-<version>-macos.pkg` | `machiotd` and `machiotsim` (universal) in `/usr/local/bin`, and `Machiot.app` | **Machiot** in Applications |
 | `machiot_<version>_amd64.deb`, `.rpm` (and `arm64`) | `machiotd` and `machiotsim` in `/usr/bin`, a menu entry | **Machiot** in the applications menu |
 
