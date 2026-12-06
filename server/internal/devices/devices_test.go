@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/machiot/machiot/server/internal/audit"
+	"github.com/machiot/machiot/server/internal/live"
 	"github.com/machiot/machiot/server/internal/orgs"
 	"github.com/machiot/machiot/server/internal/store"
 	"github.com/machiot/machiot/server/internal/store/storetest"
@@ -279,6 +280,58 @@ func TestGet(t *testing.T) {
 	}
 	if _, err := s.Get(ctx, "other-org", p.DeviceID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other org: %v, want ErrNotFound", err)
+	}
+}
+
+func TestRename(t *testing.T) {
+	s, org := newService(t)
+	s.Events = audit.New(s.pool, slog.New(slog.DiscardHandler))
+	s.Live = live.NewHub()
+	ch, stop := s.Live.Subscribe(org)
+	defer stop()
+	p := mustProvision(t, s, org, "lamp")
+
+	d, err := s.Rename(ctx, org, p.DeviceID, "Porch lamp")
+	if err != nil || d.Name != "Porch lamp" || d.ID != p.DeviceID {
+		t.Fatalf("rename = %+v, %v", d, err)
+	}
+	select {
+	case e := <-ch:
+		if e.Type != live.TypeDevice || e.DeviceID != p.DeviceID {
+			t.Fatalf("event %+v", e)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no live event for the rename")
+	}
+	evs, _ := s.Events.List(ctx, org, "", 10)
+	if len(evs) != 2 || evs[0].Kind != audit.DeviceRenamed || evs[0].Detail != "lamp->Porch lamp" {
+		t.Fatalf("events: %+v", evs)
+	}
+
+	// The same name again changes nothing: no audit event, no live event.
+	if _, err := s.Rename(ctx, org, p.DeviceID, "Porch lamp"); err != nil {
+		t.Fatal(err)
+	}
+	if evs, _ := s.Events.List(ctx, org, "", 10); len(evs) != 2 {
+		t.Fatalf("a no-op rename was recorded: %+v", evs)
+	}
+	select {
+	case e := <-ch:
+		t.Fatalf("a no-op rename published %+v", e)
+	default:
+	}
+
+	if _, err := s.Rename(ctx, org, "01JC6Z7Q8M2W3X4Y5Z6A7B8C9D", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("rename unknown: got %v, want ErrNotFound", err)
+	}
+	if err := store.System(ctx, s.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO orgs (id, name) VALUES ('other', 'Other')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rename(ctx, "other", p.DeviceID, "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("renaming another org's device: got %v, want ErrNotFound", err)
 	}
 }
 
