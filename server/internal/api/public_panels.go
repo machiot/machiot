@@ -192,8 +192,12 @@ func bounds(ctx context.Context, d Deps, org string, w panels.Widget) (int64, in
 	return lo, hi, nil
 }
 
-func getPublicPanel(d Deps) http.Handler {
+func getPublicPanel(d Deps, reads *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !reads.Take(httpserver.ClientIP(r.Context()), time.Now()) {
+			reads.Refuse(w)
+			return
+		}
 		sh, open, ok := shared(w, r, d)
 		if !ok {
 			return
@@ -208,8 +212,12 @@ func getPublicPanel(d Deps) http.Handler {
 	})
 }
 
-func unlockPublicPanel(d Deps, locks *lockout) http.Handler {
+func unlockPublicPanel(d Deps, locks *lockout, reads *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !reads.Take(httpserver.ClientIP(r.Context()), time.Now()) {
+			reads.Refuse(w)
+			return
+		}
 		sh, _, ok := shared(w, r, d)
 		if !ok {
 			return
@@ -419,9 +427,10 @@ func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 			return
 		}
 		by := "panel:" + sh.ID + "/public"
+		ctx := audit.WithActor(r.Context(), by)
 		failed := []map[string]string{}
 		for _, s := range sends {
-			if m := perform(r.Context(), d, sh.OrgID, by, wg.Type, wg.Targets[s.i], s); m != "" {
+			if m := perform(ctx, d, sh.OrgID, by, wg.Type, wg.Targets[s.i], s); m != "" {
 				failed = append(failed, map[string]string{"ref": panels.Ref(wg, s.i), "message": m})
 			}
 		}
@@ -432,7 +441,7 @@ func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 		case in.Value != nil:
 			what = fmt.Sprintf("value %d", *in.Value)
 		}
-		d.Panels.Audit.Record(r.Context(), audit.Event{OrgID: sh.OrgID, Kind: audit.PanelPublicAct, ActorID: by, SubjectID: sh.ID,
+		d.Panels.Audit.Record(ctx, audit.Event{OrgID: sh.OrgID, Kind: audit.PanelPublicAct, ActorID: by, SubjectID: sh.ID,
 			Detail: fmt.Sprintf("widget %s: %s, %d failed", wg.ID, what, len(failed))})
 		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"failed": failed})
 	})

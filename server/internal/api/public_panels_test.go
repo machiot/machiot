@@ -14,7 +14,9 @@ import (
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/machiot/machiot/server/internal/audit"
 	"github.com/machiot/machiot/server/internal/httpserver"
+	"github.com/machiot/machiot/server/internal/loops"
 	"github.com/machiot/machiot/server/internal/msg"
 	"github.com/machiot/machiot/server/internal/panels"
 )
@@ -405,6 +407,82 @@ func TestPublicActIPDoesNotDrainLink(t *testing.T) {
 	}
 	if c := do("192.0.2.2:1"); c != http.StatusOK {
 		t.Fatalf("other ip = %d, want 200", c)
+	}
+}
+
+// auditKinds returns the org's security events of one kind, newest first.
+func auditKinds(t *testing.T, f *fixture, kind string) []audit.Event {
+	t.Helper()
+	all, err := f.events.List(ctx, f.org, "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []audit.Event
+	for _, e := range all {
+		if e.Kind == kind {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestPublicActAudited(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	outputs(t, f, dev)
+	id, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Everyone})
+	if r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/widgets/s/act", "", `{"value":1}`); r.status != http.StatusOK {
+		t.Fatalf("act = %d %v", r.status, r.body)
+	}
+	evs := auditKinds(t, f, audit.PanelPublicAct)
+	if len(evs) != 1 || evs[0].ActorID != "panel:"+id+"/public" || evs[0].SubjectID != id {
+		t.Fatalf("panel_public_act = %+v", evs)
+	}
+}
+
+// A param act's loop_param_set row names the link, not nobody.
+func TestPublicActParamAuditActor(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	g, err := loops.ParseGraph([]byte(`{"nodes":[
+		{"id":"door","type":"DIN","params":{"pin":4}},
+		{"id":"set","type":"PARAM","params":{"name":"setpoint","default":0,"min":0,"max":1}},
+		{"id":"hot","type":"GT"},
+		{"id":"lamp","type":"DOUT","params":{"pin":2,"fail_safe":0}}],
+		"wires":[{"from":"door","to":"hot","port":0},{"from":"set","to":"hot","port":1},{"from":"hot","to":"lamp","port":0}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.deps.Loops.Save(ctx, f.org, dev, g, "user:t"); err != nil {
+		t.Fatal(err)
+	}
+	doc := panels.Doc{Widgets: []panels.Widget{{ID: "p", Type: "slider", Title: "Setpoint", Layout: panels.Layout{W: 4, H: 2},
+		Targets: []panels.Target{{Device: dev, Param: "setpoint"}}}}}
+	id, tok := sharedPanel(t, f, doc, panels.SharingInput{Display: panels.Everyone, Controls: panels.Everyone})
+	if r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/widgets/p/act", "", `{"value":1}`); r.status != http.StatusOK || len(r.body["failed"].([]any)) != 0 {
+		t.Fatalf("act = %d %v", r.status, r.body)
+	}
+	evs := auditKinds(t, f, audit.LoopParamSet)
+	if len(evs) != 1 || evs[0].ActorID != "panel:"+id+"/public" {
+		t.Fatalf("loop_param_set = %+v", evs)
+	}
+}
+
+// The page and unlock share the per-IP read budget with live and series.
+func TestPublicPageRateLimited(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Hidden})
+	for i := 0; i < panels.MaxWidgets; i++ {
+		if r, _ := pub(t, f, http.MethodGet, "/api/v1/public/panels/"+tok, "", ""); r.status != http.StatusOK {
+			t.Fatalf("get %d = %d", i+1, r.status)
+		}
+	}
+	if r, _ := pub(t, f, http.MethodGet, "/api/v1/public/panels/"+tok, "", ""); r.status != http.StatusTooManyRequests || r.body["code"] != "rate_limited" {
+		t.Fatalf("get past the burst = %d %v", r.status, r.body)
+	}
+	if r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/unlock", "", `{"password":"x"}`); r.status != http.StatusTooManyRequests {
+		t.Fatalf("unlock past the burst = %d", r.status)
 	}
 }
 

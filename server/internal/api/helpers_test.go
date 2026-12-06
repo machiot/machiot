@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/machiot/machiot/server/internal/alerts"
+	"github.com/machiot/machiot/server/internal/audit"
 	"github.com/machiot/machiot/server/internal/commands"
 	"github.com/machiot/machiot/server/internal/config"
 	"github.com/machiot/machiot/server/internal/devices"
@@ -44,6 +45,8 @@ type fixture struct {
 	deps Deps
 	srv  *httptest.Server
 	n    int // users created, for unique emails
+	// events is the security log the panels and loops services write to.
+	events *audit.Log
 	// sign returns the base64 DER signature of image under the fixture's OTA key.
 	sign func(image []byte) string
 }
@@ -83,6 +86,8 @@ func testAPI(t *testing.T) *fixture {
 	tel.Events = d.Hub
 	d.Loops = loops.NewService(pool, d.Commands)
 	d.Panels = panels.NewService(pool)
+	events := audit.New(pool, d.Log)
+	d.Panels.Audit, d.Loops.Audit = events, events
 	r := chi.NewRouter()
 	for _, rt := range Routes(d) {
 		r.Method(rt.Method, rt.Pattern, rt.Handler)
@@ -97,7 +102,7 @@ func testAPI(t *testing.T) *fixture {
 		}
 		return base64.StdEncoding.EncodeToString(sig)
 	}
-	return &fixture{org: org.ID, deps: d, srv: srv, sign: sign}
+	return &fixture{org: org.ID, deps: d, srv: srv, sign: sign, events: events}
 }
 
 // token adds a user with role in the default org and returns a Bearer

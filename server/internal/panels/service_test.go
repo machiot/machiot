@@ -3,9 +3,11 @@ package panels_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/machiot/machiot/server/internal/audit"
 	"github.com/machiot/machiot/server/internal/devices"
 	"github.com/machiot/machiot/server/internal/live"
 	"github.com/machiot/machiot/server/internal/orgs"
@@ -42,6 +44,7 @@ func setup(t *testing.T) env {
 	}
 	s := panels.NewService(pool)
 	s.Live = live.NewHub()
+	s.Audit = audit.New(pool, slog.New(slog.DiscardHandler))
 	return env{s: s, org: org.ID, dev: p.DeviceID, hub: s.Live, devs: devs}
 }
 
@@ -244,6 +247,50 @@ func TestSharing(t *testing.T) {
 	var se *panels.SharingError
 	if _, err := e.s.Regenerate(ctx, e.org, p.ID); !errors.As(err, &se) {
 		t.Fatalf("regenerate with link off = %v", err)
+	}
+}
+
+func TestSharingAudited(t *testing.T) {
+	e := setup(t)
+	e.s.PublicSharing = panels.CapFull
+	p, _ := e.s.Create(ctx, e.org, "user:u1", "Greenhouse", "")
+	if _, err := e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Hidden}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Regenerate(ctx, e.org, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := e.s.Audit.List(ctx, e.org, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, ev := range evs {
+		kinds[ev.Kind] = ev.SubjectID
+	}
+	if kinds[audit.PanelSharingSet] != p.ID || kinds[audit.PanelLinkRegenerated] != p.ID {
+		t.Fatalf("events = %+v", evs)
+	}
+}
+
+// Badges show what the cap lets through, not just what is stored.
+func TestBadgesFollowCap(t *testing.T) {
+	e := setup(t)
+	e.s.PublicSharing = panels.CapFull
+	p, _ := e.s.Create(ctx, e.org, "user:u1", "Greenhouse", "")
+	if _, err := e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Everyone}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		cap             string
+		public, control bool
+	}{{panels.CapFull, true, true}, {panels.CapView, true, false}, {panels.CapOff, false, false}} {
+		e.s.PublicSharing = c.cap
+		got, err := e.s.Get(ctx, e.org, p.ID)
+		l, _ := e.s.List(ctx, e.org)
+		if err != nil || got.Public != c.public || got.PublicControls != c.control || l[0].Public != c.public || l[0].PublicControls != c.control {
+			t.Errorf("cap %s: get %v/%v list %v/%v, want %v/%v", c.cap, got.Public, got.PublicControls, l[0].Public, l[0].PublicControls, c.public, c.control)
+		}
 	}
 }
 

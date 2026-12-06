@@ -50,7 +50,7 @@ func Routes(d Deps) []httpserver.Route {
 	u := d.Users
 	locks := &lockout{fails: map[string]*strike{}}
 	perLink, perIP := httpserver.NewLimiter(120, 30), httpserver.NewLimiter(60, 20) // public act
-	reads, conns := httpserver.NewLimiter(60, 20), &connCap{} // public live and series, per IP
+	reads, conns := httpserver.NewLimiter(60, panels.MaxWidgets), &connCap{} // public live and series, per IP
 	return []httpserver.Route{
 		{Method: http.MethodGet, Pattern: "/api/v1/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listDevices(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDevice(d))},
@@ -103,8 +103,8 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodPost, Pattern: "/api/v1/panels/{id}/sharing/regenerate", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, regenerateLink(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/live", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, liveEvents(d))},
 		// Public panel links: no session; the token picks the panel (docs/panels.md#sharing).
-		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}", Handler: getPublicPanel(d)},
-		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/unlock", Handler: unlockPublicPanel(d, locks)},
+		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}", Handler: getPublicPanel(d, reads)},
+		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/unlock", Handler: unlockPublicPanel(d, locks, reads)},
 		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/act", Handler: actPublicPanel(d, perLink, perIP)},
 		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}/live", Handler: livePublicPanel(d, reads, conns)},
 		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/series", Handler: seriesPublicPanel(d, reads)},

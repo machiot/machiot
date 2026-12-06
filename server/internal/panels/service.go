@@ -133,6 +133,9 @@ func (s *Service) List(ctx context.Context, orgID string) ([]Summary, error) {
 	if err != nil {
 		return nil, fmt.Errorf("panels: list: %w", err)
 	}
+	for i := range out {
+		out[i].Public, out[i].PublicControls = s.effective(out[i].Public, out[i].PublicControls)
+	}
 	return out, nil
 }
 
@@ -149,7 +152,14 @@ func (s *Service) Get(ctx context.Context, orgID, id string) (Panel, error) {
 	if err != nil {
 		return Panel{}, fmt.Errorf("panels: get: %w", err)
 	}
+	p.Public, p.PublicControls = s.effective(p.Public, p.PublicControls)
 	return p, nil
+}
+
+// effective is what the badges show: a link the cap switches off, or controls it cuts to
+// view only, are not public.
+func (s *Service) effective(public, controls bool) (bool, bool) {
+	return public && s.cap() != CapOff, controls && s.cap() == CapFull
 }
 
 func (s *Service) Create(ctx context.Context, orgID, actor, name, icon string) (Panel, error) {

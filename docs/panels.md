@@ -107,7 +107,7 @@ Public actions are rate limited per IP and then per link, and audited as `panel:
 
 Settings the cap does not allow are refused, and existing ones are served as Hidden.
 
-A public panel has a globe badge in the sidebar and header. One with controls set to Everyone also shows **Public controls**.
+A public panel has a globe badge in the sidebar and header. One with controls set to Everyone also shows **Public controls**. Badges follow what the server's `panels.public_sharing` cap allows: with it `off` no panel shows as public, and with `view` none shows public controls.
 
 ### Limits behind a proxy
 
@@ -149,6 +149,6 @@ Telemetry is only streamed to a socket that asks for it. A panel with telemetry 
 | Followed devices on the live socket | 32 |
 | Chart series | 8 |
 | Public actions | Per IP 20 at once then 60 a minute, checked first; per link 30 at once then 120 a minute |
-| Public live and series | Per IP 20 at once then 60 a minute; at most 5 open live sockets per IP (`429 too_many_connections`) |
+| Public page, unlock, live and series | Per IP 100 at once (one panel's widgets) then 60 a minute; at most 5 open live sockets per IP (`429 too_many_connections`) |
 | Wrong public passwords | 10 per link and IP, then locked out for 15 minutes. Every attempt is counted before the password is checked |
 | Public unlock cookie | 12 hours |
