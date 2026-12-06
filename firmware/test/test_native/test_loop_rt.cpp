@@ -157,6 +157,28 @@ void testParamAndIn() {
     checkAck(r.rt.in(r.args(R"({"i":0,"v":3,"ok":2})")), AckStatus::Rejected, AckReason::Invalid);
 }
 
+void testForcePressesALoopInput() {
+    Rig r;
+    r.rt.boot();
+    uint32_t now = 0;
+    runFor(r, now, 200);
+    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);
+    checkAck(r.rt.force(r.args(R"({"p":4,"v":1})")), AckStatus::Ok, AckReason::None);
+    runFor(r, now, 200);
+    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);  // as if the button on pin 4 were pressed
+    checkAck(r.rt.force(r.args(R"({"p":4})")), AckStatus::Ok, AckReason::None);
+    runFor(r, now, 200);
+    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);  // released: the pin reads the hardware again
+    checkAck(r.rt.force(r.args(R"({"p":4,"v":2})")), AckStatus::Rejected, AckReason::OutOfRange);
+    checkAck(r.rt.force(r.args(R"({"p":2,"v":1})")), AckStatus::Rejected, AckReason::OutOfRange);  // an output
+    checkAck(r.rt.force(r.args(R"({"p":4,"v":1})")), AckStatus::Ok, AckReason::None);
+    r.rt.unlink();  // link loss lets go
+    runFor(r, now, 200);
+    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);
+    checkAck(r.rt.stop(), AckStatus::Ok, AckReason::None);
+    checkAck(r.rt.force(r.args(R"({"p":4,"v":1})")), AckStatus::Rejected, AckReason::Invalid);
+}
+
 void testEmits() {
     Rig r;
     r.rt.boot();
@@ -177,7 +199,7 @@ void testCommandsNeedTheCap() {
     Rig r;
     iot::Dispatcher d;
     TEST_ASSERT_TRUE(r.rt.registerCommands(d) == iot::Result::Ok);
-    TEST_ASSERT_EQUAL_UINT8(4, d.size());
+    TEST_ASSERT_EQUAL_UINT8(5, d.size());
     iot::BoardProfile noLoop = *iot::findProfile("esp32-devkit");
     noLoop.caps = static_cast<uint8_t>(noLoop.caps & ~iot::kCapLoop);
     iot::Device bare{noLoop, r.hw.hal()};
@@ -282,6 +304,7 @@ void runLoopRtTests() {
     RUN_TEST(testRepeatRunSkipsTheFlashWrite);
     RUN_TEST(testDesiredRunKeepsARunningLoop);
     RUN_TEST(testParamAndIn);
+    RUN_TEST(testForcePressesALoopInput);
     RUN_TEST(testEmits);
     RUN_TEST(testCommandsNeedTheCap);
     RUN_TEST(testBudgetFault);

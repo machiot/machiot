@@ -52,7 +52,7 @@
         "reported_value": {"type": ["integer", "null"]}, "pending": {"type": "boolean"},
         "updated_at": {"type": "string", "format": "date-time"},
         "reserved": {"type": "string", "description": "What holds the pin, such as I2C bus; pin commands on it answer 422 device_mismatch"}}},
-      "Loop": {"type": "object", "required": ["device_id", "graph", "run", "params", "slots", "source_id", "firmware_id", "reported_id", "reported_state", "updated_by", "updated_at"], "properties": {
+      "Loop": {"type": "object", "required": ["device_id", "graph", "run", "params", "inputs", "slots", "source_id", "firmware_id", "reported_id", "reported_state", "updated_by", "updated_at"], "properties": {
         "device_id": {"type": "string"},
         "graph": {"type": "object", "description": "The editor graph: nodes {id, type, params, label, x, y} and wires {from, to, port} (docs/loop.md)"},
         "run": {"type": "boolean"},
@@ -60,7 +60,9 @@
         "firmware_id": {"type": ["string", "null"], "description": "The image last deployed from this graph; null when the graph was saved since"},
         "params": {"type": "array", "items": {"type": "object", "required": ["name", "value", "default", "min", "max"], "properties": {
           "name": {"type": "string"}, "value": {"type": "integer"}, "default": {"type": "integer"}, "min": {"type": "integer"}, "max": {"type": "integer"}}}},
-        "slots": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Graph id to slot. An emit node's telemetry key is loop.<slot>"},
+        "inputs": {"type": "array", "description": "Pins the graph reads (DIN, AIN, T_EDGE, T_THRESH): PUT loop/inputs/{pin} presses them", "items": {"type": "object", "required": ["pin", "analog"], "properties": {
+          "pin": {"type": "integer"}, "analog": {"type": "boolean", "description": "0..4095; else 0 or 1"}}}},
+        "slots": {"type": "object", "additionalProperties": {"type": "integer"}, "description": "Graph id to slot. An emit node's telemetry key is its name param (loop.<slot> from firmware built before emit names)"},
         "reported_id":{"type": "string"}, "reported_state": {"type": "string", "enum": ["", "run", "stop", "fault", "legacy"], "description": "legacy: the device runs VM firmware; redeploy"}, "reported_r": {"type": "string"},
         "updated_by": {"type": "string"}, "updated_at": {"type": "string", "format": "date-time"},
         "warnings": {"type": "array", "description": "From a deploy: REMOTE links that close a cycle between devices (allowed)", "items": {"type": "object", "required": ["node", "reason", "msg"], "properties": {"node": {"type": "string"}, "reason": {"type": "string"}, "msg": {"type": "string"}}}}}},
@@ -470,6 +472,12 @@
         "parameters": [{"$ref": "#/components/parameters/id"}, {"name": "name", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"}}],
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["value"], "properties": {"value": {"type": "integer"}}}}}},
         "responses": {"200": {"description": "Loop", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Loop"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/v1/devices/{id}/loop/inputs/{pin}": {
+      "put": {"operationId": "putLoopInput", "summary": "Press a loop input pin over MQTT (loop.force, operator): the device reads value in place of the pin until null lets go, the loop restarts or the link drops; 404 when the loop reads no such pin", "security": [{"cookie": []}, {"token": ["commands:write"]}],
+        "parameters": [{"$ref": "#/components/parameters/id"}, {"name": "pin", "in": "path", "required": true, "schema": {"type": "integer"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["value"], "properties": {"value": {"type": ["integer", "null"]}}}}}},
+        "responses": {"202": {"description": "Queued"}, "default": {"$ref": "#/components/responses/Error"}}}
     },
     "/api/v1/devices/{id}/deploys": {
       "post": {"operationId": "startDeploy", "summary": "Build and flash firmware (operator): 400 invalid_recipe, 409 deploy_running, dev_version or no_loop, 422 compile_failed, 503 deploys_off", "security": [{"cookie": []}, {"token": ["ota:write"]}],

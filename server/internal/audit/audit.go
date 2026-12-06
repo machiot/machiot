@@ -45,6 +45,7 @@ const (
 	PanelPublicAct       = "panel_public_act"
 	LoopRunSet           = "loop_run_set"   // Detail: run or stop
 	LoopParamSet         = "loop_param_set" // Detail: name=value
+	LoopInputForced      = "loop_input_forced" // Detail: pin=value, or pin=released
 	LoopDeleted          = "loop_deleted"
 	DeployStarted        = "deploy_started" // Detail: the image version
 	I2CBusSet            = "i2c_bus_set"

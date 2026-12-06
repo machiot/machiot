@@ -45,6 +45,7 @@ func (d *Device) Loop() *msg.LoopHello {
 // startLoop is loop.run: outputs to fail-safe, then each pin a node uses takes the mode it needs, at 0
 // until a scan writes it; State, PARAMs and REMOTEs start over. A DOUT pin's fail-safe is p1.
 func (d *Device) startLoop() {
+	d.release(-1)
 	d.running = false
 	d.FailSafe()
 	for _, nd := range d.nodes {
@@ -66,6 +67,7 @@ func (d *Device) startLoop() {
 // stopLoop is loop.stop: outputs to fail-safe; the pins keep their modes. FailSafe skips a running
 // loop's pins, so running goes false first.
 func (d *Device) stopLoop() {
+	d.release(-1)
 	if d.running {
 		d.running = false
 		d.FailSafe()
@@ -111,6 +113,54 @@ func cmdLoopIn(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
 	return nil, ""
 }
 
+// cmdLoopForce is loop.force: {p, v} reads v on loop input p in place of the pin, {p} lets go.
+func cmdLoopForce(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
+	a, ok := args[struct {
+		P *int `json:"p"`
+		V *int `json:"v"`
+	}](raw)
+	if !ok || a.P == nil || !d.running {
+		return nil, msg.ReasonInvalid
+	}
+	hi := -1
+	for _, nd := range d.nodes {
+		if int(nd.P[0]) != *a.P {
+			continue
+		}
+		switch info, _ := loopfmt.Lookup(nd.Op); info.Pin {
+		case loopfmt.PinDin:
+			hi = max(hi, 1)
+		case loopfmt.PinAin:
+			hi = 4095
+		}
+	}
+	if hi < 0 || a.V != nil && (*a.V < 0 || *a.V > hi) {
+		return nil, msg.ReasonOutOfRange
+	}
+	if a.V == nil {
+		d.release(*a.P)
+		return nil, ""
+	}
+	if d.held == nil {
+		d.held = map[int]int{}
+	}
+	if _, ok := d.held[*a.P]; !ok {
+		d.held[*a.P] = d.pins[*a.P].V
+	}
+	d.setLevel(*a.P, *a.V)
+	return result(*a.V), ""
+}
+
+// release hands pin p back to its real level; p < 0 releases every forced pin.
+func (d *Device) release(p int) {
+	for q, v := range d.held {
+		if p < 0 || q == p {
+			delete(d.held, q)
+			d.setLevel(q, v)
+		}
+	}
+}
+
 // applyLoop applies desired.loop (protocol §3.2): run first (a running loop keeps its state), then
 // loop.param per entry. A rejected entry is skipped, as in Apply.
 func (d *Device) applyLoop(l *msg.LoopDesired) {
@@ -132,6 +182,14 @@ func (d *Device) applyLoop(l *msg.LoopDesired) {
 // edges for the next Scan. An unconfigured pin becomes an input; an output,
 // PWM or bus pin is refused. It reports whether the level changed.
 func (d *Device) SetInput(p, v int) bool {
+	if _, forced := d.held[p]; forced {
+		d.held[p] = v // the sensor moved under a virtual press: it reads v once let go
+		return false
+	}
+	return d.setLevel(p, v)
+}
+
+func (d *Device) setLevel(p, v int) bool {
 	st, ok := d.pins[p]
 	if d.onBus(p) || ok && (st.M == msg.ModeOutput || st.M == msg.ModePWM) {
 		return false
@@ -198,6 +256,7 @@ func (d *Device) LoopTelem() []loopfmt.Emit {
 
 // Unlink marks every REMOTE stale, as a device does when its link drops.
 func (d *Device) Unlink() {
+	d.release(-1)
 	if d.vm != nil {
 		d.vm.Unlink()
 	}

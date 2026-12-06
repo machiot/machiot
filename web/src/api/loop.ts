@@ -53,6 +53,11 @@ export async function setLoopRun(id: string, run: boolean): Promise<Loop> {
   return unwrap(await api.POST(path, { params: { path: { id } } }))
 }
 
+/** putLoopInput presses a pin the loop reads (loop.force), as the physical input would; null lets go. */
+export async function putLoopInput(id: string, pin: number, value: number | null): Promise<void> {
+  unwrap(await api.PUT('/api/v1/devices/{id}/loop/inputs/{pin}', { params: { path: { id, pin } }, body: { value } }))
+}
+
 /** putLoopParam sets one PARAM on the stored loop and, through loop.param, on the device (17i). */
 export async function putLoopParam(id: string, name: string, value: number): Promise<Loop> {
   return unwrap(await api.PUT('/api/v1/devices/{id}/loop/params/{name}', { params: { path: { id, name } }, body: { value } }))

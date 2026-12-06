@@ -21,7 +21,7 @@ class LoopRuntime {
 public:
     LoopRuntime(Device& device, Sampler& sampler, const LoopStore& store);
 
-    // loop.stop, loop.run, loop.param, loop.in; nothing without the loop cap (they ack unsupported).
+    // loop.stop, loop.run, loop.param, loop.in, loop.force; nothing without the loop cap (they ack unsupported).
     [[nodiscard]] Result registerCommands(Dispatcher& d);
 
     void boot();  // after Device::failSafe(), before the network: runs unless the stop flag is set
@@ -36,7 +36,11 @@ public:
     LoopHello hello() const;
 
     loop::Reason setParam(uint8_t i, int32_t v) { return loop::setParam(c_, loop::gen::kMeta, i, v); }
-    void unlink() { loop::unlink(c_); }  // link loss: the REMOTEs go stale, the outputs stay
+    // Link loss: the REMOTEs go stale and virtual presses let go; the outputs stay.
+    void unlink() {
+        loop::unlink(c_);
+        sampler_.releaseAll();
+    }
     // TaskFn for the scheduler task "loop": latch, scan, write. i is the task's index in s.
     static void task(void* ctx, uint32_t nowMs);
     void setTaskIndex(const Scheduler& s, uint8_t i) {
@@ -52,6 +56,7 @@ public:
     Ack runCmd(ArduinoJson::JsonObjectConst) { return run(); }
     Ack param(ArduinoJson::JsonObjectConst a);
     Ack in(ArduinoJson::JsonObjectConst a);
+    Ack force(ArduinoJson::JsonObjectConst a);
 
 private:
     enum class State : uint8_t { Stop, Run, Fault };

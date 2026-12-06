@@ -310,7 +310,7 @@ Params by type (required in **bold**, defaults in brackets):
 | `REMOTE` | **`source`** `{ "device": "<id>", "pin": 4 }` or `{ "device": "<id>", "emit": "<node id>" }`, `fallback` [0], `on_stale` `hold`/`fallback` [hold] |
 | `I2C_RD` | **`addr`** 0x08..0x77, `reg` 0..255 [0], `format` `u8`/`s8`/`u16be`/`s16be`/`u16le`/`s16le` [u8], `every_ms` 10..60000 [100], `mode` `reg`/`raw` [reg] |
 | `I2C_WR` | **`addr`**, `reg` [0], `format` `u8`/`u16be`/`u16le` [u8], `mode` `reg`/`raw` [reg] |
-| `EMIT_EVT`, `EMIT_TELEM` | **`name`**, as `PARAM`'s and unique among the emits: the device sends the value under it as its telemetry key |
+| `EMIT_EVT`, `EMIT_TELEM` | `name`, as `PARAM`'s and unique among the emits: the device sends the value under it as its telemetry key. The editor requires it; a graph without one (saved before names) sends `loop.<slot>` |
 | `I2C_DISP` | **`addr`** 0x08..0x77, `driver` `hd44780`/`ssd1306` [hd44780], `line` 0..3 (`hd44780`) / 0..7 (`ssd1306`) [0], `prefix` up to 16 printable ASCII chars [""], `backlight` `on`/`off` [on] |
 | others | none |
 

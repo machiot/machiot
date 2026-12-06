@@ -50,6 +50,7 @@ var serviceOnly = map[string]string{
 	"loop.in":    "the loop service",
 	"loop.run":   "the loop service",
 	"loop.stop":  "the loop service",
+	"loop.force": "the loop service",
 }
 
 var modes = []msg.Mode{msg.ModeInput, msg.ModeInputPullup, msg.ModeInputPulldown, msg.ModeOutput, msg.ModeADC, msg.ModePWM}

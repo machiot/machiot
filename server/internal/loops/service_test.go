@@ -285,6 +285,32 @@ func TestSetParam(t *testing.T) {
 	}
 }
 
+func TestForce(t *testing.T) {
+	r := setup(t)
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, golden), "user:u"); err != nil {
+		t.Fatal(err)
+	}
+	one, two := int32(1), int32(2)
+	if err := r.svc.Force(ctx, r.org, r.dev, 2, &one, "user:u"); !errors.Is(err, loops.ErrUnknownInput) {
+		t.Fatalf("force an output: %v", err)
+	}
+	if err := r.svc.Force(ctx, r.org, r.dev, 4, &two, "user:u"); !errors.Is(err, loops.ErrOutOfRange) {
+		t.Fatalf("2 on a digital input: %v", err)
+	}
+	if err := r.svc.Force(ctx, r.org, r.dev, 4, &one, "user:u"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.svc.Force(ctx, r.org, r.dev, 4, nil, "user:u"); err != nil {
+		t.Fatal(err)
+	}
+	if q := queued(t, r); len(q) != 2 || q[0] != `loop.force {"p":4,"v":1} pending` || q[1] != `loop.force {"p":4} pending` {
+		t.Fatalf("queued %q", q)
+	}
+	if in := loops.InputsOf(graph(t, golden)); len(in) != 1 || in[0] != (loops.Input{Pin: 4}) {
+		t.Fatalf("InputsOf: %+v", in)
+	}
+}
+
 func TestDelete(t *testing.T) {
 	r := setup(t)
 	if err := r.svc.Delete(ctx, r.org, r.dev, "user:u"); !errors.Is(err, loops.ErrNotFound) {

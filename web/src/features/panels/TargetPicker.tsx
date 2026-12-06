@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useState } from 'react'
-import { devicesQuery } from '@/api/devices'
+import { capsOf, devicesQuery } from '@/api/devices'
 import { loopQuery } from '@/api/loop'
 import type { PanelTarget } from '@/api/panels'
 import { pinsQuery } from '@/api/pins'
@@ -10,7 +10,7 @@ import { useOrgId } from '@/app/session'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { sourceOf, type SourceKind, type WidgetType } from './doc'
-import { pinProblem } from './useTargetStatus'
+import { isLoopInput, pinProblem } from './useTargetStatus'
 import { specs } from './widgets/registry'
 
 /** TargetPicker edits one target: device, then a source the widget type accepts. Unusable pins are greyed with the reason. */
@@ -25,7 +25,8 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
   const kind = sourceOf(value) ?? picked ?? kinds[0]
   const pins = useQuery({ ...pinsQuery(orgId, value.device), enabled: !!value.device && kind === 'pin' }).data ?? []
   const keys = useQuery({ ...telemetryKeysQuery(orgId, value.device), enabled: !!value.device && kind === 'telemetry' }).data ?? []
-  const loop = useQuery({ ...loopQuery(orgId, value.device), enabled: !!value.device && kind === 'param' }).data
+  const loop = useQuery({ ...loopQuery(orgId, value.device), enabled: !!value.device && (kind === 'param' || kind === 'pin') }).data
+  const dev = devices.find((d) => d.id === value.device)
   const control = specs[type].kind === 'control'
   const set = (k: SourceKind, v: unknown): PanelTarget => ({
     device: value.device, value: value.value, ...(k === 'pin' && value.pwm ? { pwm: true } : {}),
@@ -54,8 +55,10 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
         <NativeSelect aria-label="Pin" value={value.pin ?? ''} onChange={(e) => onChange(set('pin', Number(e.target.value)))}>
           <option value="" disabled>Pin…</option>
           {pins.map((p) => {
-            const why = control && pinProblem(type, value, p.reported_mode) ? ` (${p.reported_mode || 'unset'}, set it on the Pins tab)` : ''
-            return <option key={p.pin} value={p.pin} disabled={!!why || !!p.reserved}>{`GPIO${p.pin}${why}${p.reserved ? ` (${p.reserved})` : ''}`}</option>
+            const input = !!dev && isLoopInput(capsOf(dev), loop, p.pin)
+            const why = input ? ' (loop input)' : control && dev && !capsOf(dev).includes('gpio') ? ' (loop build)'
+              : control && pinProblem(type, value, p.reported_mode) ? ` (${p.reported_mode || 'unset'}, set it on the Pins tab)` : ''
+            return <option key={p.pin} value={p.pin} disabled={(!!why && !input) || !!p.reserved}>{`GPIO${p.pin}${why}${p.reserved ? ` (${p.reserved})` : ''}`}</option>
           })}
         </NativeSelect>
       )}

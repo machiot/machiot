@@ -88,6 +88,7 @@ func TestLoopEventIsNotPinZero(t *testing.T) {
 	n := 1
 	recv(t, f, s, envelope(t, msg.TypeEvent, msg.Event{K: "loop", N: &n, V: 9}))                     // firmware before names
 	recv(t, f, s, envelope(t, msg.TypeEvent, msg.Event{K: "loop", N: &n, Name: "door_open", V: 1})) // stored under its name
+	recv(t, f, s, envelope(t, msg.TypeEvent, msg.Event{K: "loop", N: &n, Name: "sys.heap", V: 2}))  // not a name: loop.1
 	recv(t, f, s, envelope(t, msg.TypeEvent, msg.Event{K: "loop_fault", R: "assert"}))
 	var pin0 int
 	var keys, kinds string

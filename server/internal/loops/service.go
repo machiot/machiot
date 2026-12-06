@@ -28,6 +28,7 @@ import (
 var (
 	ErrNotFound     = errors.New("device or loop not found")
 	ErrUnknownParam = errors.New("no such loop parameter")
+	ErrUnknownInput = errors.New("the loop reads no such input pin")
 	ErrOutOfRange   = errors.New("value is outside the parameter's range")
 )
 
@@ -51,7 +52,7 @@ type Loop struct {
 	Graph         json.RawMessage
 	Run           bool // desired: run or stop
 	Params        []Value
-	Slots         map[string]int // graph id → slot: telemetry loop.<slot>
+	Slots         map[string]int // graph id → slot: event n; an unnamed emit's telemetry key loop.<slot>
 	SourceID      string         // %08x of the generated source, as hello.loop.id
 	FirmwareID    *string        // the image last deployed from this graph; nil: edited since
 	ReportedID    string
@@ -449,6 +450,51 @@ func (s *Service) SetParam(ctx context.Context, orgID, deviceID, name string, v 
 	// No reported state (the stored one may be older than a device's fault in flight): open panels just refetch the loop.
 	s.Live.Publish(orgID, live.Event{Type: live.TypeLoop, DeviceID: deviceID})
 	return l, nil
+}
+
+// Force queues loop.force: the device reads v on input pin p in place of the hardware, as a
+// pressed button would read; v nil hands the pin back. The device forgets it on a loop restart
+// or a link loss, so nothing is stored.
+func (s *Service) Force(ctx context.Context, orgID, deviceID string, p int32, v *int32, by string) error {
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		var raw string
+		err := tx.QueryRow(ctx, `SELECT graph::text FROM loops WHERE device_id = $1 AND org_id = $2`, deviceID, orgID).Scan(&raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var g Graph
+		if err := json.Unmarshal([]byte(raw), &g); err != nil {
+			return err
+		}
+		i := slices.IndexFunc(InputsOf(g), func(in Input) bool { return in.Pin == p })
+		if i < 0 {
+			return ErrUnknownInput
+		}
+		args := map[string]any{"p": p}
+		if v != nil {
+			hi := int32(1)
+			if InputsOf(g)[i].Analog {
+				hi = 4095
+			}
+			if *v < 0 || *v > hi {
+				return fmt.Errorf("%w: %d is not in 0..%d", ErrOutOfRange, *v, hi)
+			}
+			args["v"] = *v
+		}
+		return s.queue(ctx, tx, orgID, deviceID, "loop.force", args, by)
+	})
+	if err != nil {
+		return fmt.Errorf("loops: force: %w", err)
+	}
+	detail := fmt.Sprintf("%d=released", p)
+	if v != nil {
+		detail = fmt.Sprintf("%d=%d", p, *v)
+	}
+	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopInputForced, SubjectID: deviceID, Detail: detail})
+	return nil
 }
 
 // Delete drops the stored loop and stops the running one; a direct build reflash removes it.

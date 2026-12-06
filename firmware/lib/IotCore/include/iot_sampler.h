@@ -17,7 +17,7 @@ constexpr uint8_t kFiredDown = 0x02;  // falling edge, or a reading went below t
 // per pin (events.max_rate). The scan never sends; Runtime::loop drains the queue.
 class Sampler {
 public:
-    explicit Sampler(Device& d) : device_(d) {}
+    explicit Sampler(Device& d) : device_(d) { releaseAll(); }
     void scan(uint32_t nowMs);
     bool peek(InputEvent& out) const;  // oldest, left in the queue
     bool pop(InputEvent& out);         // oldest first
@@ -32,6 +32,12 @@ public:
     void clearWatchers();
     uint8_t take(int8_t w);                     // kFiredUp | kFiredDown since the last take; clears them
     bool level(uint8_t i, int32_t& out) const;  // false before the pin's first sample
+    // A virtual press (loop.force): the scan reads v in place of the pin until release,
+    // through debounce, change events and watchers like a real level. Kept across arm.
+    void force(uint8_t i, int32_t v);
+    void release(uint8_t i);
+    void releaseAll();
+    bool forced(uint8_t i) const { return i < kSamplerPins && force_[i] != kNoForce; }
     static void task(void* ctx, uint32_t nowMs);   // TaskFn for sample_inputs
 
 private:
@@ -66,8 +72,10 @@ private:
     void emit(uint8_t i, int32_t v, EventKind k, uint32_t nowMs);
     bool push(const InputEvent& e);  // false when the queue is full (counted in dropped_)
     uint32_t debounceMs() const;
+    static constexpr int16_t kNoForce = INT16_MIN;
     Device& device_;
     Input in_[kSamplerPins] = {};
+    int16_t force_[kSamplerPins];
     Watcher w_[kMaxWatchers] = {};
     InputEvent q_[kEventQueue] = {};
     uint8_t head_ = 0;

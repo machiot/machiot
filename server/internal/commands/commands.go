@@ -223,7 +223,7 @@ func (s *Service) CreateOTA(ctx context.Context, tx pgx.Tx, orgID, deviceID stri
 // transaction, with commands.default_ttl. args are not checked: the service
 // built them from a compiled loop.
 func (s *Service) CreateLoop(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string, args json.RawMessage, createdBy string) (Command, error) {
-	if name != "loop.param" && name != "loop.run" && name != "loop.stop" {
+	if name != "loop.param" && name != "loop.run" && name != "loop.stop" && name != "loop.force" {
 		return Command{}, fmt.Errorf("commands: %s is not a loop command", name)
 	}
 	if err := checkCaps(ctx, tx, orgID, deviceID, name); err != nil {
