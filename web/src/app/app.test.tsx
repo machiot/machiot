@@ -63,3 +63,13 @@ it('goes to login when any request answers 401', async () => {
   await screen.findByLabelText('Email')
   expect(router.state.location.search).toEqual({ redirect: '/devices' })
 })
+
+it('does not send a visitor on a public panel page to login on a 401', async () => {
+  mockApi({ 'GET /api/v1/public/panels/TOK': () => json(200, { name: 'Greenhouse', locked: false, widgets: [] }) })
+  const { queryClient, router } = renderApp('/p/TOK')
+  await screen.findByRole('heading', { name: 'Greenhouse' })
+  await queryClient
+    .fetchQuery({ queryKey: ['y'], queryFn: () => Promise.reject(new ApiError(401, 'wrong_password', 'Wrong password')) })
+    .catch(() => {})
+  expect(router.state.location.pathname).toBe('/p/TOK')
+})

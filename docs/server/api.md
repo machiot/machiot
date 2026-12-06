@@ -23,33 +23,36 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | 400 | `invalid_email` | Email is not a valid address |
 | 400 | `invalid_role` | Role is not `owner`, `admin`, `operator` or `viewer` |
 | 400 | `weak_password` | Password is outside the 12 to 1,024 byte limit |
+| 400 | `too_many_devices` | `/api/v1/live` with more than 32 `device` parameters |
+| 400 | `invalid_totp` | The two-factor code is wrong |
+| 400 | `too_many_envelopes` | An HTTP poll sent more than `max_batch` envelopes |
+| 400 | `invalid_wait` | An HTTP poll `wait` that is not whole seconds in range |
 | 401 | `unauthenticated` | No or expired session or token |
+| 401 | `invalid_token` | A device presented a provisioning token that is unknown, used or expired |
+| 401 | `unauthorized` | A device's credentials are invalid (HTTP transport) |
 | 403 | `forbidden` | User's role is too low, or a user-management rule (the message says which) |
 | 403 | `insufficient_scope` | Token lacks the scope the endpoint needs |
 | 403 | `csrf_failed` | Cookie session write without the `X-CSRF-Token` header |
 | 403 | `totp_setup_required` | `auth.require_2fa` is on and your sign-in has no two-factor set up yet; set it up first |
 | 404 | `not_found` | No such device, command, user or token in your organisation, or no such path |
+| 405 | `method_not_allowed` | The path does not take that method |
 | 409 | `email_taken` | The email is already in use |
 | 409 | `owner_exists` | Adding a second owner; transfer ownership with `PATCH` instead |
 | 409 | `addr_taken` | An I²C device is already attached at that address |
+| 409 | `version_conflict` | A panel save on a stale `version`; `details.version` is the current one |
+| 409 | `totp_conflict` | Two-factor is already on, or setup has not started |
+| 409 | `hello_required` | An HTTP device session sent traffic before a hello |
+| 409 | `session_closed` | The HTTP device session has ended; `message` says why |
 | 413 | `body_too_large` | Body over the endpoint's limit |
 | 415 | `unsupported_media_type` | Body not `application/json` |
+| 422 | `invalid_panel` | A panel name, icon, order or document the server cannot use; `details.errors` lists `{widget, message}` |
 | 422 | `unknown_board` | Board not in the board registry |
 | 422 | `invalid_bus` | I²C bus pins or speed not offered by the board, a missing `sda`, `scl` or `hz`, a bus pin with a desired mode other than `input`, or (DELETE) the saved loop uses the bus; `message` names it |
 | 422 | `device_mismatch` | A valid command the device cannot run: an `i2c.*` command with the bus off or on a board without one, a pin command on a bus pin, an `i2c.xfer` over the board's `max_xfer`, or a command envelope over its `max_envelope` |
 | 422 | `invalid_device` | I²C device address outside 8 to 119, a driver other than `ssd1306`, `hd44780`, `ads1115`, `ds3231` or `at24c32`, or a board without an I²C bus; `message` names it |
 | 422 | `invalid_text` | Too many lines, or a line too long: over 8 lines of 21 characters on an SSD1306, over 4 lines of 20 characters on an HD44780; `message` says which |
-| 429 | `rate_limited` | Over the request limit; see `Retry-After` |
-| 400 | `invalid_totp` | The two-factor code is wrong |
-| 409 | `totp_conflict` | Two-factor is already on, or setup has not started |
-| 401 | `invalid_token` | A device presented a provisioning token that is unknown, used or expired |
-| 401 | `unauthorized` | A device's credentials are invalid (HTTP transport) |
-| 405 | `method_not_allowed` | The path does not take that method |
 | 422 | `board_mismatch` | A device provisioning with a board other than the token's |
-| 400 | `too_many_envelopes` | An HTTP poll sent more than `max_batch` envelopes |
-| 400 | `invalid_wait` | An HTTP poll `wait` that is not whole seconds in range |
-| 409 | `hello_required` | An HTTP device session sent traffic before a hello |
-| 409 | `session_closed` | The HTTP device session has ended; `message` says why |
+| 429 | `rate_limited` | Over the request limit; see `Retry-After` |
 | 500 | `internal` | Server fault |
 | 503 | `unavailable` | The server is shutting down or cannot take the request now |
 
@@ -150,6 +153,31 @@ The loop run, stop and param routes, like the commands, answer 409 `feature_abse
 
 `Deploy`: `{"id", "device_id", "recipe", "loop", "version", "stage", "log_tail", "error"?, "created_by", "created_at", "updated_at"}`. `stage` moves through `queued`, `building`, `signing`, `flashing`, `verifying` to `done`, or ends at `failed` with `error`. A deploy that is still unfinished 60 minutes after it was created fails with `error` `timeout`, and a rollout it started is cancelled. Only one deploy per device runs at a time.
 
+## Panels
+
+Org-shared pages of widgets. See [Panels](../panels.md) for the widget rules.
+
+| Method and path | Role and scope | Reply |
+|---|---|---|
+| `GET /api/v1/panels` | Viewer, `devices:read` | `200 {"panels": [PanelSummary]}` in sidebar order |
+| `POST /api/v1/panels` `{"name", "icon"}` | Operator, `devices:write` | `201 Panel`, empty; sends a `panel` `upsert` event |
+| `PUT /api/v1/panels/order` `{"ids": [...]}` | Operator, `devices:write` | `204`. `ids` must list every panel once, else `422 invalid_panel` |
+| `GET /api/v1/panels/{id}` | Viewer, `devices:read` | `200 Panel` |
+| `PUT /api/v1/panels/{id}` `{"name", "icon", "doc", "version", "force"}` | Operator, `devices:write` | `200 Panel` with the new `version`. The body is at most 256 KiB |
+| `DELETE /api/v1/panels/{id}` | Operator, `devices:write` | `204` |
+| `GET /api/v1/panels/{id}/sharing` | Admin, `devices:write` | `200 {"link", "token", "has_password", "display", "controls", "cap"}` |
+| `PUT /api/v1/panels/{id}/sharing` `{"link", "password"?, "display", "controls"}` | Admin, `devices:write` | `200` sharing. Leave out `password` to keep it; `""` removes it. `422 invalid_sharing` when the cap forbids a level, a password level has no password, or the password is not 12 to 1024 characters. Recorded as `panel_sharing_set` |
+| `POST /api/v1/panels/{id}/sharing/regenerate` | Admin, `devices:write` | `200` sharing with a new `token`; `422 invalid_sharing` while the link is off. Recorded as `panel_link_regenerated` |
+| `GET /api/v1/public/panels/{token}` | none | `200 {"name", "locked", "widgets": [PublicWidget]}`; `404 link_gone` "This link no longer works" |
+| `POST /api/v1/public/panels/{token}/unlock` `{"password"}` | none | `204` with an HttpOnly, SameSite=Strict cookie (Secure unless `server.dev_mode`) scoped to the link, valid 12 hours. `401 wrong_password`; `429 too_many_attempts` with `Retry-After` after 10 attempts per link and IP; `422 no_password` |
+| `GET /api/v1/public/panels/{token}/live` | none | WebSocket. Text frames `{"values": {"<ref>": {"v", "online"}}}`; the first and one every 30 s hold every ref. Closes `1008` when the link, its sharing, the visitor's unlock or the widgets change. `429 too_many_connections` past 5 open sockets per IP |
+| `GET /api/v1/public/panels/{token}/widgets/{wid}/series` | none | `200 {"series": [{"ref", "points"}]}` over the chart's own range |
+| `POST /api/v1/public/panels/{token}/widgets/{wid}/act` `{"value"?, "release"?}` | none | `200 {"failed": [{"ref", "message"}]}`; `404 not_found` for a widget that is not an allowed control; `422 invalid_value`; `429 rate_limited`. Commands are created by `panel:<id>/public` |
+
+`Panel`: `{"id", "name", "icon", "position", "doc", "version", "updated_by", "updated_at", "public", "public_controls"}`. `PanelSummary` is the same without `doc`, `version`, `updated_by` and `updated_at`. `doc` is `{"widgets": [{"id", "type", "title", "layout": {"x", "y", "w", "h"}, "targets", "options"}]}`.
+
+A save sends the `version` you loaded. If another save came first, the reply is `409 version_conflict` with `details.version` set to the current version, unless `force` is true. The name is 1 to 64 characters. A bad document is `422 invalid_panel` with `details.errors: [{"widget", "message"}]`: an unknown type, a layout off the 12-column grid or under the minimum size, a wrong target count or source, more than 100 widgets, or a device that is not in your organisation. Unknown panel: `404 not_found`. Each save, delete and reorder sends a `panel` live event.
+
 ## Telemetry
 
 | Method and path | Role and scope | Reply |
@@ -235,9 +263,10 @@ At most `ota.max_concurrent` devices of an organisation update at once; the rest
 | `ota` | an `OtaJob` | A job is sent or ends | updates the rollout's row |
 | `loop` | `{"id", "state", "r"}` | A device reports its loop state | updates the loop's state |
 | `deploy` | `{"id", "stage", "version", "error"}` | A deploy changes stage | updates the deploy's row |
+| `panel` | `{"id", "op"}`, `op` is `upsert`, `delete` or `order` | A panel is saved, deleted or reordered | refetches the panel and the sidebar list |
 | `stats` | like `telemetry` | A device sends a task and memory report | updates the device's stats; followers only |
 
-Telemetry is bulky, so only a socket opened with `?device=<id>` receives it, and only for that device: `GET /api/v1/live?device=<id>` needs `telemetry:read` too, and answers `403` `insufficient_scope` without it. Plain sockets never get telemetry. `stats` events (a device's task and memory report) are followers-only too: as built, only a socket opened with `?device=<id>` receives them, and they need `telemetry:read` like telemetry.
+Telemetry is bulky, so only a socket opened with `?device=<id>` receives it, and only for that device: `GET /api/v1/live?device=<id>` needs `telemetry:read` too, and answers `403` `insufficient_scope` without it. Plain sockets never get telemetry. `device` may be repeated, up to 32 times (a panel follows each device with a telemetry target); more is `400 too_many_devices`. `stats` events (a device's task and memory report) are followers-only too: as built, only a socket opened with `?device=<id>` receives them, and they need `telemetry:read` like telemetry.
 
 Every event also has `device_id`. Events are not stored or replayed: after a reconnect, refetch what you show.
 

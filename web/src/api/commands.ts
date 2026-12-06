@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, type QueryClient, useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useOrgId } from '@/app/session'
 import { api, unwrap } from './client'
 import { pinsKey, type Pin } from './pins'
@@ -58,30 +58,36 @@ export function withDesired(pins: Pin[] | undefined, w: Want): Pin[] | undefined
   )
 }
 
+/** sendPinCommand sends one command with the optimistic desired value of useSendCommand; panels call it per target. */
+export async function sendPinCommand(qc: QueryClient, orgId: string, deviceId: string, body: SendBody): Promise<Command> {
+  const key = pinsKey(orgId, deviceId)
+  const w = desired(body)
+  let prev: Pin[] | undefined
+  if (w) {
+    await qc.cancelQueries({ queryKey: key })
+    prev = qc.getQueryData<Pin[]>(key)
+    qc.setQueryData<Pin[]>(key, (p) => withDesired(p, w))
+  }
+  try {
+    const c = await sendCommand(deviceId, body)
+    // The live event may have beaten the reply; it is newer, so keep it.
+    qc.setQueryData<CommandStatus>(commandKey(orgId, deviceId, c.id), (old) => old ?? c)
+    return c
+  } catch (e) {
+    // The server stored nothing: put the pins back. No refetch on success; the `pins` event does it.
+    if (prev) {
+      qc.setQueryData(key, prev)
+      void qc.invalidateQueries({ queryKey: key })
+    }
+    throw e
+  }
+}
+
 /** useSendCommand sends a command; a pin command shows its desired value as pending at once. */
 export function useSendCommand(deviceId: string) {
   const qc = useQueryClient()
   const orgId = useOrgId()
-  const key = pinsKey(orgId, deviceId)
-  return useMutation({
-    mutationFn: (body: SendBody) => sendCommand(deviceId, body),
-    onMutate: async (body) => {
-      const w = desired(body)
-      if (!w) return undefined
-      await qc.cancelQueries({ queryKey: key })
-      const prev = qc.getQueryData<Pin[]>(key)
-      qc.setQueryData<Pin[]>(key, (p) => withDesired(p, w))
-      return { prev }
-    },
-    // The server stored nothing: put the pins back. No onSettled refetch; the `pins` event does it.
-    onError: (_e, _body, ctx) => {
-      if (!ctx?.prev) return
-      qc.setQueryData(key, ctx.prev)
-      void qc.invalidateQueries({ queryKey: key })
-    },
-    // The live event may have beaten the reply; it is newer, so keep it.
-    onSuccess: (c) => qc.setQueryData<CommandStatus>(commandKey(orgId, deviceId, c.id), (old) => old ?? c),
-  })
+  return useMutation({ mutationFn: (body: SendBody) => sendPinCommand(qc, orgId, deviceId, body) })
 }
 
 /** Outcome is a command's status, plus its result once it has ended. */

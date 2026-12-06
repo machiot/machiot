@@ -19,6 +19,7 @@ import (
 	"github.com/machiot/machiot/server/internal/live"
 	"github.com/machiot/machiot/server/internal/loops"
 	"github.com/machiot/machiot/server/internal/ota"
+	"github.com/machiot/machiot/server/internal/panels"
 	"github.com/machiot/machiot/server/internal/pins"
 	"github.com/machiot/machiot/server/internal/telemetry"
 	"github.com/machiot/machiot/server/internal/updater"
@@ -37,6 +38,7 @@ type Deps struct {
 	Firmware  *ota.Service
 	Rollouts  *ota.Rollouts
 	Loops     *loops.Service
+	Panels    *panels.Service
 	Deploys   *deploys.Service
 	Hub       *live.Hub
 	Draining  httpserver.Draining
@@ -48,6 +50,9 @@ type Deps struct {
 // Routes returns every /api/v1 route of this package.
 func Routes(d Deps) []httpserver.Route {
 	u := d.Users
+	locks := &lockout{fails: map[string]*strike{}}
+	perLink, perIP := httpserver.NewLimiter(120, 30), httpserver.NewLimiter(60, 20) // public act
+	reads, conns := httpserver.NewLimiter(60, panels.MaxWidgets), &connCap{} // public live and series, per IP
 	return []httpserver.Route{
 		{Method: http.MethodGet, Pattern: "/api/v1/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listDevices(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDevice(d))},
@@ -94,7 +99,22 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodPost, Pattern: "/api/v1/devices/{id}/commands", Handler: u.Allow(users.Operator, users.ScopeCommandsWrite, sendCommand(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/commands", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listCommands(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/commands/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getCommand(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/panels", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listPanels(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/panels", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, createPanel(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/panels/order", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, orderPanels(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getPanel(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, savePanel(d))},
+		{Method: http.MethodDelete, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, deletePanel(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/panels/{id}/sharing", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, getSharing(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/panels/{id}/sharing", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, putSharing(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/panels/{id}/sharing/regenerate", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, regenerateLink(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/live", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, liveEvents(d))},
+		// Public panel links: no session; the token picks the panel (docs/panels.md#sharing).
+		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}", Handler: getPublicPanel(d, reads)},
+		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/unlock", Handler: unlockPublicPanel(d, locks, reads)},
+		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/act", Handler: actPublicPanel(d, perLink, perIP)},
+		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}/live", Handler: livePublicPanel(d, reads, conns)},
+		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/series", Handler: seriesPublicPanel(d, reads)},
 	}
 }
 

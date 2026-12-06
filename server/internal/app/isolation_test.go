@@ -49,7 +49,7 @@ type isoApp struct {
 type tenant struct {
 	org, owner, viewer, email, viewerEmail string
 	device, deviceSecret, command, token   string
-	alert, firmware, rollout               string
+	alert, firmware, rollout, panel        string
 	bearer                                 string       // "Bearer iot_...", every scope
 	csrf                                   string       // of the owner's session
 	client                                 *http.Client // carries the owner's session cookie
@@ -57,7 +57,7 @@ type tenant struct {
 
 // leaks are the strings no reply to another organisation may contain.
 func (tn *tenant) leaks() []string {
-	return []string{tn.org, tn.owner, tn.viewer, tn.email, tn.viewerEmail, tn.device, tn.command, tn.token, tn.alert, tn.firmware, tn.rollout}
+	return []string{tn.org, tn.owner, tn.viewer, tn.email, tn.viewerEmail, tn.device, tn.command, tn.token, tn.alert, tn.firmware, tn.rollout, tn.panel}
 }
 
 func startIsolation(t *testing.T) *isoApp { return startIsolationWith(t, nil) }
@@ -157,6 +157,14 @@ func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service
 		t.Fatal(err)
 	}
 
+	tn.panel = ulid.Make().String()
+	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO panels (id, org_id, name, doc) VALUES ($1, $2, 'isolation seed', '{"widgets":[]}')`, tn.panel, tn.org)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	// One deployed loop, so a GET of it by a answers 200 (the positive control).
 	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO loops (device_id, org_id, graph, source_id, updated_by, desired_run)
@@ -245,22 +253,27 @@ type isoCase struct {
 func isoCases(a *tenant) map[string]isoCase {
 	own := "acts only on the caller's own account"
 	return map[string]isoCase{
-		"GET /api/v1/openapi.json":      {skip: "public document with no organisation data"},
-		"POST /api/v1/auth/login":       {skip: "takes an email and password, not IDs; the organisation comes from the account"},
-		"POST /api/v1/auth/logout":      {skip: own},
-		"POST /api/v1/auth/2fa/setup":   {skip: own},
-		"POST /api/v1/auth/2fa/enable":  {skip: own},
-		"POST /api/v1/auth/2fa/disable": {skip: own},
-		"POST /api/v1/auth/password":    {skip: own},
-		"GET /api/v1/auth/me":           {path: "/api/v1/auth/me", want: 200, cookieOnly: true},
-		"GET /api/v1/setup/owner":       {skip: "loopback listener only; says whether any user exists, no organisation data"},
-		"POST /api/v1/setup/owner":      {skip: "loopback listener only; creates the first user, 409 once any user exists"},
-		"GET /api/v1/desktop/status":    {skip: "loopback listener only; this process's download progress, no organisation data"},
-		"GET /api/v1/updates":           {path: "/api/v1/updates", want: 200, cookieOnly: true},
-		"PATCH /api/v1/updates":         {path: "/api/v1/updates", body: `{"auto_download":false}`, want: 200, cookieOnly: true},
-		"POST /api/v1/updates/check":    {skip: "queries external GitHub releases; host-wide, no organisation data"},
-		"POST /api/v1/updates/download": {path: "/api/v1/updates/download", want: 409, cookieOnly: true},
-		"POST /api/v1/updates/install":  {path: "/api/v1/updates/install", want: 403, cookieOnly: true},
+		"GET /api/v1/openapi.json":                               {skip: "public document with no organisation data"},
+		"GET /api/v1/public/panels/{token}":                      {skip: "no session: the share token picks the panel and its organisation (api/public_panels_test.go)"},
+		"POST /api/v1/public/panels/{token}/unlock":              {skip: "no session: the share token picks the panel and its organisation (api/public_panels_test.go)"},
+		"POST /api/v1/public/panels/{token}/widgets/{wid}/act":   {skip: "no session: the share token picks the panel and its organisation (api/public_panels_test.go)"},
+		"GET /api/v1/public/panels/{token}/live":                 {skip: "no session: the share token picks the panel and its organisation (api/public_panels_test.go)"},
+		"GET /api/v1/public/panels/{token}/widgets/{wid}/series": {skip: "no session: the share token picks the panel and its organisation (api/public_panels_test.go)"},
+		"POST /api/v1/auth/login":                                {skip: "takes an email and password, not IDs; the organisation comes from the account"},
+		"POST /api/v1/auth/logout":                               {skip: own},
+		"POST /api/v1/auth/2fa/setup":                            {skip: own},
+		"POST /api/v1/auth/2fa/enable":                           {skip: own},
+		"POST /api/v1/auth/2fa/disable":                          {skip: own},
+		"POST /api/v1/auth/password":                             {skip: own},
+		"GET /api/v1/auth/me":                                    {path: "/api/v1/auth/me", want: 200, cookieOnly: true},
+		"GET /api/v1/setup/owner":                                {skip: "loopback listener only; says whether any user exists, no organisation data"},
+		"POST /api/v1/setup/owner":                               {skip: "loopback listener only; creates the first user, 409 once any user exists"},
+		"GET /api/v1/desktop/status":                             {skip: "loopback listener only; this process's download progress, no organisation data"},
+		"GET /api/v1/updates":                                    {path: "/api/v1/updates", want: 200, cookieOnly: true},
+		"PATCH /api/v1/updates":                                  {path: "/api/v1/updates", body: `{"auto_download":false}`, want: 200, cookieOnly: true},
+		"POST /api/v1/updates/check":                             {skip: "queries external GitHub releases; host-wide, no organisation data"},
+		"POST /api/v1/updates/download":                          {path: "/api/v1/updates/download", want: 409, cookieOnly: true},
+		"POST /api/v1/updates/install":                           {path: "/api/v1/updates/install", want: 403, cookieOnly: true},
 
 		"GET /api/v1/device-setup":            {skip: "server URL and CA only, the same for every organisation"},
 		"GET /api/v1/wifi-networks":           {skip: "the host's Wi-Fi scan, no organisation data"},
@@ -316,6 +329,16 @@ func isoCases(a *tenant) map[string]isoCase {
 		"GET /api/v1/rollouts/{id}":         {path: "/api/v1/rollouts/" + a.rollout, want: 404},
 		"GET /api/v1/rollouts/{id}/jobs":    {path: "/api/v1/rollouts/" + a.rollout + "/jobs", want: 404},
 		"POST /api/v1/rollouts/{id}/cancel": {path: "/api/v1/rollouts/" + a.rollout + "/cancel", want: 404},
+
+		"GET /api/v1/panels":                          {path: "/api/v1/panels", want: 200},
+		"POST /api/v1/panels":                         {path: "/api/v1/panels", body: `{"name":"x"}`, want: 201},
+		"PUT /api/v1/panels/order":                    {path: "/api/v1/panels/order", body: `{"ids":["` + a.panel + `"]}`, want: 422},
+		"GET /api/v1/panels/{id}":                     {path: "/api/v1/panels/" + a.panel, want: 404},
+		"PUT /api/v1/panels/{id}":                     {path: "/api/v1/panels/" + a.panel, body: `{"name":"x","version":1,"doc":{"widgets":[]}}`, want: 404},
+		"DELETE /api/v1/panels/{id}":                  {path: "/api/v1/panels/" + a.panel, want: 404},
+		"GET /api/v1/panels/{id}/sharing":             {path: "/api/v1/panels/" + a.panel + "/sharing", want: 404},
+		"PUT /api/v1/panels/{id}/sharing":             {path: "/api/v1/panels/" + a.panel + "/sharing", body: `{"link":false,"display":"hidden","controls":"hidden"}`, want: 404},
+		"POST /api/v1/panels/{id}/sharing/regenerate": {path: "/api/v1/panels/" + a.panel + "/sharing/regenerate", want: 404},
 
 		// deploys are off in this config (no fwbuild.url), so Start answers 503 before the org check
 		"POST /api/v1/devices/{id}/deploys": {path: "/api/v1/devices/" + a.device + "/deploys", body: `{"recipe":{"board":"esp32-devkit","transport":"ws","features":["pins"],"log":0}}`, want: 503},

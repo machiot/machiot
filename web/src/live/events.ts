@@ -4,6 +4,7 @@ import { deviceKey, devicesKey, type Device } from '@/api/devices'
 import { deployKey, type Deploy } from '@/api/deploys'
 import { loopKey, type Loop } from '@/api/loop'
 import { pinsKey } from '@/api/pins'
+import { panelsKey } from '@/api/panels'
 import { jobsKey, rolloutKey, rolloutsKey, type OtaJob } from '@/api/ota'
 import { alertsKey } from '@/api/alerts'
 import { appendLive, telemetryKeysKey, telemetryPrefix, type Series } from '@/api/telemetry'
@@ -72,6 +73,10 @@ export function applyEvent(qc: QueryClient, orgId: string, e: LiveEvent): void {
       void qc.invalidateQueries({ queryKey: stage === 'done' ? deviceKey(orgId, e.device_id) : deployKey(orgId, e.device_id) })
       return
     }
+    case 'panel':
+      // The list and every open panel: an editor keeps its draft in state, so a refetch never drops edits.
+      void qc.invalidateQueries({ queryKey: panelsKey(orgId) })
+      return
     case 'alert':
       // Raised or acknowledged; the list is small, so refetch it.
       void qc.invalidateQueries({ queryKey: alertsKey(orgId, e.device_id) })

@@ -36,6 +36,7 @@ type Config struct {
 	FWBuild   FWBuild   `mapstructure:"fwbuild"`
 	Updates   Updates   `mapstructure:"updates"`
 	MCP       Toggle    `mapstructure:"mcp"`
+	Panels    Panels    `mapstructure:"panels"`
 	// Version is the machiotd build version. It is set by cli, not read from config.
 	Version string `mapstructure:"-"`
 }
@@ -50,6 +51,12 @@ type Server struct {
 	// LocalAddr is an extra plaintext listener for a browser on this machine, loopback only. Desktop mode
 	// uses it: Web Serial (USB flashing) needs a secure origin, and http://localhost is one.
 	LocalAddr string `mapstructure:"local_addr"`
+}
+
+// Panels caps what panels may share publicly.
+type Panels struct {
+	// PublicSharing is off (no public links), view (control widgets only Hidden) or full.
+	PublicSharing string `mapstructure:"public_sharing"`
 }
 
 // TLS holds PEM file paths.
@@ -234,6 +241,7 @@ var defaults = map[string]any{
 	"updates.check_every":            "6h",
 	"updates.dir":                    "./data/updates",
 	"mcp.enabled":                    true,
+	"panels.public_sharing":          "off",
 }
 
 // Load reads configuration into v and decodes it. Precedence, lowest first:
@@ -411,6 +419,11 @@ func (c Config) Validate() error {
 		if c.FWBuild.Token == "" {
 			bad("fwbuild.token_file", "is required when fwbuild.url is set, and must not be empty")
 		}
+	}
+	switch c.Panels.PublicSharing {
+	case "off", "view", "full":
+	default:
+		bad("panels.public_sharing", "must be off, view or full")
 	}
 	if c.Updates.CheckEvery < time.Minute {
 		bad("updates.check_every", "must be at least 1m")
