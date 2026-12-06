@@ -4,11 +4,15 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/machiot/machiot/server/internal/httpserver"
 	"github.com/machiot/machiot/server/internal/msg"
 	"github.com/machiot/machiot/server/internal/panels"
 )
@@ -369,5 +373,42 @@ func TestPublicActRefusals(t *testing.T) {
 	}
 	if r, _ := pub(t, f, http.MethodPost, path, cookie, `{"value":1}`); r.status != http.StatusTooManyRequests || r.body["code"] != "rate_limited" {
 		t.Fatalf("act 21 = %d %v", r.status, r.body)
+	}
+}
+
+// One IP spending its budget must not use up the link's shared one for everybody else.
+func TestPublicActIPDoesNotDrainLink(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	outputs(t, f, dev)
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Everyone})
+	rt := chi.NewRouter()
+	rt.Method(http.MethodPost, "/api/v1/public/panels/{token}/widgets/{wid}/act",
+		actPublicPanel(f.deps, httpserver.NewLimiter(1, 3), httpserver.NewLimiter(1, 2)))
+	h := httpserver.WithClientIP(rt)
+	do := func(addr string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/public/panels/"+tok+"/widgets/s/act", strings.NewReader(`{"value":1}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = addr
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	do("192.0.2.1:1")
+	do("192.0.2.1:1")
+	for i := 0; i < 5; i++ { // refused, and must not touch the link bucket
+		if c := do("192.0.2.1:1"); c != http.StatusTooManyRequests {
+			t.Fatalf("flooding ip = %d", c)
+		}
+	}
+	if c := do("192.0.2.2:1"); c != http.StatusOK {
+		t.Fatalf("other ip = %d, want 200", c)
+	}
+}
+
+func TestPerformRefusesParamOutsideInt32(t *testing.T) {
+	got := perform(ctx, Deps{}, "o", "by", "button", panels.Target{Device: "d", Param: "p"}, send{value: 1 << 40})
+	if got != "value is outside the parameter's range" {
+		t.Fatalf("perform = %q", got)
 	}
 }

@@ -326,6 +326,9 @@ func plan(w panels.Widget, in actIn, lo, hi int64) ([]send, error) {
 // name no device and never pass on an internal error. Controls never change pin modes.
 func perform(ctx context.Context, d Deps, org, by, typ string, t panels.Target, s send) string {
 	if t.Param != "" {
+		if s.value < math.MinInt32 || s.value > math.MaxInt32 {
+			return "value is outside the parameter's range"
+		}
 		_, err := d.Loops.SetParam(ctx, org, t.Device, t.Param, int32(s.value), by)
 		switch {
 		case err == nil:
@@ -378,7 +381,8 @@ func perform(ctx context.Context, d Deps, org, by, typ string, t panels.Target, 
 func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
-		if !perLink.Take(chi.URLParam(r, "token"), now) || !perIP.Take(httpserver.ClientIP(r.Context()), now) {
+		// The IP goes first: a refused IP must not spend the link's shared budget.
+		if !perIP.Take(httpserver.ClientIP(r.Context()), now) || !perLink.Take(chi.URLParam(r, "token"), now) {
 			perIP.Refuse(w)
 			return
 		}
