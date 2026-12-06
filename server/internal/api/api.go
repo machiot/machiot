@@ -21,6 +21,7 @@ import (
 	"github.com/machiot/machiot/server/internal/ota"
 	"github.com/machiot/machiot/server/internal/pins"
 	"github.com/machiot/machiot/server/internal/telemetry"
+	"github.com/machiot/machiot/server/internal/updater"
 	"github.com/machiot/machiot/server/internal/users"
 )
 
@@ -41,6 +42,7 @@ type Deps struct {
 	Draining  httpserver.Draining
 	Log       *slog.Logger
 	Cfg       config.Config
+	Updater   *updater.Service `optional:"true"`
 }
 
 // Routes returns every /api/v1 route of this package.
@@ -54,6 +56,11 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/wifi-networks", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, wifiNetworks(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/firmware-images/{board}", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, factoryImage(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/desktop/status", Handler: desktopStatus(d)},
+		{Method: http.MethodGet, Pattern: "/api/v1/updates", Handler: u.Require(users.Admin, users.Ready(getUpdates(d)))},
+		{Method: http.MethodPatch, Pattern: "/api/v1/updates", Handler: u.Require(users.Admin, users.Ready(patchUpdates(d)))},
+		{Method: http.MethodPost, Pattern: "/api/v1/updates/check", Handler: u.Require(users.Admin, users.Ready(checkUpdates(d)))},
+		{Method: http.MethodPost, Pattern: "/api/v1/updates/download", Handler: u.Require(users.Admin, users.Ready(downloadUpdate(d)))},
+		{Method: http.MethodPost, Pattern: "/api/v1/updates/install", Handler: u.Require(users.Admin, users.Ready(installUpdate(d)))},
 		{Method: http.MethodDelete, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, revokeDevice(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/pins", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listPins(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/loop", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getLoop(d))},

@@ -43,7 +43,7 @@ func NewRoot() *cobra.Command {
 		noBrowser, _ := cmd.Flags().GetBool("no-browser")
 		return startDesktop(cmd.Context(), dir, cmd.Name() == "serve", cmd.Name() == "serve" && !noBrowser)
 	}
-	root.AddCommand(newConfigCmd(), newMigrateCmd(), newServeCmd(), newDeviceCmd(), newCmdCmd(), newUserCmd())
+	root.AddCommand(newConfigCmd(), newMigrateCmd(), newServeCmd(), newDeviceCmd(), newCmdCmd(), newUserCmd(), newUpdateCmd())
 	return root
 }
 

@@ -22,6 +22,7 @@ import { useLive } from '@/live/useLive'
 import { hasRole, useSession } from './session'
 import { extensionNav, type NavItem } from '@/extensions'
 import { Mark, Wordmark } from '@/components/logo'
+import { UpdateBanner } from '@/features/settings/UpdateBanner'
 
 type Item = NavItem & { icon: LucideIcon }
 
@@ -118,6 +119,7 @@ export function AppShell() {
           <span className="font-medium text-sm">{current?.label ?? 'Machiot'}</span>
         </header>
         <main className="flex-1 p-4 md:p-6">
+          <UpdateBanner />
           <Outlet />
         </main>
       </SidebarInset>

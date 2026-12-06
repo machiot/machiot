@@ -8,6 +8,7 @@ import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/compo
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { extensionPanels } from '@/extensions'
+import { UpdatesCard } from './UpdatesCard'
 
 export function SettingsPage() {
   const session = useSession()
@@ -24,6 +25,7 @@ export function SettingsPage() {
       )}
       <TwoFactor enabled={session.user.totp_enabled} />
       <ChangePassword twoFactor={session.user.totp_enabled} />
+      {hasRole(session, 'admin') && <UpdatesCard />}
       {panels.map(({ id, title, component: Panel }) => (
         <Card key={id} render={<section aria-labelledby={`panel-${id}`} />}>
           <CardHeader>
