@@ -48,6 +48,7 @@ type Deps struct {
 // Routes returns every /api/v1 route of this package.
 func Routes(d Deps) []httpserver.Route {
 	u := d.Users
+	locks := &lockout{fails: map[string]*strike{}}
 	return []httpserver.Route{
 		{Method: http.MethodGet, Pattern: "/api/v1/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listDevices(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDevice(d))},
@@ -99,6 +100,9 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodPut, Pattern: "/api/v1/panels/{id}/sharing", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, putSharing(d))},
 		{Method: http.MethodPost, Pattern: "/api/v1/panels/{id}/sharing/regenerate", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, regenerateLink(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/live", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, liveEvents(d))},
+		// Public panel links: no session; the token picks the panel (docs/panels.md#sharing).
+		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}", Handler: getPublicPanel(d)},
+		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/unlock", Handler: unlockPublicPanel(d, locks)},
 	}
 }
 

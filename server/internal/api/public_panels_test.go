@@ -1,0 +1,215 @@
+package api
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/machiot/machiot/server/internal/panels"
+)
+
+const sharePW = "correct horse battery"
+
+func pinNo(n int) *int { return &n }
+
+// publicDoc has three display widgets (v, t, c) and three controls (s, b, l) on dev.
+func publicDoc(dev string) panels.Doc {
+	one := int64(1)
+	return panels.Doc{Widgets: []panels.Widget{
+		{ID: "v", Type: "value", Title: "Level", Layout: panels.Layout{X: 0, Y: 0, W: 3, H: 2}, Targets: []panels.Target{{Device: dev, Telemetry: "adc.34"}}},
+		{ID: "t", Type: "text", Title: "Note", Layout: panels.Layout{X: 3, Y: 0, W: 3, H: 2}, Targets: []panels.Target{}, Options: json.RawMessage(`{"body":"hello"}`)},
+		{ID: "s", Type: "switch", Title: "Pump", Layout: panels.Layout{X: 6, Y: 0, W: 3, H: 2}, Targets: []panels.Target{{Device: dev, Pin: pinNo(4)}}},
+		{ID: "b", Type: "button", Title: "Flush", Layout: panels.Layout{X: 9, Y: 0, W: 3, H: 2}, Targets: []panels.Target{{Device: dev, Pin: pinNo(5), Value: &one}}, Options: json.RawMessage(`{"momentary":true}`)},
+		{ID: "l", Type: "slider", Title: "Fan", Layout: panels.Layout{X: 0, Y: 2, W: 4, H: 2}, Targets: []panels.Target{{Device: dev, Pin: pinNo(18)}}},
+		{ID: "c", Type: "chart", Title: "Trend", Layout: panels.Layout{X: 4, Y: 2, W: 6, H: 4}, Targets: []panels.Target{{Device: dev, Telemetry: "adc.34"}}},
+	}}
+}
+
+// sharedPanel saves doc on a new panel, turns its link on with in, and returns the panel id and token.
+func sharedPanel(t *testing.T, f *fixture, doc panels.Doc, in panels.SharingInput) (string, string) {
+	t.Helper()
+	f.deps.Panels.PublicSharing = panels.CapFull
+	p, err := f.deps.Panels.Create(ctx, f.org, "user:t", "Greenhouse", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.deps.Panels.Save(ctx, f.org, "user:t", p.ID, panels.Input{Name: "Greenhouse", Doc: doc, Version: p.Version}); err != nil {
+		t.Fatal(err)
+	}
+	in.Link = true
+	sh, err := f.deps.Panels.SetSharing(ctx, f.org, p.ID, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.ID, sh.Token
+}
+
+// pub sends a request with no credentials but an optional Cookie header; it also returns the raw body.
+func pub(t *testing.T, f *fixture, method, path, cookie, body string) (reply, string) {
+	t.Helper()
+	req, _ := http.NewRequest(method, f.srv.URL+path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
+	res, err := f.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	out := reply{status: res.StatusCode, header: res.Header}
+	_ = json.Unmarshal(raw, &out.body)
+	return out, string(raw)
+}
+
+// unlock posts the password and returns the "name=value" part of the cookie it sets.
+func unlock(t *testing.T, f *fixture, tok, pw string) string {
+	t.Helper()
+	r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/unlock", "", `{"password":"`+pw+`"}`)
+	if r.status != http.StatusNoContent {
+		t.Fatalf("unlock = %d %v", r.status, r.body)
+	}
+	c, _, _ := strings.Cut(r.header.Get("Set-Cookie"), ";")
+	return c
+}
+
+func widgetIDs(r reply) string {
+	ws, _ := r.body["widgets"].([]any)
+	var s []string
+	for _, w := range ws {
+		s = append(s, w.(map[string]any)["id"].(string))
+	}
+	return strings.Join(s, " ")
+}
+
+func TestPublicPanelLevels(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	const all, disp, ctrl = "v t s b l c", "v t c", "s b l"
+	for _, c := range []struct{ display, controls, public, unlocked string }{
+		{panels.Everyone, panels.Everyone, all, all},
+		{panels.Everyone, panels.Password, disp, all},
+		{panels.Everyone, panels.Hidden, disp, disp},
+		{panels.Password, panels.Everyone, ctrl, all},
+		{panels.Password, panels.Password, "", all},
+		{panels.Password, panels.Hidden, "", disp},
+		{panels.Hidden, panels.Everyone, ctrl, ctrl},
+		{panels.Hidden, panels.Password, "", ctrl},
+		{panels.Hidden, panels.Hidden, "", ""},
+	} {
+		t.Run(c.display+"/"+c.controls, func(t *testing.T) {
+			pw := sharePW
+			_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: c.display, Controls: c.controls})
+			base := "/api/v1/public/panels/" + tok
+			if c.unlocked == "" {
+				if r, _ := pub(t, f, http.MethodGet, base, "", ""); r.status != http.StatusNotFound || r.body["code"] != "link_gone" || r.body["message"] != "This link no longer works" {
+					t.Fatalf("nothing shared = %d %v", r.status, r.body)
+				}
+				return
+			}
+			r, raw := pub(t, f, http.MethodGet, base, "", "")
+			if r.status != http.StatusOK || widgetIDs(r) != c.public || r.body["locked"] != (c.public != c.unlocked) || r.body["name"] != "Greenhouse" {
+				t.Fatalf("public = %d %v", r.status, r.body)
+			}
+			for _, leak := range []string{dev, "tank", "1.0.0", "esp32"} {
+				if strings.Contains(raw, leak) {
+					t.Fatalf("public body has %q: %s", leak, raw)
+				}
+			}
+			if r, _ := pub(t, f, http.MethodPost, base+"/unlock", "", `{"password":"wrong password!"}`); r.status != http.StatusUnauthorized || r.body["message"] != "Wrong password" {
+				t.Fatalf("wrong password = %d %v", r.status, r.body)
+			}
+			if r, _ := pub(t, f, http.MethodGet, base, "machiot_panel=1.forged", ""); widgetIDs(r) != c.public {
+				t.Fatalf("forged cookie = %v", r.body)
+			}
+			r, _ = pub(t, f, http.MethodGet, base, unlock(t, f, tok, sharePW), "")
+			if widgetIDs(r) != c.unlocked || r.body["locked"] != false {
+				t.Fatalf("unlocked = %v", r.body)
+			}
+		})
+	}
+}
+
+func TestPublicPanelCookie(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	pw := sharePW
+	id, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: panels.Everyone, Controls: panels.Password})
+	base := "/api/v1/public/panels/" + tok
+
+	r, _ := pub(t, f, http.MethodPost, base+"/unlock", "", `{"password":"`+sharePW+`"}`)
+	set := r.header.Get("Set-Cookie")
+	for _, want := range []string{"machiot_panel=", "HttpOnly", "Secure", "SameSite=Strict", "Path=" + base, "Max-Age=43200"} {
+		if !strings.Contains(set, want) {
+			t.Fatalf("Set-Cookie %q lacks %q", set, want)
+		}
+	}
+	cookie, _, _ := strings.Cut(set, ";")
+	if r, _ := pub(t, f, http.MethodGet, base, cookie, ""); r.body["locked"] != false {
+		t.Fatalf("with cookie = %v", r.body)
+	}
+
+	// A new password bumps the epoch: the old cookie no longer unlocks.
+	next := "another long password"
+	if _, err := f.deps.Panels.SetSharing(ctx, f.org, id, panels.SharingInput{Link: true, Password: &next, Display: panels.Everyone, Controls: panels.Password}); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := pub(t, f, http.MethodGet, base, cookie, ""); r.body["locked"] != true {
+		t.Fatalf("after password change = %v", r.body)
+	}
+
+	// Regenerate: the old token is gone.
+	if _, err := f.deps.Panels.Regenerate(ctx, f.org, id); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := pub(t, f, http.MethodGet, base, "", ""); r.status != http.StatusNotFound || r.body["code"] != "link_gone" {
+		t.Fatalf("after regenerate = %d %v", r.status, r.body)
+	}
+}
+
+func TestPublicPanelLockout(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	pw := sharePW
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: panels.Everyone, Controls: panels.Password})
+	path := "/api/v1/public/panels/" + tok + "/unlock"
+	for i := range 10 {
+		if r, _ := pub(t, f, http.MethodPost, path, "", `{"password":"wrong password!"}`); r.status != http.StatusUnauthorized {
+			t.Fatalf("attempt %d = %d", i+1, r.status)
+		}
+	}
+	r, _ := pub(t, f, http.MethodPost, path, "", `{"password":"`+sharePW+`"}`)
+	if r.status != http.StatusTooManyRequests || r.body["code"] != "too_many_attempts" ||
+		r.body["message"] != "Too many attempts, try again in 15 minutes" || r.header.Get("Retry-After") != "900" {
+		t.Fatalf("locked out = %d %v %q", r.status, r.body, r.header.Get("Retry-After"))
+	}
+
+	_, open := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Hidden})
+	if r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+open+"/unlock", "", `{"password":"anything at all"}`); r.status != http.StatusUnprocessableEntity || r.body["code"] != "no_password" {
+		t.Fatalf("no password = %d %v", r.status, r.body)
+	}
+}
+
+func TestLockoutMinutes(t *testing.T) {
+	l := &lockout{fails: map[string]*strike{}}
+	now := time.Now()
+	for range 10 {
+		l.fail("k", now)
+	}
+	if w := l.wait("k", now.Add(14*time.Minute+30*time.Second)); w != 30*time.Second {
+		t.Fatalf("wait = %v", w)
+	}
+	if l.wait("k", now.Add(lockFor)) != 0 || l.wait("other", now) != 0 {
+		t.Fatal("lockout outlived its window or leaked to another key")
+	}
+	l.clear("k")
+	if len(l.fails) != 0 {
+		t.Fatal("clear kept the entry")
+	}
+}
