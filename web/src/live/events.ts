@@ -59,11 +59,14 @@ export function applyEvent(qc: QueryClient, orgId: string, e: LiveEvent): void {
     }
     case 'loop': {
       // Every subscriber gets it: hello.loop, a fault, or a loop.run/stop ack (docs/loop.md).
-      const s = e.data as { id?: string; state: Loop['reported_state']; r?: string }
-      qc.setQueryData<Loop | null>(
-        loopKey(orgId, e.device_id),
-        (l) => l && { ...l, ...(s.id ? { reported_id: s.id } : {}), reported_state: s.state, reported_r: s.r },
-      )
+      // A param change sends no state: only refetch.
+      const s = e.data as { id?: string; state: Loop['reported_state']; r?: string } | undefined | null
+      if (s) {
+        qc.setQueryData<Loop | null>(
+          loopKey(orgId, e.device_id),
+          (l) => l && { ...l, ...(s.id ? { reported_id: s.id } : {}), reported_state: s.state, reported_r: s.r },
+        )
+      }
       // The desired run is not in this event (another operator's stop sends none): refetch it. The patch above keeps the status live meanwhile.
       void qc.invalidateQueries({ queryKey: loopKey(orgId, e.device_id), exact: true })
       return

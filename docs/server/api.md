@@ -262,7 +262,7 @@ At most `ota.max_concurrent` devices of an organisation update at once; the rest
 | `telemetry` | `{"ts", "values"}` | A device sends a telem message | appends to the device's charts |
 | `alert` | an `Alert` (see Alerts) | An alert is raised, or acknowledged | adds the alert, or marks it acknowledged |
 | `ota` | an `OtaJob` | A job is sent or ends | updates the rollout's row |
-| `loop` | `{"id", "state", "r"}` | A device reports its loop state | updates the loop's state |
+| `loop` | `{"id", "state", "r"}`, or none for a param change | A device reports its loop state, or a param is set | updates the loop's state; refetches the loop |
 | `deploy` | `{"id", "stage", "version", "error"}` | A deploy changes stage | updates the deploy's row |
 | `device` | none | A device is renamed | refetches the device and the fleet list |
 | `panel` | `{"id", "op"}`, `op` is `upsert`, `delete` or `order` | A panel is saved, deleted or reordered | refetches the panel and the sidebar list |

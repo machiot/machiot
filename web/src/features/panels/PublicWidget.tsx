@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ApiError } from '@/api/client'
 import { actWidget, publicPanelKey, publicSeriesQuery, type PublicWidget } from '@/api/publicPanels'
 import { LineChart } from '@/components/LineChart'
@@ -154,10 +154,15 @@ function ButtonView({ token, widget }: Props) {
     held.current = undefined
     if (p) void p.then((sent) => sent && a.act({ release: true }))
   }
+  // As in widgets/Button: release however the press ends, also when the pointer leaves or the widget unmounts mid-hold.
+  const latest = useRef(release)
+  latest.current = release
+  useEffect(() => () => latest.current(), [])
   const keyed = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter'
   const hold = opt(widget, 'momentary', false)
     ? {
-        onPointerDown: press, onPointerUp: release, onPointerCancel: release, onBlur: release,
+        onPointerDown: (e: PointerEvent<HTMLElement>) => { e.currentTarget.setPointerCapture?.(e.pointerId); press() },
+        onPointerUp: release, onPointerCancel: release, onLostPointerCapture: release, onBlur: release,
         onKeyDown: (e: KeyboardEvent) => { if (keyed(e) && !e.repeat) press() },
         onKeyUp: (e: KeyboardEvent) => { if (keyed(e)) release() },
       }
@@ -181,7 +186,7 @@ function SliderView({ token, widget, values }: Props) {
       <Slider thumbLabel={widget.title || 'Slider'} min={min} max={max} step={opt(widget, 'step', 10)} value={drag ?? shown ?? min}
         onValueChange={(v) => setDrag(v as number)}
         onValueCommitted={(v) => { setDrag(undefined); void a.act({ value: v as number }) }} />
-      <p className="text-xs text-muted-foreground">{shown ?? 'mixed'}</p>
+      <p className="text-xs text-muted-foreground">{drag ?? shown ?? 'mixed'}</p>
       {a.footer}
     </WidgetFrame>
   )

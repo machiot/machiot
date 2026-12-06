@@ -27,7 +27,7 @@ export function SliderWidget({ widget, editing }: WidgetProps) {
           onValueChange={(v) => setDrag(v as number)}
           onValueCommitted={(v) => { setDrag(undefined); setHeld({ v: v as number, from: shown }); void c.send(widget.targets.map(() => v as number)) }} />
         <p className="text-center">
-          {settled === undefined
+          {(drag ?? settled) === undefined
             ? <span className="text-sm text-muted-foreground">mixed</span>
             : <span className="text-xl font-medium tabular-nums">{drag ?? settled}</span>}
           {c.blocked && <span className="block text-sm text-muted-foreground">{c.blocked}</span>}

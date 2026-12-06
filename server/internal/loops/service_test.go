@@ -270,7 +270,7 @@ func TestSetParam(t *testing.T) {
 	// Open panels learn of the change: a loop event with the reported state unchanged.
 	select {
 	case e := <-events:
-		if ls, _ := e.Data.(live.LoopStatus); e.Type != live.TypeLoop || e.DeviceID != r.dev || ls.State != l.ReportedState {
+		if e.Type != live.TypeLoop || e.DeviceID != r.dev || e.Data != nil {
 			t.Fatalf("event %+v", e)
 		}
 	case <-time.After(time.Second):

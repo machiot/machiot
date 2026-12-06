@@ -127,6 +127,9 @@ it('loop patches the reported state of a cached loop and leaves an uncached one 
   expect(qc.getQueryState(loopKey('o1', 'd1'))?.isInvalidated).toBe(true) // the desired run is refetched
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd1', data: { id: '0a1b2c3d', state: 'run' } })
   expect(qc.getQueryData<Loop>(loopKey('o1', 'd1'))).toMatchObject({ reported_state: 'run', reported_r: undefined })
+  // A param change carries no state: the reported state stays, and the loop is refetched.
+  applyEvent(qc, 'o1', { type: 'loop', device_id: 'd1', data: null })
+  expect(qc.getQueryData<Loop>(loopKey('o1', 'd1'))).toMatchObject({ reported_state: 'run' })
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd2', data: { state: 'run' } })
   expect(qc.getQueryData(loopKey('o1', 'd2'))).toBeUndefined()
 })
