@@ -53,6 +53,7 @@ const about: Record<string, [title: string, hint: string]> = {
   I2C_RD: ['I2C read', 'Reads a register of an I2C chip'],
   I2C_OK: ['I2C read ok', 'On while the last I2C read succeeded'],
   I2C_WR: ['I2C write', 'Writes the input to a register of an I2C chip'],
+  I2C_DISP: ['I2C display', 'Shows a number on an I2C LCD or OLED'],
   EMIT_EVT: ['Send event', 'Reports a change as an event'],
   EMIT_TELEM: ['Send telemetry', 'Reports the value as telemetry'],
 }
@@ -104,6 +105,13 @@ export const ops: Op[] = [
   ...each(['I2C_OK'], 'I2C', [{ name: 'reading', type: 'i2c' }], 'bool'),
   ...each(['I2C_WR'], 'I2C', [N('value')], 'num', [
     hex('addr', true, 0x77, 0x08), hex('reg', false, 0xff), { name: 'format', kind: 'enum', options: ['u8', 'u16be', 'u16le'] }, i2cMode,
+  ]),
+  ...each(['I2C_DISP'], 'I2C', [N('value')], 'num', [
+    { name: 'driver', kind: 'enum', options: ['hd44780', 'ssd1306'] },
+    hex('addr', true, 0x77, 0x08),
+    int('line', false, { min: 0, max: 7 }),
+    { name: 'prefix', kind: 'text', required: false, max: 16 },
+    { name: 'backlight', kind: 'enum', options: ['on', 'off'] },
   ]),
   ...each(['EMIT_EVT', 'EMIT_TELEM'], 'Emit', [{ name: 'in', type: 'any' }], 'num'),
 ]

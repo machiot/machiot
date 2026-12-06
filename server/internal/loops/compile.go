@@ -63,6 +63,7 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 	c := Compiled{Slots: make(map[string]int, len(seq))}
 	nodes := make([]loopfmt.Node, len(seq))
 	labels := make([]string, len(seq))
+	prefixes := make([]string, len(seq))
 	names := map[string]string{} // PARAM name → graph id
 	for s, i := range seq {
 		gn := g.Nodes[i]
@@ -76,6 +77,7 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 		}
 		nodes[s] = l.node
 		labels[s] = gn.Label
+		prefixes[s] = l.prefix
 		c.Slots[gn.ID] = s
 		switch info.Code {
 		case loopfmt.OpParam:
@@ -112,7 +114,7 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 		}
 		return Compiled{}, errs
 	}
-	src, id, err := loopfmt.Generate(loopfmt.Program{Nodes: nodes, Labels: labels, Namespace: "iot::loop::gen"})
+	src, id, err := loopfmt.Generate(loopfmt.Program{Nodes: nodes, Labels: labels, Prefixes: prefixes, Namespace: "iot::loop::gen"})
 	if err != nil {
 		return Compiled{}, fmt.Errorf("generate a validated loop: %w", err)
 	}

@@ -20,16 +20,19 @@ public:
     // Loop (re)start: forgets every read and queued write. With I2C nodes and no running bus, starts the
     // bus on the profile's first SDA/SCL pair at 100 kHz (desired.i2c is not kept across a reboot).
     void start();
-    // Before the scan: queued writes, then due reads, at most kLoopI2cPerScan transactions. Sets
-    // in.value and in.ok for every I2C_RD node.
+    // Before the scan: queued writes, then due reads, at most kLoopI2cPerScan transactions. A raw write
+    // (I2C_DISP, up to ~3.3 ms) leaves room for one read only, and takes turns with pending I2C_WR writes.
+    // A raw write the chip nacks is dropped and named in in.i2cNack. Sets in.value and in.ok for every I2C_RD node.
     void service(uint32_t nowMs, loop::Inputs& in);
     // After the scan: its I2C_WR changes, to write at the next service.
     void queue(const loop::ScanResult& r);
 
 private:
+    enum class Kind : uint8_t { Read, Write, Disp };
+
     struct Slot {
         uint8_t node;
-        bool read;     // I2C_RD; else I2C_WR
+        Kind kind;
         bool seen;     // read at least once (a read is due on the first service)
         bool pending;  // I2C_WR: want is not written yet
         bool ok;       // I2C_RD: the last read succeeded
@@ -45,8 +48,11 @@ private:
     const loop::Meta& meta_;
     Slot slot_[loop::kMaxI2c] = {};
     uint8_t count_ = 0;
-    uint8_t next_ = 0;  // the slot the next round of reads starts at
+    uint8_t next_ = 0;   // the slot the next round of reads starts at
     uint8_t wnext_ = 0;  // the slot the next round of writes starts at
+    loop::I2cRawWrite raw_ = {};
+    bool rawPending_ = false;
+    bool rawLast_ = false;  // the last service sent the raw write: pending I2C_WR writes go first in this one
 };
 
 }  // namespace iot

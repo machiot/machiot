@@ -33,11 +33,15 @@ it('names the pin mode each pin node needs', () => {
 })
 
 it('describes the I2C nodes as docs/loop.md §Graph names their params', () => {
-  expect(ops.filter((o) => o.group === 'I2C').map((o) => o.name)).toEqual(['I2C_RD', 'I2C_OK', 'I2C_WR'])
+  expect(ops.filter((o) => o.group === 'I2C').map((o) => o.name)).toEqual(['I2C_RD', 'I2C_OK', 'I2C_WR', 'I2C_DISP'])
   expect(opByName.I2C_RD.fields.map((f) => [f.name, f.kind])).toEqual([
     ['addr', 'hex'], ['reg', 'hex'], ['format', 'enum'], ['every_ms', 'int'], ['mode', 'enum'],
   ])
   expect(opByName.I2C_RD.fields[2].options).toEqual(['u8', 's8', 'u16be', 's16be', 'u16le', 's16le'])
   expect(opByName.I2C_WR.fields.find((f) => f.name === 'format')!.options).toEqual(['u8', 'u16be', 'u16le'])
   expect(opByName.I2C_OK.ins).toEqual([{ name: 'reading', type: 'i2c' }])
+  expect(opByName.I2C_DISP.fields.map((f) => [f.name, f.kind])).toEqual([
+    ['driver', 'enum'], ['addr', 'hex'], ['line', 'int'], ['prefix', 'text'], ['backlight', 'enum'],
+  ])
+  expect(opByName.I2C_DISP.fields[0].options).toEqual(['hd44780', 'ssd1306'])
 })

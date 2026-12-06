@@ -249,7 +249,7 @@ func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph)
 		}
 	} else if loopfmt.UsesI2C(c.Nodes) { // the server never turns the bus on itself
 		for i, nd := range c.Nodes {
-			if nd.Op == loopfmt.OpI2cRd || nd.Op == loopfmt.OpI2cWr {
+			if nd.Op == loopfmt.OpI2cRd || nd.Op == loopfmt.OpI2cWr || nd.Op == loopfmt.OpI2cDisp {
 				errs = append(errs, Error{Node: ids[i], Reason: "bus_off", Msg: "turn the device's I2C bus on first (I2C tab)"})
 			}
 		}

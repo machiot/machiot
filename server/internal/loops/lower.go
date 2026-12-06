@@ -21,9 +21,10 @@ var paramName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
 // lowered is one graph node as a record, plus what the record cannot hold.
 type lowered struct {
-	node loopfmt.Node
-	name string  // PARAM
-	src  *Source // REMOTE
+	node   loopfmt.Node
+	name   string  // PARAM
+	prefix string  // I2C_DISP
+	src    *Source // REMOTE
 }
 
 // lower turns a graph node's named params into its record (docs/loop.md,
@@ -77,6 +78,17 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 		nd.Flags = []uint8{0, loopfmt.FlagRaw}[r.word("mode", "reg", "reg", "raw")]
 		if info.Code == loopfmt.OpI2cRd {
 			nd.P[1] = r.within("every_ms", false, 100, 10, 60000)
+		}
+	case loopfmt.OpI2cDisp:
+		drv := uint8(r.word("driver", "hd44780", loopfmt.I2CDispDrivers...))
+		addr := r.within("addr", true, 0, 0x08, 0x77)
+		line := r.within("line", false, 0, 0, 7)
+		nd.P[0] = loopfmt.PackI2CDisp(uint8(addr), drv, uint8(line))
+		nd.Flags = []uint8{loopfmt.FlagBacklight, 0}[r.word("backlight", "on", "on", "off")]
+		l.prefix = r.prefix()
+		if drv == loopfmt.I2CDispHD44780 && strings.ContainsAny(l.prefix, `\~`) {
+			// the common A00 character ROM shows them as ¥ and →
+			r.fail("invalid", `param prefix cannot use \ or ~ on an HD44780 LCD`)
 		}
 	}
 	r.leftover(gn.Type)
@@ -172,12 +184,35 @@ func (r *reader) name() string {
 		return ""
 	}
 	var s string
-	if json.Unmarshal(raw, &s) != nil {
+	if string(raw) == "null" || json.Unmarshal(raw, &s) != nil {
 		r.fail("invalid", "param name must be a string")
 		return ""
 	}
 	if !paramName.MatchString(s) {
 		r.fail("invalid", nameMsg)
+	}
+	return s
+}
+
+func (r *reader) prefix() string {
+	raw, ok := r.take("prefix", false)
+	if !ok {
+		return ""
+	}
+	var s string
+	if string(raw) == "null" || json.Unmarshal(raw, &s) != nil {
+		r.fail("invalid", "param prefix must be a string")
+		return ""
+	}
+	if len(s) > 16 {
+		r.fail("out_of_range", "param prefix must be at most 16 characters")
+		return ""
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] > 0x7E {
+			r.fail("invalid", "param prefix must use printable ASCII")
+			return ""
+		}
 	}
 	return s
 }

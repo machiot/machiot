@@ -33,7 +33,7 @@ Delete on the canvas does the same.
 - The device's recipe itself (features, transport, log, build key) is set on the **Firmware** tab, which
   can also build the saved loop in.
 
-**Examples.** **Examples** (operators and above) lists 19 ready-made loops, from Blink to a proportional heater.
+**Examples.** **Examples** (operators and above) lists 20 ready-made loops, from Blink to a proportional heater.
 Between them they use every node type, and each card lists the nodes it uses. Each one is put on this device's board pins, on
 the onboard LED where there is one and away from boot-strap and I2C pins. **Use** puts it on the canvas in place
 of what is there, asking first if the canvas has unsaved changes. The result lists the pins it chose, so you can
@@ -105,6 +105,7 @@ A loop is a table of 1 to 64 nodes. Node *i* writes slot *i*. Each input index i
 | `0x08` | `T_EDGE`, `T_THRESH` | Falling edge / downward crossing (at least one of `0x04`, `0x08`) |
 | `0x01` | `REMOTE` | When not fresh: output p0 (fallback). Clear: hold the last value |
 | `0x01` | `I2C_RD`, `I2C_WR` | Raw: no register byte, for chips without registers (PCF8574). reg must be 0 |
+| `0x01` | `I2C_DISP` | Backlight on (HD44780 LCD) |
 
 Every other opcode has flags 0.
 
@@ -142,10 +143,13 @@ Every other opcode has flags 0.
 | 36 | `I2C_RD` | 0 | p0 target, p1 read period ms (10..60000) | |
 | 37 | `I2C_OK` | 1 (an `I2C_RD` node) | | |
 | 38 | `I2C_WR` | 1 | p0 target | |
+| 39 | `I2C_DISP` | 1 | p0 display target | |
 
 An I2C target (p0) packs `addr | reg << 8 | fmt << 16`. addr is 0x08..0x77, reg is 0..255, and fmt is 0 `u8`,
 1 `s8`, 2 `u16be`, 3 `s16be`, 4 `u16le` or 5 `s16le`. Bit 7 and bits 20–31 are 0. `I2C_WR` writes `u8`,
 `u16be` or `u16le`.
+
+An `I2C_DISP` target (p0) packs `addr | driver << 8 | line << 12`: `addr` is `0x08..0x77`, `driver` is `0` (`hd44780`) or `1` (`ssd1306`), and `line` is `0..3` (`hd44780`) or `0..7` (`ssd1306`). Bit 7 and bits 16–31 are 0.
 
 The reference for each opcode's behaviour is the VM in `loopfmt/vm.go`.
 
@@ -165,14 +169,14 @@ The server rejects a loop unless all of these hold:
   - `MAP` ranges may be reversed, to invert.
   - A `PWM` frequency is 0 or within the board's PWM range.
   - An I2C target has an address in 0x08..0x77, a format 0..5 (`I2C_WR`: `u8`, `u16be`, `u16le`), reg 0 when raw,
-    and zero reserved bits. An `I2C_RD` period is 10..60000 ms.
+    and zero reserved bits. An `I2C_RD` period is 10..60000 ms. An `I2C_DISP` target has an address in `0x08..0x77`, driver `0..1`, line `0..3` (`hd44780`) or `0..7` (`ssd1306`), and zero reserved bits.
 - Pins:
   - Each pin exists, is not reserved, and allows the mode the node needs.
   - Each pin has one mode across the program, so a pin is read or driven, never both.
   - Each output pin has one driver.
   - A loop with I2C nodes uses none of the board's SDA/SCL pins in a pin node (`reserved_pin`). On a board without
     the `i2c` cap, I2C nodes are `unsupported`.
-- At most 8 `PARAM`, 8 `REMOTE`, 4 `EMIT_EVT` + `EMIT_TELEM`, 16 `T_EDGE` + `T_THRESH`, and 8 `I2C_RD` + `I2C_WR` nodes.
+- At most 8 `PARAM`, 8 `REMOTE`, 4 `EMIT_EVT` + `EMIT_TELEM`, 16 `T_EDGE` + `T_THRESH`, and 8 `I2C_RD` + `I2C_WR` + `I2C_DISP` nodes.
 
 `loopfmt.Validate` reports every failure with the node index, for example
 `node 3: input 0 must come from an earlier node, not node 5`.
@@ -222,6 +226,7 @@ written in this scan.
   - `I2C_RD` outputs its last good reading, 0 until the first. `I2C_OK` is 1 when that node's last read succeeded.
   - `I2C_WR` clamps in0 to 0..255 (`u8`) or 0..65535 and reports it on the first scan and on change, like
     `DOUT`. The device writes it before the next scan.
+  - `I2C_DISP` outputs its input `in0` and emits raw I2C packets through the generic `ScanResult::raw` buffer when `i2cReady` is set; display initialization and formatting are generated per loop in `loop_gen.cpp` rather than shipped in `IotCore`.
 
 ### Scan vectors
 
@@ -303,12 +308,13 @@ Params by type (required in **bold**, defaults in brackets):
 | `REMOTE` | **`source`** `{ "device": "<id>", "pin": 4 }` or `{ "device": "<id>", "emit": "<node id>" }`, `fallback` [0], `on_stale` `hold`/`fallback` [hold] |
 | `I2C_RD` | **`addr`** 0x08..0x77, `reg` 0..255 [0], `format` `u8`/`s8`/`u16be`/`s16be`/`u16le`/`s16le` [u8], `every_ms` 10..60000 [100], `mode` `reg`/`raw` [reg] |
 | `I2C_WR` | **`addr`**, `reg` [0], `format` `u8`/`u16be`/`u16le` [u8], `mode` `reg`/`raw` [reg] |
+| `I2C_DISP` | **`addr`** 0x08..0x77, `driver` `hd44780`/`ssd1306` [hd44780], `line` 0..3 (`hd44780`) / 0..7 (`ssd1306`) [0], `prefix` up to 16 printable ASCII chars [""], `backlight` `on`/`off` [on] |
 | others | none |
 
 Compile errors are a list of `{ "node": "<id>", "reason": "...", "msg": "..." }`. `node` is absent for an
 error in the whole graph. `reason` is the protocol §3.8 reason for the same fault, or `bus_off` for an I2C node while the device's bus is off.
 
-A loop with `I2C_RD` or `I2C_WR` nodes needs the device's I2C bus on (I2C tab). Otherwise each of them gets
+A loop with `I2C_RD`, `I2C_WR` or `I2C_DISP` nodes needs the device's I2C bus on (I2C tab). Otherwise each of them gets
 `bus_off`, "turn the device's I2C bus on first (I2C tab)". While the saved loop has such nodes, the bus cannot
 be turned off. See [Using I2C in a loop](i2c.md#using-i2c-in-a-loop).
 

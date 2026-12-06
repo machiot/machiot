@@ -1,0 +1,14 @@
+{
+  "name": "Two I2C_DISP lines on one LCD: a value that changes every scan and a constant pass their inputs through",
+  "board": "esp32-devkit",
+  "nodes": [
+    { "op": "AIN", "p": [34] },
+    { "op": "I2C_DISP", "flags": 1, "in": [0], "p": [39, 0] },
+    { "op": "CONST", "p": [5, 0] },
+    { "op": "I2C_DISP", "flags": 1, "in": [2], "p": [4135, 0] }
+  ],
+  "scans": [
+    { "t": 0, "levels": { "34": 100 }, "expect": { "slots": { "0": 100, "1": 100, "2": 5, "3": 5 } } },
+    { "t": 10, "levels": { "34": 101 }, "expect": { "slots": { "0": 101, "1": 101, "2": 5, "3": 5 } } }
+  ]
+}
