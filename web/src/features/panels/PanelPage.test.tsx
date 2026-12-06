@@ -33,14 +33,15 @@ it('an unknown widget type from the server is skipped, not thrown on', async () 
   expect(screen.queryByRole('region', { name: 'Odd' })).not.toBeInTheDocument()
 })
 
-it('the sidebar sorts by position and /panels/p1 does not light up /panels/p10', async () => {
+it('the sidebar sorts by position and /panels/p10 does not light up /panels/p1', async () => {
   const mk = (id: string, position: number) => ({ id, name: `P ${id}`, icon: 'sprout', position, public: false, public_controls: false })
   mockApi({ ...handlers(), 'GET /api/v1/panels': () => json(200, { panels: [mk('p10', 1), mk('p1', 0)] }) })
-  renderApp('/panels/p1')
+  renderApp('/panels/p10')
   const links = (await screen.findAllByRole('link', { name: /^P p/ })).map((a) => a.textContent)
   expect(links).toEqual(['P p1', 'P p10'])
-  expect(screen.getByRole('link', { name: 'P p1' }).closest('[data-active]')).toHaveAttribute('data-active', 'true')
-  expect(screen.getByRole('link', { name: 'P p10' }).closest('[data-active]')).toHaveAttribute('data-active', 'false')
+  // p1 sorts first, so a bare startsWith match would pick it for /panels/p10.
+  expect(screen.getByRole('link', { name: 'P p10' }).closest('[data-active]')).toHaveAttribute('data-active', 'true')
+  expect(screen.getByRole('link', { name: 'P p1' }).closest('[data-active]')).toHaveAttribute('data-active', 'false')
 })
 
 it('a panel deleted while open says so', async () => {
