@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/machiot/machiot/server/internal/httpserver"
@@ -410,5 +412,117 @@ func TestPerformRefusesParamOutsideInt32(t *testing.T) {
 	got := perform(ctx, Deps{}, "o", "by", "button", panels.Target{Device: "d", Param: "p"}, send{value: 1 << 40})
 	if got != "value is outside the parameter's range" {
 		t.Fatalf("perform = %q", got)
+	}
+}
+
+func dialPublic(t *testing.T, f *fixture, tok, cookie string) *websocket.Conn {
+	t.Helper()
+	c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	h := http.Header{}
+	if cookie != "" {
+		h.Set("Cookie", cookie)
+	}
+	conn, _, err := websocket.Dial(c, "ws"+strings.TrimPrefix(f.srv.URL, "http")+"/api/v1/public/panels/"+tok+"/live", &websocket.DialOptions{HTTPHeader: h})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.CloseNow() })
+	return conn
+}
+
+// frameUntil reads frames until ok accepts one; every raw frame is checked for leaked device data.
+func frameUntil(t *testing.T, conn *websocket.Conn, dev string, ok func(publicFrame) bool) publicFrame {
+	t.Helper()
+	c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		_, raw, err := conn.Read(c)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if strings.Contains(string(raw), dev) {
+			t.Fatalf("frame leaks the device id: %s", raw)
+		}
+		var fr publicFrame
+		if err := json.Unmarshal(raw, &fr); err != nil {
+			t.Fatal(err)
+		}
+		if ok(fr) {
+			return fr
+		}
+	}
+}
+
+func TestPublicLive(t *testing.T) {
+	old := liveEvery
+	liveEvery = 50 * time.Millisecond
+	t.Cleanup(func() { liveEvery = old })
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	outputs(t, f, dev)
+	pw := sharePW
+	id, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: panels.Everyone, Controls: panels.Password})
+
+	conn := dialPublic(t, f, tok, "")
+	first := frameUntil(t, conn, dev, func(publicFrame) bool { return true })
+	if _, ok := first.Values["v.0"]; !ok {
+		t.Fatalf("snapshot lacks v.0: %+v", first)
+	}
+	if _, ok := first.Values["s.0"]; ok {
+		t.Fatalf("locked switch is streamed: %+v", first)
+	}
+	if err := f.deps.Telemetry.Ingest(ctx, f.org, dev, time.Now(), msg.Telem{R: []msg.Reading{{K: "adc.34", V: 5}}}); err != nil {
+		t.Fatal(err)
+	}
+	frameUntil(t, conn, dev, func(fr publicFrame) bool { v := fr.Values["v.0"]; return v.V != nil && *v.V == 5 })
+
+	// Unlocked, the switch's reported level streams too.
+	open := dialPublic(t, f, tok, unlock(t, f, tok, sharePW))
+	if err := f.deps.Pins.Report(ctx, f.org, dev, msg.State{Pins: []msg.PinState{{P: 4, M: msg.ModeOutput, V: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	frameUntil(t, open, dev, func(fr publicFrame) bool { v := fr.Values["s.0"]; return v.V != nil && *v.V == 1 })
+
+	// Regenerating the link closes both sockets with 1008 within one tick.
+	if _, err := f.deps.Panels.Regenerate(ctx, f.org, id); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*websocket.Conn{conn, open} {
+		rc, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		var err error
+		for err == nil {
+			_, _, err = c.Read(rc)
+		}
+		cancel()
+		if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+			t.Fatalf("close = %v, want 1008", err)
+		}
+	}
+}
+
+func TestPublicSeries(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	if err := f.deps.Telemetry.Ingest(ctx, f.org, dev, time.Now().Add(-time.Minute), msg.Telem{R: []msg.Reading{{K: "adc.34", V: 7}}}); err != nil {
+		t.Fatal(err)
+	}
+	pw := sharePW
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: panels.Everyone, Controls: panels.Password})
+	base := "/api/v1/public/panels/" + tok + "/widgets/"
+
+	r, raw := pub(t, f, http.MethodGet, base+"c/series", "", "")
+	series, _ := r.body["series"].([]any)
+	if r.status != http.StatusOK || len(series) != 1 || strings.Contains(raw, dev) {
+		t.Fatalf("series = %d %s", r.status, raw)
+	}
+	s := series[0].(map[string]any)
+	if s["ref"] != "c.0" || len(s["points"].([]any)) != 1 {
+		t.Fatalf("series[0] = %v", s)
+	}
+	for _, wid := range []string{"v", "s", "nope"} {
+		if r, _ := pub(t, f, http.MethodGet, base+wid+"/series", "", ""); r.status != http.StatusNotFound {
+			t.Errorf("series of %s = %d", wid, r.status)
+		}
 	}
 }

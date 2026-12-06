@@ -105,6 +105,8 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}", Handler: getPublicPanel(d)},
 		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/unlock", Handler: unlockPublicPanel(d, locks)},
 		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/act", Handler: actPublicPanel(d, perLink, perIP)},
+		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}/live", Handler: livePublicPanel(d)},
+		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/series", Handler: seriesPublicPanel(d)},
 	}
 }
 

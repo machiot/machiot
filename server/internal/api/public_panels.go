@@ -8,21 +8,30 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/machiot/machiot/server/internal/audit"
 	"github.com/machiot/machiot/server/internal/commands"
+	"github.com/machiot/machiot/server/internal/devices"
 	"github.com/machiot/machiot/server/internal/httpserver"
+	"github.com/machiot/machiot/server/internal/live"
 	"github.com/machiot/machiot/server/internal/loops"
 	"github.com/machiot/machiot/server/internal/msg"
 	"github.com/machiot/machiot/server/internal/panels"
+	"github.com/machiot/machiot/server/internal/pins"
+	"github.com/machiot/machiot/server/internal/telemetry"
 	"github.com/machiot/machiot/server/internal/users"
 )
 
@@ -426,5 +435,253 @@ func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 		d.Panels.Audit.Record(r.Context(), audit.Event{OrgID: sh.OrgID, Kind: audit.PanelPublicAct, ActorID: by, SubjectID: sh.ID,
 			Detail: fmt.Sprintf("widget %s: %s, %d failed", wg.ID, what, len(failed))})
 		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"failed": failed})
+	})
+}
+
+// liveValue is one ref's current value. V is nil until the device has reported one;
+// presence and loop targets are 1 (online, running) or 0.
+type liveValue struct {
+	V      *float64 `json:"v"`
+	Online bool     `json:"online"`
+}
+
+// publicFrame is one public live message. The first, and one every liveEvery, holds every ref;
+// the rest hold the refs an event changed.
+type publicFrame struct {
+	Values map[string]liveValue `json:"values"`
+}
+
+type refTarget struct {
+	ref string
+	t   panels.Target
+}
+
+// targetsOf groups the visitor's targets by device; the socket follows exactly these devices.
+func targetsOf(ws []panels.Widget) map[string][]refTarget {
+	m := map[string][]refTarget{}
+	for _, w := range ws {
+		for i, t := range w.Targets {
+			m[t.Device] = append(m[t.Device], refTarget{panels.Ref(w, i), t})
+		}
+	}
+	return m
+}
+
+func num(f float64) *float64 { return &f }
+
+func b2f(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// deviceValues reads the current value of every target on one device into out.
+// ponytail: telemetry reads the last 15 minutes raw and keeps the last point; add a
+// latest-value query to telemetry if public panels with many sockets show up in profiles.
+func deviceValues(ctx context.Context, d Deps, org, dev string, rts []refTarget, out map[string]liveValue) error {
+	dv, err := d.Devices.Get(ctx, org, dev)
+	if err != nil && !errors.Is(err, devices.ErrNotFound) {
+		return err
+	}
+	online := err == nil && dv.Online
+	var ps []pins.Pin
+	var lp *loops.Loop
+	for _, rt := range rts {
+		t, v := rt.t, liveValue{Online: online}
+		switch {
+		case t.Presence:
+			v.V = num(b2f(online))
+		case t.Pin != nil:
+			if ps == nil {
+				if ps, err = d.Pins.List(ctx, org, dev); err != nil {
+					return err
+				}
+			}
+			for _, p := range ps {
+				if p.Pin == *t.Pin && p.ReportedValue != nil {
+					v.V = num(float64(*p.ReportedValue))
+				}
+			}
+		case t.Loop || t.Param != "":
+			if lp == nil {
+				l, err := d.Loops.Get(ctx, org, dev)
+				if err != nil && !errors.Is(err, loops.ErrNotFound) {
+					return err
+				}
+				lp = &l
+			}
+			if t.Loop && lp.ReportedState != "" {
+				v.V = num(b2f(lp.ReportedState == "run"))
+			}
+			for _, p := range lp.Params {
+				if p.Name == t.Param {
+					v.V = num(float64(p.Value))
+				}
+			}
+		case t.Telemetry != "":
+			now := time.Now()
+			series, _, err := d.Telemetry.Query(ctx, org, dev, []string{t.Telemetry}, now.Add(-15*time.Minute), now, 0)
+			if err != nil {
+				return err
+			}
+			if len(series) > 0 && len(series[0].Points) > 0 {
+				v.V = num(series[0].Points[len(series[0].Points)-1].V)
+			}
+		}
+		out[rt.ref] = v
+	}
+	return nil
+}
+
+// telemetryValues maps one telemetry or stats event onto the refs that read its keys.
+func telemetryValues(rts []refTarget, data any) map[string]liveValue {
+	out := map[string]liveValue{}
+	tm, ok := data.(live.Telemetry)
+	if !ok {
+		return out
+	}
+	for _, rt := range rts {
+		if v, ok := tm.Values[rt.t.Telemetry]; ok && rt.t.Telemetry != "" {
+			out[rt.ref] = liveValue{V: num(v), Online: true}
+		}
+	}
+	return out
+}
+
+func writeFrame(ctx context.Context, c *websocket.Conn, vals map[string]liveValue) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return wsjson.Write(ctx, c, publicFrame{Values: vals})
+}
+
+// livePublicPanel streams the visitor's refs only. A change to the panel, its sharing or the
+// visitor's cookie closes the socket with 1008; the page then refetches the panel and reconnects.
+func livePublicPanel(d Deps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sh, open, ok := shared(w, r, d)
+		if !ok {
+			return
+		}
+		ws := sh.Widgets(open)
+		byDev := targetsOf(ws)
+		events, stop := d.Hub.Follow(sh.OrgID, slices.Collect(maps.Keys(byDev))...)
+		defer stop()
+		c, err := websocket.Accept(w, r, nil) // same-origin only, like /api/v1/live
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		ctx := c.CloseRead(r.Context())
+		token := chi.URLParam(r, "token")
+		// still re-reads the link: same epoch, same served levels, same unlock state, same widgets.
+		still := func() bool {
+			now, err := d.Panels.ByToken(ctx, token)
+			return err == nil && now.Epoch == sh.Epoch && now.Display == sh.Display && now.Controls == sh.Controls &&
+				unlocked(r, now, time.Now()) == open && reflect.DeepEqual(now.Widgets(open), ws)
+		}
+		snapshot := func() bool {
+			vals := map[string]liveValue{}
+			for dev, rts := range byDev {
+				if err := deviceValues(ctx, d, sh.OrgID, dev, rts, vals); err != nil {
+					d.Log.Error("public live", "err", err)
+					return false
+				}
+			}
+			return writeFrame(ctx, c, vals) == nil
+		}
+		if !snapshot() {
+			return
+		}
+		tick := time.NewTicker(liveEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-d.Draining:
+				c.Close(websocket.StatusGoingAway, "server shutting down")
+				return
+			case e, ok := <-events:
+				if !ok {
+					c.Close(websocket.StatusTryAgainLater, "too slow: reconnect")
+					return
+				}
+				var vals map[string]liveValue
+				switch e.Type {
+				case live.TypePanel:
+					if ev, _ := e.Data.(panels.Event); ev.ID == sh.ID && !still() {
+						c.Close(websocket.StatusPolicyViolation, "link changed")
+						return
+					}
+				case live.TypeTelemetry, live.TypeStats:
+					vals = telemetryValues(byDev[e.DeviceID], e.Data)
+				case live.TypePresence, live.TypePins, live.TypeLoop:
+					if rts := byDev[e.DeviceID]; len(rts) > 0 {
+						vals = map[string]liveValue{}
+						if err := deviceValues(ctx, d, sh.OrgID, e.DeviceID, rts, vals); err != nil {
+							d.Log.Error("public live", "err", err)
+							return
+						}
+					}
+				}
+				if len(vals) > 0 && writeFrame(ctx, c, vals) != nil {
+					return
+				}
+			case <-tick.C:
+				if !still() {
+					c.Close(websocket.StatusPolicyViolation, "link changed")
+					return
+				}
+				// A full frame each tick also carries param changes, which publish no event.
+				if !snapshot() {
+					return
+				}
+			}
+		}
+	})
+}
+
+var chartRanges = map[string]time.Duration{
+	"15m": 15 * time.Minute, "1h": time.Hour, "6h": 6 * time.Hour, "24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour,
+}
+
+// seriesPublicPanel serves one allowed chart over its own range option (default 1h), raw up to
+// 15 minutes and about 240 buckets beyond, like the web app's stepFor.
+func seriesPublicPanel(d Deps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sh, open, ok := shared(w, r, d)
+		if !ok {
+			return
+		}
+		wg, found := sh.Widget(open, chi.URLParam(r, "wid"))
+		if !found || wg.Type != "chart" {
+			httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such chart on this link")
+			return
+		}
+		span, ok := chartRanges[option(wg, "range", "1h")]
+		if !ok {
+			span = time.Hour
+		}
+		var step time.Duration
+		if span > 15*time.Minute {
+			step = (span / 240).Round(time.Second)
+		}
+		to := time.Now()
+		out := []map[string]any{}
+		for i, t := range wg.Targets {
+			series, _, err := d.Telemetry.Query(r.Context(), sh.OrgID, t.Device, []string{t.Telemetry}, to.Add(-span), to, step)
+			if err != nil {
+				internal(w, d.Log, "public series", err)
+				return
+			}
+			pts := []telemetry.Point{}
+			if len(series) > 0 {
+				pts = series[0].Points
+			}
+			out = append(out, map[string]any{"ref": panels.Ref(wg, i), "points": pts})
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		httpserver.WriteJSON(w, http.StatusOK, map[string]any{"series": out})
 	})
 }
