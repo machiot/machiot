@@ -147,6 +147,17 @@ it('deploy refetches the deploy, and on done the device and its loop', () => {
   expect(stale(loopKey('o1', 'd1'))).toBe(true)
 })
 
+it('a device event refetches the fleet and that device, not its pins', () => {
+  const qc = new QueryClient()
+  qc.setQueryData(devicesKey('o1'), [device])
+  qc.setQueryData(deviceKey('o1', 'd1'), device)
+  qc.setQueryData(pinsKey('o1', 'd1'), [])
+  applyEvent(qc, 'o1', { type: 'device', device_id: 'd1' })
+  expect(qc.getQueryState(devicesKey('o1'))?.isInvalidated).toBe(true)
+  expect(qc.getQueryState(deviceKey('o1', 'd1'))?.isInvalidated).toBe(true)
+  expect(qc.getQueryState(pinsKey('o1', 'd1'))?.isInvalidated).toBe(false)
+})
+
 it('a panel event refreshes the panel list and open panels', () => {
   const qc = new QueryClient()
   qc.setQueryData(['panels', 'o1'], [])

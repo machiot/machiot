@@ -3,6 +3,8 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strings"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 
@@ -70,6 +72,35 @@ func createProvisioningToken(d Deps) http.Handler {
 		}
 		d.Log.Info("provisioning token created", "user_id", sess.User.ID, "board", req.Board)
 		httpserver.WriteJSON(w, http.StatusCreated, map[string]any{"token": tok.Value, "expires_at": tok.ExpiresAt})
+	})
+}
+
+// maxDeviceName bounds a device's name in bytes, as for a provisioning token's.
+const maxDeviceName = maxTokenName
+
+func renameDevice(d Deps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name string `json:"name"`
+		}
+		if !httpserver.ReadJSON(w, r, &req, 4096) {
+			return
+		}
+		name := strings.TrimSpace(req.Name)
+		if name == "" || len(name) > maxDeviceName || strings.ContainsFunc(name, unicode.IsControl) {
+			httpserver.WriteError(w, http.StatusBadRequest, "invalid_request", `body must be {"name": ...}, 1 to 100 bytes, no control characters`)
+			return
+		}
+		dev, err := d.Devices.Rename(r.Context(), session(r).User.OrgID, chi.URLParam(r, "id"), name)
+		if errors.Is(err, devices.ErrNotFound) {
+			httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such device")
+			return
+		}
+		if err != nil {
+			internal(w, d.Log, "rename device", err)
+			return
+		}
+		httpserver.WriteJSON(w, http.StatusOK, toDevice(dev))
 	})
 }
 

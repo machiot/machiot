@@ -66,6 +66,7 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodPost, Pattern: "/api/v1/updates/check", Handler: u.Require(users.Admin, users.Ready(checkUpdates(d)))},
 		{Method: http.MethodPost, Pattern: "/api/v1/updates/download", Handler: u.Require(users.Admin, users.Ready(downloadUpdate(d)))},
 		{Method: http.MethodPost, Pattern: "/api/v1/updates/install", Handler: u.Require(users.Admin, users.Ready(installUpdate(d)))},
+		{Method: http.MethodPatch, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, renameDevice(d))},
 		{Method: http.MethodDelete, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, revokeDevice(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/pins", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listPins(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}/loop", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getLoop(d))},

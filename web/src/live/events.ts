@@ -75,6 +75,11 @@ export function applyEvent(qc: QueryClient, orgId: string, e: LiveEvent): void {
       void qc.invalidateQueries({ queryKey: stage === 'done' ? deviceKey(orgId, e.device_id) : deployKey(orgId, e.device_id) })
       return
     }
+    case 'device':
+      // Renamed: refetch the list and that device, not the pins and telemetry under the same prefix.
+      void qc.invalidateQueries({ queryKey: devicesKey(orgId), exact: true })
+      void qc.invalidateQueries({ queryKey: deviceKey(orgId, e.device_id), exact: true })
+      return
     case 'panel':
       // The list and every open panel: an editor keeps its draft in state, so a refetch never drops edits.
       void qc.invalidateQueries({ queryKey: panelsKey(orgId) })
