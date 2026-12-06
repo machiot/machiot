@@ -446,6 +446,9 @@ func (s *Service) SetParam(ctx context.Context, orgID, deviceID, name string, v 
 		return Loop{}, fmt.Errorf("loops: set param: %w", err)
 	}
 	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopParamSet, SubjectID: deviceID, Detail: fmt.Sprintf("%s=%d", name, v)})
+	// The reported state, unchanged, so open panels refetch the loop and show the new value.
+	s.Live.Publish(orgID, live.Event{Type: live.TypeLoop, DeviceID: deviceID,
+		Data: live.LoopStatus{ID: l.ReportedID, State: l.ReportedState, R: l.ReportedR}})
 	return l, nil
 }
 

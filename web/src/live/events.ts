@@ -17,6 +17,8 @@ export function applyEvent(qc: QueryClient, orgId: string, e: LiveEvent): void {
   switch (e.type) {
     case 'presence': {
       const { online } = e.data as { online: boolean }
+      // Going online or offline is the device last seen; keeps an offline row's "last seen" right.
+      const last_seen = new Date().toISOString()
       const list = qc.getQueryData<Device[]>(devicesKey(orgId))
       if (list && !list.some((d) => d.id === e.device_id)) {
         // A device we have not listed yet, for example one just added. No
@@ -24,9 +26,9 @@ export function applyEvent(qc: QueryClient, orgId: string, e: LiveEvent): void {
         void qc.invalidateQueries({ queryKey: devicesKey(orgId), exact: true })
       } else {
         // An updater that returns undefined leaves an empty cache entry alone.
-        qc.setQueryData<Device[]>(devicesKey(orgId), (l) => l?.map((d) => (d.id === e.device_id ? { ...d, online } : d)))
+        qc.setQueryData<Device[]>(devicesKey(orgId), (l) => l?.map((d) => (d.id === e.device_id ? { ...d, online, last_seen } : d)))
       }
-      qc.setQueryData<Device>(deviceKey(orgId, e.device_id), (d) => d && { ...d, online })
+      qc.setQueryData<Device>(deviceKey(orgId, e.device_id), (d) => d && { ...d, online, last_seen })
       return
     }
     case 'pins':

@@ -20,6 +20,7 @@ it('presence updates the fleet and the device; an unknown device refetches the f
   applyEvent(qc, 'o1', { type: 'presence', device_id: 'd2', data: { online: true } })
   expect(qc.getQueryData<Device[]>(devicesKey('o1'))?.map((d) => d.online)).toEqual([true, true])
   expect(qc.getQueryData<Device>(deviceKey('o1', 'd2'))?.online).toBe(true)
+  expect(Date.parse(qc.getQueryData<Device[]>(devicesKey('o1'))![1].last_seen!)).toBeGreaterThan(Date.now() - 5000)
   expect(qc.getQueryState(devicesKey('o1'))?.isInvalidated).toBe(false)
 
   applyEvent(qc, 'o1', { type: 'presence', device_id: 'new', data: { online: true } })
