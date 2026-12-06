@@ -320,12 +320,15 @@ func isoCases(a *tenant) map[string]isoCase {
 		"GET /api/v1/rollouts/{id}/jobs":    {path: "/api/v1/rollouts/" + a.rollout + "/jobs", want: 404},
 		"POST /api/v1/rollouts/{id}/cancel": {path: "/api/v1/rollouts/" + a.rollout + "/cancel", want: 404},
 
-		"GET /api/v1/panels":         {path: "/api/v1/panels", want: 200},
-		"POST /api/v1/panels":        {path: "/api/v1/panels", body: `{"name":"x"}`, want: 201},
-		"PUT /api/v1/panels/order":   {path: "/api/v1/panels/order", body: `{"ids":["` + a.panel + `"]}`, want: 422},
-		"GET /api/v1/panels/{id}":    {path: "/api/v1/panels/" + a.panel, want: 404},
-		"PUT /api/v1/panels/{id}":    {path: "/api/v1/panels/" + a.panel, body: `{"name":"x","version":1,"doc":{"widgets":[]}}`, want: 404},
-		"DELETE /api/v1/panels/{id}": {path: "/api/v1/panels/" + a.panel, want: 404},
+		"GET /api/v1/panels":                          {path: "/api/v1/panels", want: 200},
+		"POST /api/v1/panels":                         {path: "/api/v1/panels", body: `{"name":"x"}`, want: 201},
+		"PUT /api/v1/panels/order":                    {path: "/api/v1/panels/order", body: `{"ids":["` + a.panel + `"]}`, want: 422},
+		"GET /api/v1/panels/{id}":                     {path: "/api/v1/panels/" + a.panel, want: 404},
+		"PUT /api/v1/panels/{id}":                     {path: "/api/v1/panels/" + a.panel, body: `{"name":"x","version":1,"doc":{"widgets":[]}}`, want: 404},
+		"DELETE /api/v1/panels/{id}":                  {path: "/api/v1/panels/" + a.panel, want: 404},
+		"GET /api/v1/panels/{id}/sharing":             {path: "/api/v1/panels/" + a.panel + "/sharing", want: 404},
+		"PUT /api/v1/panels/{id}/sharing":             {path: "/api/v1/panels/" + a.panel + "/sharing", body: `{"link":false,"display":"hidden","controls":"hidden"}`, want: 404},
+		"POST /api/v1/panels/{id}/sharing/regenerate": {path: "/api/v1/panels/" + a.panel + "/sharing/regenerate", want: 404},
 
 		// deploys are off in this config (no fwbuild.url), so Start answers 503 before the org check
 		"POST /api/v1/devices/{id}/deploys": {path: "/api/v1/devices/" + a.device + "/deploys", body: `{"recipe":{"board":"esp32-devkit","transport":"ws","features":["pins"],"log":0}}`, want: 503},

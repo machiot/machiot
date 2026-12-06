@@ -11,6 +11,7 @@ import (
 	"github.com/machiot/machiot/server/internal/orgs"
 	"github.com/machiot/machiot/server/internal/panels"
 	"github.com/machiot/machiot/server/internal/store/storetest"
+	"github.com/machiot/machiot/server/internal/users"
 )
 
 var ctx = context.Background()
@@ -157,5 +158,124 @@ func TestListOrderDelete(t *testing.T) {
 	}
 	if err := e.s.Delete(ctx, e.org, a.ID); !errors.Is(err, panels.ErrNotFound) {
 		t.Fatalf("Delete twice = %v", err)
+	}
+}
+
+func TestSharing(t *testing.T) {
+	e := setup(t)
+	e.s.PublicSharing = panels.CapFull
+	p, err := e.s.Create(ctx, e.org, "user:u1", "Greenhouse", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Save(ctx, e.org, "user:u1", p.ID, panels.Input{Name: "Greenhouse", Doc: switchOn(e.dev), Version: p.Version}); err != nil {
+		t.Fatal(err)
+	}
+	if sh, err := e.s.Sharing(ctx, e.org, p.ID); err != nil || sh.Link || sh.Display != panels.Hidden || sh.Cap != panels.CapFull {
+		t.Fatalf("fresh = %+v, %v", sh, err)
+	}
+
+	sh, err := e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Everyone})
+	if err != nil || !sh.Link || len(sh.Token) != 26 || sh.HasPassword {
+		t.Fatalf("link on = %+v, %v", sh, err)
+	}
+	got, err := e.s.ByToken(ctx, sh.Token)
+	if err != nil || got.ID != p.ID || got.OrgID != e.org || got.Epoch != 1 || len(got.Doc.Widgets) != 1 {
+		t.Fatalf("by token = %+v, %v", got, err)
+	}
+	if l, _ := e.s.List(ctx, e.org); !l[0].Public || !l[0].PublicControls {
+		t.Fatalf("summary = %+v", l[0])
+	}
+
+	pw := "correct horse battery"
+	sh, err = e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Password: &pw, Display: panels.Everyone, Controls: panels.Password})
+	if err != nil || !sh.HasPassword {
+		t.Fatalf("password = %+v, %v", sh, err)
+	}
+	got, _ = e.s.ByToken(ctx, sh.Token)
+	if ok, _ := users.VerifyPassword(got.PwHash, pw); !ok || got.Epoch != 2 || got.Controls != panels.Password {
+		t.Fatalf("after password = %+v", got)
+	}
+
+	// Same token, password untouched: the epoch stays.
+	sh, _ = e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Password, Controls: panels.Password})
+	if got, _ := e.s.ByToken(ctx, sh.Token); got.Epoch != 2 {
+		t.Fatalf("epoch after level change = %d", got.Epoch)
+	}
+
+	events, stop := e.hub.Subscribe(e.org)
+	defer stop()
+	old := sh.Token
+	sh, err = e.s.Regenerate(ctx, e.org, p.ID)
+	if err != nil || sh.Token == old || len(sh.Token) != 26 {
+		t.Fatalf("regenerate = %+v, %v", sh, err)
+	}
+	select {
+	case ev := <-events:
+		if ev.Data != (panels.Event{ID: p.ID, Op: "upsert"}) {
+			t.Fatalf("event = %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no panel event")
+	}
+	if _, err := e.s.ByToken(ctx, old); !errors.Is(err, panels.ErrNotFound) {
+		t.Fatalf("old token = %v", err)
+	}
+	if got, _ := e.s.ByToken(ctx, sh.Token); got.Epoch != 3 {
+		t.Fatalf("epoch after regenerate = %d", got.Epoch)
+	}
+
+	// The cap: view serves controls as Hidden; off serves nothing.
+	e.s.PublicSharing = panels.CapView
+	if got, _ := e.s.ByToken(ctx, sh.Token); got.Controls != panels.Hidden || got.Display != panels.Password {
+		t.Fatalf("view cap = %+v", got)
+	}
+	e.s.PublicSharing = panels.CapOff
+	if _, err := e.s.ByToken(ctx, sh.Token); !errors.Is(err, panels.ErrNotFound) {
+		t.Fatalf("off cap = %v", err)
+	}
+
+	// Link off drops the token; regenerate then refuses.
+	e.s.PublicSharing = panels.CapFull
+	sh, err = e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Display: panels.Hidden, Controls: panels.Hidden})
+	if err != nil || sh.Link || sh.Token != "" {
+		t.Fatalf("link off = %+v, %v", sh, err)
+	}
+	var se *panels.SharingError
+	if _, err := e.s.Regenerate(ctx, e.org, p.ID); !errors.As(err, &se) {
+		t.Fatalf("regenerate with link off = %v", err)
+	}
+}
+
+func TestSharingRefusals(t *testing.T) {
+	e := setup(t)
+	p, err := e.s.Create(ctx, e.org, "user:u1", "Greenhouse", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	short := "short"
+	for _, c := range []struct {
+		name string
+		cap  string
+		in   panels.SharingInput
+	}{
+		{"cap off", panels.CapOff, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Hidden}},
+		{"cap view controls", panels.CapView, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Everyone}},
+		{"bad level", panels.CapFull, panels.SharingInput{Link: true, Display: "public", Controls: panels.Hidden}},
+		{"password level, no password", panels.CapFull, panels.SharingInput{Link: true, Display: panels.Password, Controls: panels.Hidden}},
+		{"short password", panels.CapFull, panels.SharingInput{Link: true, Password: &short, Display: panels.Everyone, Controls: panels.Hidden}},
+	} {
+		e.s.PublicSharing = c.cap
+		var se *panels.SharingError
+		if _, err := e.s.SetSharing(ctx, e.org, p.ID, c.in); !errors.As(err, &se) {
+			t.Errorf("%s: err = %v, want a SharingError", c.name, err)
+		}
+	}
+	e.s.PublicSharing = panels.CapView
+	if _, err := e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Hidden}); err != nil {
+		t.Fatalf("view cap, display only: %v", err)
+	}
+	if _, err := e.s.SetSharing(ctx, e.org, "nope", panels.SharingInput{Display: panels.Hidden, Controls: panels.Hidden}); !errors.Is(err, panels.ErrNotFound) {
+		t.Fatalf("unknown panel = %v", err)
 	}
 }

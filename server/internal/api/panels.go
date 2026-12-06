@@ -105,6 +105,7 @@ func orderPanels(d Deps) http.Handler {
 func panelError(w http.ResponseWriter, d Deps, what string, err error) {
 	var errs panels.Errors
 	var c *panels.ConflictError
+	var se *panels.SharingError
 	switch {
 	case errors.As(err, &errs):
 		httpserver.WriteJSON(w, http.StatusUnprocessableEntity, map[string]any{
@@ -112,6 +113,8 @@ func panelError(w http.ResponseWriter, d Deps, what string, err error) {
 	case errors.As(err, &c):
 		httpserver.WriteJSON(w, http.StatusConflict, map[string]any{
 			"code": "version_conflict", "message": c.Error(), "details": map[string]any{"version": c.Current}})
+	case errors.As(err, &se):
+		httpserver.WriteError(w, http.StatusUnprocessableEntity, "invalid_sharing", se.Message)
 	case errors.Is(err, panels.ErrInvalid), errors.Is(err, panels.ErrBadOrder):
 		httpserver.WriteJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"code": "invalid_panel", "message": err.Error(), "details": map[string]any{"errors": []panels.Error{{Message: err.Error()}}}})
@@ -120,4 +123,47 @@ func panelError(w http.ResponseWriter, d Deps, what string, err error) {
 	default:
 		internal(w, d.Log, what, err)
 	}
+}
+
+func getSharing(d Deps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sh, err := d.Panels.Sharing(r.Context(), session(r).User.OrgID, chi.URLParam(r, "id"))
+		if err != nil {
+			panelError(w, d, "get sharing", err)
+			return
+		}
+		httpserver.WriteJSON(w, http.StatusOK, sh)
+	})
+}
+
+func putSharing(d Deps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Link     bool    `json:"link"`
+			Password *string `json:"password"`
+			Display  string  `json:"display"`
+			Controls string  `json:"controls"`
+		}
+		if !httpserver.ReadJSON(w, r, &in, 4<<10) {
+			return
+		}
+		sh, err := d.Panels.SetSharing(r.Context(), session(r).User.OrgID, chi.URLParam(r, "id"),
+			panels.SharingInput{Link: in.Link, Password: in.Password, Display: in.Display, Controls: in.Controls})
+		if err != nil {
+			panelError(w, d, "set sharing", err)
+			return
+		}
+		httpserver.WriteJSON(w, http.StatusOK, sh)
+	})
+}
+
+func regenerateLink(d Deps) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sh, err := d.Panels.Regenerate(r.Context(), session(r).User.OrgID, chi.URLParam(r, "id"))
+		if err != nil {
+			panelError(w, d, "regenerate link", err)
+			return
+		}
+		httpserver.WriteJSON(w, http.StatusOK, sh)
+	})
 }

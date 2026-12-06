@@ -95,6 +95,9 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getPanel(d))},
 		{Method: http.MethodPut, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, savePanel(d))},
 		{Method: http.MethodDelete, Pattern: "/api/v1/panels/{id}", Handler: u.Allow(users.Operator, users.ScopeDevicesWrite, deletePanel(d))},
+		{Method: http.MethodGet, Pattern: "/api/v1/panels/{id}/sharing", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, getSharing(d))},
+		{Method: http.MethodPut, Pattern: "/api/v1/panels/{id}/sharing", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, putSharing(d))},
+		{Method: http.MethodPost, Pattern: "/api/v1/panels/{id}/sharing/regenerate", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, regenerateLink(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/live", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, liveEvents(d))},
 	}
 }

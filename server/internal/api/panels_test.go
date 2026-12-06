@@ -94,3 +94,37 @@ func TestPanelsOrder(t *testing.T) {
 		t.Fatalf("partial order = %d", r.status)
 	}
 }
+
+func TestPanelSharingAdmin(t *testing.T) {
+	f := testAPI(t)
+	admin := f.token(t, users.Admin, users.ScopeDevicesRead, users.ScopeDevicesWrite)
+	op := f.token(t, users.Operator, users.ScopeDevicesRead, users.ScopeDevicesWrite)
+	id := do(t, f.srv, http.MethodPost, "/api/v1/panels", op, `{"name":"Greenhouse"}`).body["id"].(string)
+	path := "/api/v1/panels/" + id + "/sharing"
+	on := `{"link":true,"display":"everyone","controls":"hidden"}`
+
+	if r := do(t, f.srv, http.MethodPut, path, op, on); r.status != http.StatusForbidden {
+		t.Fatalf("operator put = %d", r.status)
+	}
+	if r := do(t, f.srv, http.MethodGet, path, admin, ""); r.status != http.StatusOK || r.body["link"] != false || r.body["cap"] != "off" {
+		t.Fatalf("get = %d %v", r.status, r.body)
+	}
+	if r := do(t, f.srv, http.MethodPut, path, admin, on); r.status != http.StatusUnprocessableEntity || r.body["code"] != "invalid_sharing" {
+		t.Fatalf("cap off put = %d %v", r.status, r.body)
+	}
+	f.deps.Panels.PublicSharing = "full"
+	r := do(t, f.srv, http.MethodPut, path, admin, on)
+	if r.status != http.StatusOK || r.body["link"] != true || r.body["token"] == "" || r.body["display"] != "everyone" {
+		t.Fatalf("put = %d %v", r.status, r.body)
+	}
+	tok := r.body["token"]
+	if r := do(t, f.srv, http.MethodPost, path+"/regenerate", admin, ""); r.status != http.StatusOK || r.body["token"] == tok {
+		t.Fatalf("regenerate = %d %v", r.status, r.body)
+	}
+	if r := do(t, f.srv, http.MethodGet, "/api/v1/panels/"+id, op, ""); r.body["public"] != true || r.body["public_controls"] != false {
+		t.Fatalf("panel badges = %v", r.body)
+	}
+	if r := do(t, f.srv, http.MethodGet, "/api/v1/panels/nope/sharing", admin, ""); r.status != http.StatusNotFound {
+		t.Fatalf("unknown = %d", r.status)
+	}
+}

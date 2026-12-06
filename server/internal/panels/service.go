@@ -76,6 +76,8 @@ type Service struct {
 	pool  *pgxpool.Pool
 	Audit *audit.Log // set by the app; nil in tests
 	Live  *live.Hub  // set by the app; nil in tests
+	// PublicSharing is panels.public_sharing: off, view or full. "" counts as off.
+	PublicSharing string
 }
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
