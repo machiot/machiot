@@ -20,7 +20,7 @@ DefaultDirName={autopf}\Machiot
 DefaultGroupName=Machiot
 DisableProgramGroupPage=yes
 LicenseFile={#Src}\LICENSE
-; Admin: Program Files, and the firewall rule that lets boards on the network reach port 8443.
+; Admin: Program Files, and the firewall rule that lets boards on the network reach ports 8443 (HTTPS) and 8883 (MQTTS).
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -50,7 +50,7 @@ Name: "{autodesktop}\Machiot"; Filename: "{app}\machiotd.exe"; Parameters: "--de
 
 [Run]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Machiot"""; Flags: runhidden
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Machiot"" dir=in action=allow protocol=TCP localport=8443 program=""{app}\machiotd.exe"" enable=yes"; Flags: runhidden; StatusMsg: "Allowing boards on your network to connect…"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Machiot"" dir=in action=allow protocol=TCP localport=8443,8883 program=""{app}\machiotd.exe"" enable=yes"; Flags: runhidden; StatusMsg: "Allowing boards on your network to connect…"
 Filename: "{app}\machiotd.exe"; Parameters: "--desktop serve"; Description: "Start Machiot now"; Flags: postinstall nowait skipifsilent runasoriginaluser
 
 [UninstallRun]
