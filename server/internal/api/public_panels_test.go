@@ -468,6 +468,54 @@ func TestPublicActParamAuditActor(t *testing.T) {
 	}
 }
 
+// On a loop build, a control on a pin the loop reads presses it (loop.force); other pins are written.
+func TestPublicActPressesLoopInput(t *testing.T) {
+	f := testAPI(t)
+	dev := f.device(t, "tank")
+	g, err := loops.ParseGraph([]byte(loopGraph)) // DIN 4 drives DOUT 2
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.deps.Loops.Save(ctx, f.org, dev, g, "user:t"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.deps.Devices.MarkOnline(ctx, f.org, dev, "1.0.0", 1, []string{"ota", "telem", "loop"}); err != nil {
+		t.Fatal(err)
+	}
+	outputs(t, f, dev)
+	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Display: panels.Everyone, Controls: panels.Everyone})
+	act := func(wid, body string) reply {
+		r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/widgets/"+wid+"/act", "", body)
+		return r
+	}
+	if r := act("s", `{"value":1}`); r.status != http.StatusOK || len(r.body["failed"].([]any)) != 0 {
+		t.Fatalf("switch on loop input = %d %v", r.status, r.body)
+	}
+	if r := act("s", `{"value":0}`); r.status != http.StatusOK || len(r.body["failed"].([]any)) != 0 {
+		t.Fatalf("switch off = %d %v", r.status, r.body)
+	}
+	cmds, err := f.deps.Commands.List(ctx, f.org, dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, c := range cmds {
+		if c.Name == "loop.force" {
+			got = append(got, strings.ReplaceAll(string(c.Args), " ", ""))
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("loop.force commands = %q", got)
+	}
+	if evs := auditKinds(t, f, audit.LoopInputForced); len(evs) != 2 {
+		t.Fatalf("loop_input_forced = %+v", evs)
+	}
+	// Pin 5 is not a loop input: the button falls through to pin.write, which a loop build refuses.
+	if r := act("b", `{}`); r.status != http.StatusOK || len(r.body["failed"].([]any)) != 1 {
+		t.Fatalf("button on a non-input pin = %d %v", r.status, r.body)
+	}
+}
+
 // The page and unlock share the per-IP read budget with live and series.
 func TestPublicPageRateLimited(t *testing.T) {
 	f := testAPI(t)
