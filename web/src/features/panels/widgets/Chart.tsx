@@ -7,7 +7,7 @@ import { useTargetStatus } from '../useTargetStatus'
 import { WidgetFrame } from '../WidgetFrame'
 import { opt, type WidgetProps } from './types'
 
-const ranges: Record<string, number> = { '15m': 900, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800 }
+export const ranges: Record<string, number> = { '15m': 900, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800 }
 
 /** Chart reuses LineChart and seriesQuery, one query per target. */
 export function Chart({ widget }: WidgetProps) {

@@ -1,8 +1,9 @@
 import { createRoute } from '@tanstack/react-router'
 import { panelQuery } from '@/api/panels'
-import { authedRoute } from '@/app/root'
+import { authedRoute, rootRoute } from '@/app/root'
 import { loaderOrgId } from '@/app/session'
 import { PanelPage } from './PanelPage'
+import { PublicPanelPage } from './PublicPanelPage'
 
 export const panelRoute = createRoute({
   getParentRoute: () => authedRoute,
@@ -15,5 +16,14 @@ export const panelRoute = createRoute({
   },
   component: function PanelRoute() {
     return <PanelPage id={panelRoute.useParams().id} edit={!!panelRoute.useSearch().edit} />
+  },
+})
+
+/** publicPanelRoute is outside the signed-in layout: a visitor needs no account. */
+export const publicPanelRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'p/$token',
+  component: function PublicPanelRoute() {
+    return <PublicPanelPage token={publicPanelRoute.useParams().token} />
   },
 })

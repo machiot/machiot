@@ -12,7 +12,7 @@ import { addDeviceRoute } from '@/features/provisioning/routes'
 import { firmwareRoute, otaRoute, rolloutRoute } from '@/features/ota/routes'
 import { tokensRoute, usersRoute } from '@/features/users/routes'
 import { securityRoute, settingsRoute } from '@/features/settings/routes'
-import { panelRoute } from '@/features/panels/routes'
+import { panelRoute, publicPanelRoute } from '@/features/panels/routes'
 import { extensionRoutes } from '@/extensions'
 import { authedRoute, rootRoute } from './root'
 
@@ -40,7 +40,7 @@ const authedChildren = [
   deviceRoute.addChildren([deviceIndexRoute, pinsRoute, i2cRoute, loopRoute, firmwareTabRoute, healthRoute, chartsRoute, commandsRoute, ...movedRoutes]),
 ]
 
-export const routeTree = rootRoute.addChildren([loginRoute, authedRoute.addChildren(authedChildren)])
+export const routeTree = rootRoute.addChildren([loginRoute, publicPanelRoute, authedRoute.addChildren(authedChildren)])
 
 /** buildRouteTree adds the registered extension routes under authedRoute. */
 export function buildRouteTree(): typeof routeTree {

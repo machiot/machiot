@@ -9,7 +9,8 @@ export function createApp(history?: RouterHistory) {
   const on401 = (err: unknown) => {
     if (!(err instanceof ApiError) || err.status !== 401 || err.code === 'invalid_credentials') return
     const { pathname, href } = router.state.location
-    if (pathname === '/login') return
+    // Public panel pages have no session; a 401 there (wrong_password) is the page's own to show.
+    if (pathname === '/login' || pathname.startsWith('/p/')) return
     void router.navigate({ to: '/login', search: { redirect: href } }).then(() => queryClient.clear())
   }
   const queryClient = new QueryClient({
