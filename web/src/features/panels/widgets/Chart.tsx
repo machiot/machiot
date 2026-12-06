@@ -2,6 +2,7 @@ import { useQueries } from '@tanstack/react-query'
 import { seriesQuery } from '@/api/telemetry'
 import { useOrgId } from '@/app/session'
 import { LineChart } from '@/components/LineChart'
+import { useNow } from '../useNow'
 import { useLabels } from '../useTargetData'
 import { useTargetStatus } from '../useTargetStatus'
 import { WidgetFrame } from '../WidgetFrame'
@@ -20,7 +21,8 @@ export function Chart({ widget }: WidgetProps) {
   })
   // One series per target, named by its label so two devices' "temp" stay apart; key stays for unit and format.
   const series = res.flatMap((r, i) => (r.data ?? []).map((x) => ({ ...x, name: labels[i] })))
-  const now = Date.now()
+  // The window slides on its own, also while a device sends nothing.
+  const now = useNow(15_000)
   return (
     <WidgetFrame widget={widget} status={{ ...s, labels }}>
       <LineChart label={widget.title || 'Chart'} series={series} from={now - range * 1000} to={now} />

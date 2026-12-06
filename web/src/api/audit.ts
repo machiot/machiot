@@ -28,6 +28,7 @@ export const eventLabels: Record<string, string> = {
   token_revoked: 'API token revoked',
   device_provisioned: 'Device added',
   device_revoked: 'Device revoked',
+  device_renamed: 'Device renamed',
   user_added: 'User added',
   role_changed: 'Role changed',
   user_deleted: 'User deleted',

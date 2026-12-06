@@ -66,6 +66,7 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | `GET /api/v1/device-setup` | Admin, `devices:write` | `200 {"server_url", "ca"}`: what the USB flasher gives a device. `ca` is `server.tls.device_ca_file` as base64 DER, or empty for the firmware's built-in CA |
 | `GET /api/v1/wifi-networks` | Admin, `devices:write` | `200 {"networks": [...]}`: Wi-Fi names this computer sees (`netsh` on Windows, `nmcli` on Linux), offered in the USB flasher's Wi-Fi name field. Desktop mode only (`server.local_addr` set); otherwise, or when the scan fails, empty |
 | `GET /api/v1/firmware-images/{board}` | Admin, `devices:write` | The board's full flash image (offset 0). When deploys work (fwbuild and a build key), fwbuild builds the standard recipe accepting the build key, so the device takes deploys; cached per version in `ota.storage_dir/factory`, and the first build takes minutes. Otherwise the latest `firmware/v*` release, downloaded from GitHub once and cached there; offline, the newest cached one. `X-Firmware-Version` names it. `502 firmware_unavailable` when neither works or the build fails |
+| `PATCH /api/v1/devices/{id}` | Admin, `devices:write` | `{"name"}`, trimmed, 1 to 100 bytes, no control characters → `200 Device`; 400 `invalid_request` |
 | `DELETE /api/v1/devices/{id}` | Admin, `devices:write` | `204`. The device is disconnected and can never connect again |
 
 `Device`: `{"id", "name", "board", "fw_version", "status", "online", "last_seen", "created_at", "caps"}`. `caps` lists the features from the device's hello. `status` is `active` or `revoked`; `last_seen` is `null` until the first connection.
@@ -261,8 +262,9 @@ At most `ota.max_concurrent` devices of an organisation update at once; the rest
 | `telemetry` | `{"ts", "values"}` | A device sends a telem message | appends to the device's charts |
 | `alert` | an `Alert` (see Alerts) | An alert is raised, or acknowledged | adds the alert, or marks it acknowledged |
 | `ota` | an `OtaJob` | A job is sent or ends | updates the rollout's row |
-| `loop` | `{"id", "state", "r"}` | A device reports its loop state | updates the loop's state |
+| `loop` | `{"id", "state", "r"}`, or none for a param change | A device reports its loop state, or a param is set | updates the loop's state; refetches the loop |
 | `deploy` | `{"id", "stage", "version", "error"}` | A deploy changes stage | updates the deploy's row |
+| `device` | none | A device is renamed | refetches the device and the fleet list |
 | `panel` | `{"id", "op"}`, `op` is `upsert`, `delete` or `order` | A panel is saved, deleted or reordered | refetches the panel and the sidebar list |
 | `stats` | like `telemetry` | A device sends a task and memory report | updates the device's stats; followers only |
 

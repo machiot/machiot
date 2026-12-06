@@ -28,6 +28,7 @@ const (
 	TokenRevoked         = "token_revoked"
 	DeviceProvisioned    = "device_provisioned"
 	DeviceRevoked        = "device_revoked"
+	DeviceRenamed        = "device_renamed"
 	UserAdded            = "user_added"
 	RoleChanged          = "role_changed"
 	UserDeleted          = "user_deleted"

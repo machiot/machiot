@@ -202,6 +202,7 @@ func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (
 		return Panel{}, err
 	}
 	var p Panel
+	hid := false
 	err = store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		cur, err := scan(tx.QueryRow(ctx, `SELECT `+cols+` FROM panels WHERE id = $1 AND org_id = $2 FOR UPDATE`, id, orgID))
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -220,6 +221,15 @@ func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (
 		if len(errs) > 0 {
 			return errs
 		}
+		// Public controls were confirmed by an admin for the targets they listed. Any operator may save the doc,
+		// so a save that changes what the controls do hides them again until an admin re-confirms.
+		if controlsOf(cur.Doc) != controlsOf(in.Doc) {
+			tag, err := tx.Exec(ctx, `UPDATE panels SET share_controls = 'hidden' WHERE id = $1 AND org_id = $2 AND share_controls <> 'hidden'`, id, orgID)
+			if err != nil {
+				return err
+			}
+			hid = tag.RowsAffected() > 0
+		}
 		p, err = scan(tx.QueryRow(ctx, `UPDATE panels SET name = $3, icon = $4, doc = $5::jsonb,
 			version = version + 1, updated_by = $6, updated_at = now()
 			WHERE id = $1 AND org_id = $2 RETURNING `+cols, id, orgID, name, in.Icon, string(body), actor))
@@ -234,8 +244,35 @@ func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (
 		return Panel{}, fmt.Errorf("panels: save: %w", err)
 	}
 	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.PanelSaved, SubjectID: id, Detail: fmt.Sprintf("v%d", p.Version)})
+	if hid {
+		s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.PanelSharingSet, SubjectID: id, Detail: "controls hidden: control widgets changed"})
+	}
 	s.publish(orgID, id, "upsert")
 	return p, nil
+}
+
+// controlsOf is what d's control widgets do: type, targets and options by widget id, but not title or place.
+// Options go through any so jsonb's key order does not count as a change.
+func controlsOf(d Doc) string {
+	type control struct {
+		ID, Type string
+		Targets  []Target
+		Options  any
+	}
+	var cs []control
+	for _, w := range d.Widgets {
+		if Registry[w.Type].Kind != "control" {
+			continue
+		}
+		c := control{ID: w.ID, Type: w.Type, Targets: w.Targets}
+		if len(w.Options) > 0 {
+			_ = json.Unmarshal(w.Options, &c.Options)
+		}
+		cs = append(cs, c)
+	}
+	slices.SortFunc(cs, func(a, b control) int { return strings.Compare(a.ID, b.ID) })
+	b, _ := json.Marshal(cs)
+	return string(b)
 }
 
 // checkDevices names every widget whose target is neither an org device nor already on the panel.

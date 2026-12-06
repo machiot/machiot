@@ -164,6 +164,36 @@ func TestListOrderDelete(t *testing.T) {
 	}
 }
 
+func TestSaveHidesPublicControlsWhenTheyChange(t *testing.T) {
+	e := setup(t)
+	e.s.PublicSharing = panels.CapFull
+	p, _ := e.s.Create(ctx, e.org, "user:u1", "Greenhouse", "")
+	p, err := e.s.Save(ctx, e.org, "user:u1", p.ID, panels.Input{Name: "Greenhouse", Doc: switchOn(e.dev), Version: p.Version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Everyone}); err != nil {
+		t.Fatal(err)
+	}
+	// Moving and retitling a control keeps the confirmed targets.
+	moved := switchOn(e.dev)
+	moved.Widgets[0].Title, moved.Widgets[0].Layout.X = "Main pump", 3
+	if p, err = e.s.Save(ctx, e.org, "user:u1", p.ID, panels.Input{Name: "Greenhouse", Doc: moved, Version: p.Version}); err != nil {
+		t.Fatal(err)
+	}
+	if sh, _ := e.s.Sharing(ctx, e.org, p.ID); sh.Controls != panels.Everyone {
+		t.Fatalf("after a move, controls = %q, want everyone", sh.Controls)
+	}
+	// A new target was never confirmed: controls go hidden, display stays.
+	moved.Widgets[0].Targets[0].Pin = pin(5)
+	if _, err = e.s.Save(ctx, e.org, "user:u1", p.ID, panels.Input{Name: "Greenhouse", Doc: moved, Version: p.Version}); err != nil {
+		t.Fatal(err)
+	}
+	if sh, _ := e.s.Sharing(ctx, e.org, p.ID); sh.Controls != panels.Hidden || sh.Display != panels.Everyone || !sh.Link {
+		t.Fatalf("after a retarget, sharing = %+v, want controls hidden", sh)
+	}
+}
+
 func TestSharing(t *testing.T) {
 	e := setup(t)
 	e.s.PublicSharing = panels.CapFull

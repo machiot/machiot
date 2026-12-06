@@ -25,6 +25,11 @@ export const deviceQuery = (orgId: string, id: string) =>
     queryFn: async (): Promise<Device> => unwrap(await api.GET('/api/v1/devices/{id}', { params: { path: { id } } })),
   })
 
+/** renameDevice sets a device's display name (admin): 1 to 100 bytes after trimming. */
+export async function renameDevice(id: string, name: string): Promise<Device> {
+  return unwrap(await api.PATCH('/api/v1/devices/{id}', { params: { path: { id } }, body: { name } }))
+}
+
 /** revokeDevice revokes a device for good (admin); its credentials stop working. */
 export async function revokeDevice(id: string): Promise<void> {
   unwrap(await api.DELETE('/api/v1/devices/{id}', { params: { path: { id } } }))

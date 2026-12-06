@@ -1,8 +1,10 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, Outlet } from '@tanstack/react-router'
 import { useSendCommand } from '@/api/commands'
 import { boardOf } from '@/api/boards'
-import { capsOf, deviceQuery } from '@/api/devices'
+import { capsOf, deviceKey, deviceQuery, devicesKey, renameDevice } from '@/api/devices'
+import { Input } from '@/components/ui/input'
 import { hasRole, useOrgId, useSession } from '@/app/session'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -24,11 +26,23 @@ const tabs = [
 ] as const
 
 export function DeviceLayout({ id }: { id: string }) {
-  const { data: d } = useSuspenseQuery(deviceQuery(useOrgId(), id))
+  const orgId = useOrgId()
+  const { data: d } = useSuspenseQuery(deviceQuery(orgId, id))
   const confirm = useConfirm()
   const reboot = useSendCommand(id)
   const session = useSession()
   const canReboot = hasRole(session, 'operator') && d.status !== 'revoked'
+  const canRename = hasRole(session, 'admin')
+  const [renaming, setRenaming] = useState(false)
+  const qc = useQueryClient()
+  const rename = useMutation({
+    mutationFn: (name: string) => renameDevice(id, name),
+    onSuccess: (dev) => {
+      qc.setQueryData(deviceKey(orgId, id), dev)
+      void qc.invalidateQueries({ queryKey: devicesKey(orgId), exact: true })
+      setRenaming(false)
+    },
+  })
   const caps = capsOf(d)
   const shown = tabs.filter(
     (t) =>
@@ -40,7 +54,35 @@ export function DeviceLayout({ id }: { id: string }) {
     <section className="space-y-4">
       {confirm.dialog}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="font-medium text-2xl">{d.name || d.id}</h1>
+        {renaming ? (
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const name = new FormData(e.currentTarget).get('name')?.toString().trim() ?? ''
+              if (name === d.name) setRenaming(false)
+              else rename.mutate(name)
+            }}
+          >
+            <Input
+              name="name"
+              aria-label="Device name"
+              defaultValue={d.name}
+              required
+              maxLength={100}
+              autoFocus
+              onKeyDown={(e) => e.key === 'Escape' && setRenaming(false)}
+              className="w-64"
+            />
+            <Button size="sm" type="submit" disabled={rename.isPending}>Save</Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setRenaming(false)}>Cancel</Button>
+          </form>
+        ) : (
+          <h1 className="font-medium text-2xl">{d.name || d.id}</h1>
+        )}
+        {canRename && !renaming && (
+          <Button size="sm" variant="ghost" onClick={() => { rename.reset(); setRenaming(true) }}>Rename</Button>
+        )}
         <Presence device={d} />
         <p className="w-full text-muted-foreground text-sm sm:w-auto">
           {boardOf(d.board)?.name ?? d.board} · firmware {d.fw_version ? version(d.fw_version) : 'unknown'}
@@ -55,6 +97,11 @@ export function DeviceLayout({ id }: { id: string }) {
           >
             Reboot
           </Button>
+        )}
+        {rename.isError && (
+          <Alert variant="error" className="w-full">
+            <AlertDescription>{rename.error.message}</AlertDescription>
+          </Alert>
         )}
         {reboot.isError && (
           <Alert variant="error" className="w-full">

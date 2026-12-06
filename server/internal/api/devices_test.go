@@ -59,6 +59,25 @@ func TestDeviceRoutes(t *testing.T) {
 		}
 	}
 
+	// Rename: admin only; the name is trimmed, bounded and recorded.
+	if res := do(t, f.srv, "PATCH", "/api/v1/devices/"+id, viewer, `{"name":"Pump"}`); res.status != http.StatusForbidden {
+		t.Fatalf("viewer rename: %d, want 403", res.status)
+	}
+	if res := do(t, f.srv, "PATCH", "/api/v1/devices/"+id, admin, `{"name":"  Pump  "}`); res.status != http.StatusOK || res.body["name"] != "Pump" {
+		t.Fatalf("rename: %d %v", res.status, res.body)
+	}
+	if res := do(t, f.srv, "GET", "/api/v1/devices/"+id, viewer, ""); res.body["name"] != "Pump" {
+		t.Fatalf("after rename: %v", res.body)
+	}
+	for _, body := range []string{`{}`, `{"name":"   "}`, `{"name":"a\nb"}`, fmt.Sprintf(`{"name":"%s"}`, strings.Repeat("n", 101))} {
+		if res := do(t, f.srv, "PATCH", "/api/v1/devices/"+id, admin, body); res.status != http.StatusBadRequest {
+			t.Fatalf("rename body %.40s: %d, want 400", body, res.status)
+		}
+	}
+	if res := do(t, f.srv, "PATCH", "/api/v1/devices/01NOSUCHDEVICE0000000000000", admin, `{"name":"x"}`); res.status != http.StatusNotFound {
+		t.Fatalf("rename missing: %d, want 404", res.status)
+	}
+
 	// Revoke: admin only; afterwards the device is listed as revoked.
 	if res := do(t, f.srv, "DELETE", "/api/v1/devices/"+id, viewer, ""); res.status != http.StatusForbidden {
 		t.Fatalf("viewer revoke: %d, want 403", res.status)
