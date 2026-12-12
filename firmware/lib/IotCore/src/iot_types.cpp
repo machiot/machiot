@@ -26,6 +26,7 @@ bool parseMsgType(const char* s, MsgType& out) {
         return false;
     }
     for (const TypeName& tn : kTypeNames) {
+        // cppcheck-suppress useStlAlgorithm // bounded 8-entry table, find_if would need a lambda
         if (strcmp(tn.name, s) == 0) {
             out = tn.type;
             return true;
@@ -36,6 +37,7 @@ bool parseMsgType(const char* s, MsgType& out) {
 
 const char* toString(MsgType t) {
     for (const TypeName& tn : kTypeNames) {
+        // cppcheck-suppress useStlAlgorithm // bounded 8-entry table, find_if would need a lambda
         if (tn.type == t) {
             return tn.name;
         }

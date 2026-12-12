@@ -81,6 +81,7 @@ Result parseUrl(const char* url, Url& out) {
     }
     const SchemeInfo* s = nullptr;
     for (const SchemeInfo& k : kSchemes) {
+        // cppcheck-suppress useStlAlgorithm // bounded 2-entry table, find_if would need a lambda
         if (strncmp(url, k.prefix, k.len) == 0) {
             s = &k;
             break;
@@ -177,6 +178,7 @@ bool uplinkType(const char* data, size_t len, char (&out)[8]) {
     constexpr size_t kKeyLen = sizeof kKey - 1;
     out[0] = '\0';
     const size_t end = len < kTypeWindow ? len : kTypeWindow;
+    // cppcheck-suppress knownConditionTrueFalse // false positive: len 64 gives end 64 and i 0 passes
     for (size_t i = 0; i + kKeyLen < end; ++i) {
         if (memcmp(data + i, kKey, kKeyLen) != 0) {
             continue;

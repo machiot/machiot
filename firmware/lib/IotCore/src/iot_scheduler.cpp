@@ -100,7 +100,9 @@ void Scheduler::run(Task& t, uint32_t nowMs) {
     ++t.n;
     t.sumUs += us;
     busyUs_ += us;
+    // cppcheck-suppress unsignedLessThanZero // false positive: cppcheck reads clock() - startUs as 0
     t.maxUs = us > t.maxUs ? us : t.maxUs;
+    // cppcheck-suppress unsignedLessThanZero // same false positive
     if (t.budgetUs != 0U && us > t.budgetUs) {
         ++t.ovr;
     }

@@ -170,8 +170,13 @@ func TestI2CTextRoute(t *testing.T) {
 		t.Fatalf("esp8266 text: %d %v", res.status, res.body)
 	}
 	ops := textOps(t, res)
-	if len(ops) != 2 || !ssd1306.IsInit(ops[0][0]) || !ssd1306.IsInit(ops[1][0]) {
-		t.Fatalf("esp8266 text: %d commands, want 2 each starting with init", len(ops))
+	if len(ops) != 4 {
+		t.Fatalf("esp8266 text: %d commands, want 4 (max_envelope 1024)", len(ops))
+	}
+	for i, o := range ops {
+		if !ssd1306.IsInit(o[0]) {
+			t.Fatalf("esp8266 text: command %d does not start with init", i)
+		}
 	}
 
 	if res := do(t, f.srv, "POST", base+"/devices", operator, `{"addr":39,"driver":"hd44780"}`); res.status != http.StatusCreated {
