@@ -10,6 +10,12 @@ namespace iot {
 
 constexpr size_t kMaxAuth = 7 + kIdLen + 1 + kMaxSecret;
 
+#define IOT_HTTP_STR2(x) #x
+#define IOT_HTTP_STR(x) IOT_HTTP_STR2(x)
+// max= asks the server for no more downlinks per response than the inbox holds; the rest stay queued on the server.
+constexpr const char* kMessagesPath = "/messages?max=" IOT_HTTP_STR(IOT_INBOX_SLOTS);
+constexpr const char* kCommandsPath = "/commands?wait=0&max=" IOT_HTTP_STR(IOT_INBOX_SLOTS);
+
 [[nodiscard]] Result endpointUrl(const char* base, const char* suffix, char (&out)[kMaxUrl + 1]);
 
 class ArraySplitter {

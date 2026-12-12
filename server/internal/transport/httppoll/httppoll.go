@@ -102,6 +102,10 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	limit, ok := maxParam(w, r)
+	if !ok {
+		return
+	}
 	var raw []json.RawMessage
 	if !httpserver.DecodeJSON(w, r, &raw, int64(s.o.MaxBatch*(s.o.MaxBytes+1)+2)) {
 		return
@@ -137,7 +141,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusConflict, "session_closed", ss.closedReason())
 		return
 	}
-	httpserver.WriteJSON(w, http.StatusOK, s.encode(ss.drain()))
+	httpserver.WriteJSON(w, http.StatusOK, s.encode(ss.drain(limit)))
 }
 
 func (s *Server) commands(w http.ResponseWriter, r *http.Request) {
@@ -155,12 +159,16 @@ func (s *Server) commands(w http.ResponseWriter, r *http.Request) {
 		}
 		wait = time.Duration(n) * time.Second
 	}
+	limit, ok := maxParam(w, r)
+	if !ok {
+		return
+	}
 	ss := s.current(d.ID)
 	if ss == nil {
 		httpserver.WriteError(w, http.StatusConflict, "hello_required", "start the session with a hello")
 		return
 	}
-	out, err := ss.poll(r.Context(), wait)
+	out, err := ss.poll(r.Context(), wait, limit)
 	switch {
 	case errors.Is(err, errBusy):
 		httpserver.WriteError(w, http.StatusTooManyRequests, "rate_limited", "at most 2 polls at a time per device")
@@ -172,6 +180,21 @@ func (s *Server) commands(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpserver.WriteJSON(w, http.StatusOK, s.encode(out))
 	}
+}
+
+// maxParam reads the optional max query parameter: the most downlinks the device wants in one response, so a device
+// with room for one message does not drop the rest. 0 means no limit.
+func maxParam(w http.ResponseWriter, r *http.Request) (int, bool) {
+	q := r.URL.Query().Get("max")
+	if q == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(q)
+	if err != nil || n < 1 || n > maxOutbox {
+		httpserver.WriteError(w, http.StatusBadRequest, "invalid_max", "max must be a whole number from 1 to "+strconv.Itoa(maxOutbox))
+		return 0, false
+	}
+	return n, true
 }
 
 func (s *Server) encode(es []msg.Envelope) []json.RawMessage {
@@ -388,15 +411,25 @@ func (ss *session) touch() {
 	ss.last = time.Now()
 }
 
-func (ss *session) drain() []msg.Envelope {
+func (ss *session) drain(limit int) []msg.Envelope {
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
-	out := ss.out
-	ss.out = nil
+	return ss.takeLocked(limit)
+}
+
+// takeLocked removes and returns up to limit queued downlinks (all of them when limit is 0); the rest stay queued.
+func (ss *session) takeLocked(limit int) []msg.Envelope {
+	if limit <= 0 || limit >= len(ss.out) {
+		out := ss.out
+		ss.out = nil
+		return out
+	}
+	out := append([]msg.Envelope(nil), ss.out[:limit]...)
+	ss.out = append(ss.out[:0], ss.out[limit:]...)
 	return out
 }
 
-func (ss *session) poll(ctx context.Context, wait time.Duration) ([]msg.Envelope, error) {
+func (ss *session) poll(ctx context.Context, wait time.Duration, limit int) ([]msg.Envelope, error) {
 	ss.mu.Lock()
 	if ss.busy >= maxPolls {
 		ss.mu.Unlock()
@@ -415,8 +448,7 @@ func (ss *session) poll(ctx context.Context, wait time.Duration) ([]msg.Envelope
 	for {
 		ss.mu.Lock()
 		if len(ss.out) > 0 {
-			out := ss.out
-			ss.out = nil
+			out := ss.takeLocked(limit)
 			ss.mu.Unlock()
 			return out, nil
 		}
