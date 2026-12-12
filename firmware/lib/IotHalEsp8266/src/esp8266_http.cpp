@@ -33,8 +33,8 @@ Result Http::begin(const Credentials& c, const char* caPem, Deliver deliver, voi
     IOT_ASSERT(deliver != nullptr);
     Url u{};
     if (deliver == nullptr || checkCredentials(c) != Result::Ok ||
-        parseUrl(c.url, u) != Result::Ok || endpointUrl(c.url, "/messages", msgs_) != Result::Ok ||
-        endpointUrl(c.url, "/commands?wait=0", cmds_) != Result::Ok) {
+        parseUrl(c.url, u) != Result::Ok || endpointUrl(c.url, kMessagesPath, msgs_) != Result::Ok ||
+        endpointUrl(c.url, kCommandsPath, cmds_) != Result::Ok) {
         return Result::Invalid;
     }
     const int n = snprintf(auth_, sizeof auth_, "Device %s:%s", c.deviceId, c.secret);

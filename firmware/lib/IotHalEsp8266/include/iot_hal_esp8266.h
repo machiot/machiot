@@ -130,6 +130,7 @@ public:
 private:
     struct OwnedClient : WebSocketsClient {
         explicit OwnedClient(Ws* o) : owner(o) {}
+        void loop();
         void runCbEvent(WStype_t type, uint8_t* payload, size_t length) override;
         Ws* owner;
     };
