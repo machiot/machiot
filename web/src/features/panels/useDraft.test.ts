@@ -16,7 +16,7 @@ it('adds at the first free place, edits, duplicates, sizes and tracks dirty', ()
   act(() => result.current.size('w2', 'Wide'))
   expect(result.current.draft.doc.widgets[1].layout.w).toBe(12)
   act(() => result.current.move('w2', 1, 0))
-  expect(result.current.draft.doc.widgets[1].layout.x).toBe(0) // wide cannot move right
+  expect(result.current.draft.doc.widgets[1].layout.x).toBe(0)
   act(() => result.current.duplicate('w1'))
   expect(result.current.draft.doc.widgets.map((w) => w.id)).toEqual(['w1', 'w2', 'w3'])
   act(() => result.current.remove('w3'))

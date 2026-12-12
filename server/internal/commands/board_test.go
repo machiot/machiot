@@ -14,14 +14,13 @@ import (
 
 func esp32(t *testing.T) profiles.Profile {
 	t.Helper()
-	p, err := profiles.Load("esp32-devkit") // i2c on 21/22, max_xfer 128, max_envelope 4096
+	p, err := profiles.Load("esp32-devkit")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return p
 }
 
-// xferArgs is an i2c.xfer at 0x3C with one write op of n bytes.
 func xferArgs(n int) string {
 	return `{"a":60,"ops":[{"w":"` + strings.Repeat("ab", n) + `"}]}`
 }

@@ -18,7 +18,6 @@ function Dot({ t, label }: { t: PanelTarget; label: string }) {
   )
 }
 
-/** Single is the one-source layout: a large LED centred, its source under it. */
 function Single({ t, label }: { t: PanelTarget; label: string }) {
   const on = (useTargetData(t).value ?? 0) > 0
   return (

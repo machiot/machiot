@@ -38,8 +38,6 @@ func TestI2CBusDecodeIsStrict(t *testing.T) {
 	if s.I2C == nil || !reflect.DeepEqual(*s.I2C, I2CBus{SDA: 21, SCL: 22, HZ: 100000}) {
 		t.Fatalf("I2C = %+v", s.I2C)
 	}
-	// StrictUnmarshal drops keys that differ only in case (protocol §2), so
-	// "SDA" is not read as "sda".
 	var odd State
 	if err := json.Unmarshal([]byte(`{"pins":[],"config":{},"i2c":{"SDA":21,"scl":22,"hz":100000}}`), &odd); err != nil {
 		t.Fatal(err)
@@ -138,7 +136,7 @@ func TestCheckJobs(t *testing.T) {
 	list := func(jobs ...string) string { return "[" + strings.Join(jobs, ",") + "]" }
 	ads := `[{"w":"01C3E3"},{"d":2},{"w":"00"},{"r":2}]`
 	read := `[{"r":2}]`
-	w64 := "[" + strings.Repeat(`{"w":"0102030405060708"},`, 7) + `{"w":"0102030405060708"}]` // 64 write bytes
+	w64 := "[" + strings.Repeat(`{"w":"0102030405060708"},`, 7) + `{"w":"0102030405060708"}]`
 	tests := []struct {
 		name, jobs string
 		want       Reason

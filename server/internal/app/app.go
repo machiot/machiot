@@ -1,5 +1,3 @@
-// Package app composes the Community edition from its Fx modules
-// (docs/editions.md). The SaaS edition composes these plus its own.
 package app
 
 import (
@@ -37,7 +35,6 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// Options returns the Fx options for the Community edition.
 func Options(cfg config.Config) fx.Option {
 	cfg, devListener := withDevListener(cfg)
 	return fx.Options(
@@ -61,15 +58,14 @@ func Options(cfg config.Config) fx.Option {
 		alerts.Module,
 		ota.Module,
 		loops.Module,
-		fwbuild.Module, // before deploys: deploys calls it
+		fwbuild.Module,
 		deploys.Module,
 		panels.Module,
-		// The services publish to the one hub that the live socket reads.
 		fx.Invoke(func(h *live.Hub, d *devices.Service, p *pins.Service, c *commands.Service, t *telemetry.Service, a *alerts.Service, r *ota.Rollouts, l *loops.Service, dp *deploys.Service, pn *panels.Service) {
 			d.Live, p.Live, c.Live, t.Events, a.Events, r.Live, l.Live, l.Alerts = h, h, h, h, h, h, h, a
 			dp.Live, pn.Live = h, h
 		}),
-		gateway.Module, // before every transport: its hook starts first and stops last
+		gateway.Module,
 		metrics.Module,
 		mqtt.Module,
 		ws.Module,
@@ -86,7 +82,7 @@ func Options(cfg config.Config) fx.Option {
 
 func newLogger(cfg config.Config) *slog.Logger {
 	var level slog.Level
-	_ = level.UnmarshalText([]byte(cfg.Log.Level)) // validated by config
+	_ = level.UnmarshalText([]byte(cfg.Log.Level))
 	opts := &slog.HandlerOptions{Level: level}
 	if cfg.Log.Format == "text" {
 		return slog.New(slog.NewTextHandler(os.Stderr, opts))
@@ -94,13 +90,8 @@ func newLogger(cfg config.Config) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stderr, opts))
 }
 
-// devPlainAddr is the plaintext MQTT listener dev_mode falls back to, so
-// `machiotd serve --dev` works without MQTT keys. Loopback only.
 const devPlainAddr = "127.0.0.1:1883"
 
-// withDevListener defaults transport.mqtt.plain_addr to devPlainAddr, and
-// reports true, when dev_mode is on, MQTT is enabled and neither server.tls
-// nor plain_addr is set. Outside dev_mode the broker fails with "no listener".
 func withDevListener(cfg config.Config) (config.Config, bool) {
 	m := cfg.Transport.MQTT
 	tls := cfg.Server.TLS.CertFile != "" || cfg.Server.TLS.KeyFile != ""

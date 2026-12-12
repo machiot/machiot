@@ -48,7 +48,6 @@ it('shows vitals, tasks, events and charts live on one page', async () => {
   )
   expect(await within(row).findByRole('cell', { name: '500 µs' })).toBeInTheDocument()
 
-  // esp32-devkit bounds sample_inputs to 5–1000 ms.
   const period = within(row).getByLabelText('Period of Sample inputs (ms)')
   await user.type(period, '2000')
   await user.click(within(row).getByRole('button', { name: 'Set' }))

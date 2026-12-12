@@ -15,7 +15,7 @@ func TestI2CDeviceRoutes(t *testing.T) {
 	f := testAPI(t)
 	viewer := f.token(t, users.Viewer, users.ScopeDevicesRead)
 	operator := f.token(t, users.Operator, users.ScopeDevicesRead, users.ScopeCommandsWrite)
-	id := f.device(t, "lab-1") // esp32-devkit, which has the i2c cap
+	id := f.device(t, "lab-1")
 	path := "/api/v1/devices/" + id + "/i2c/devices"
 	const missing = "/api/v1/devices/01NOSUCHDEVICE0000000000000/i2c/devices"
 	list := func() []any {
@@ -43,7 +43,6 @@ func TestI2CDeviceRoutes(t *testing.T) {
 		t.Fatalf("unknown field: %d, want 400", res.status)
 	}
 
-	// The bus is off: attaching does not need it.
 	res := do(t, f.srv, "POST", path, operator, `{"addr":60,"driver":"ssd1306"}`)
 	if res.status != http.StatusCreated || res.body["addr"] != 60.0 || res.body["driver"] != "ssd1306" ||
 		res.body["inited"] != false || res.body["created_at"] == nil {
@@ -82,8 +81,6 @@ func TestI2CDeviceRoutes(t *testing.T) {
 	}
 }
 
-// textOps returns the ops of each command in a text reply, checking that each
-// is an i2c.xfer to 60.
 func textOps(t *testing.T, res reply) [][]msg.I2COp {
 	t.Helper()
 	raw, _ := json.Marshal(res.body["commands"])
@@ -111,7 +108,7 @@ func TestI2CTextRoute(t *testing.T) {
 	f := testAPI(t)
 	viewer := f.token(t, users.Viewer, users.ScopeDevicesRead)
 	operator := f.token(t, users.Operator, users.ScopeDevicesRead, users.ScopeCommandsWrite)
-	id := f.device(t, "lab-1") // esp32-devkit: bus 21/22, max_envelope 4096
+	id := f.device(t, "lab-1")
 	base := "/api/v1/devices/" + id + "/i2c"
 	text := base + "/devices/60/text"
 	const missing = "/api/v1/devices/01NOSUCHDEVICE0000000000000/i2c/devices/60/text"
@@ -143,7 +140,6 @@ func TestI2CTextRoute(t *testing.T) {
 		}
 	}
 
-	// Nothing has acked yet, so every text still starts with the init write.
 	for _, body := range []string{`{"lines":["hello","world"]}`, `{}`} {
 		res := do(t, f.srv, "POST", text, operator, body)
 		if res.status != http.StatusCreated {
@@ -154,7 +150,6 @@ func TestI2CTextRoute(t *testing.T) {
 		}
 	}
 
-	// The ESP8266's max_envelope (2048) splits a frame in two, each with init.
 	tok, err := f.deps.Devices.CreateToken(ctx, f.org, "esp8266-nodemcu", "lab-2")
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +174,6 @@ func TestI2CTextRoute(t *testing.T) {
 		t.Fatalf("esp8266 text: %d commands, want 2 each starting with init", len(ops))
 	}
 
-	// An LCD at 0x27: a full 20×4 text is one command, within the ESP8266's envelope.
 	if res := do(t, f.srv, "POST", base+"/devices", operator, `{"addr":39,"driver":"hd44780"}`); res.status != http.StatusCreated {
 		t.Fatalf("lcd attach: %d %v", res.status, res.body)
 	}
@@ -187,7 +181,6 @@ func TestI2CTextRoute(t *testing.T) {
 	if res := do(t, f.srv, "POST", base+"/devices/39/text", operator, full); res.status != http.StatusCreated || len(res.body["commands"].([]any)) != 1 {
 		t.Fatalf("lcd text: %d %v, want 201 with one command", res.status, res.body)
 	}
-	// Not inited yet, and a clear always re-inits: both start with the init write.
 	for _, body := range []string{`{"lines":["hi"],"backlight":false}`, `{"lines":[]}`} {
 		res := do(t, f.srv, "POST", base+"/devices/39/text", operator, body)
 		raw, _ := json.Marshal(res.body["commands"])
@@ -198,14 +191,12 @@ func TestI2CTextRoute(t *testing.T) {
 			t.Fatalf("lcd text %s: %d %v, want one command starting with init", body, res.status, res.body)
 		}
 	}
-	// An ADC is no display.
 	if res := do(t, f.srv, "POST", base+"/devices", operator, `{"addr":72,"driver":"ads1115"}`); res.status != http.StatusCreated {
 		t.Fatalf("adc attach: %d %v", res.status, res.body)
 	}
 	if res := do(t, f.srv, "POST", base+"/devices/72/text", operator, `{"lines":["hi"]}`); res.status != http.StatusUnprocessableEntity || res.body["code"] != "invalid_text" {
 		t.Fatalf("adc text: %d %v, want 422 invalid_text", res.status, res.body)
 	}
-	// Nor are the RTC and the EEPROM.
 	for _, d := range []struct{ addr, body string }{{"104", `{"addr":104,"driver":"ds3231"}`}, {"87", `{"addr":87,"driver":"at24c32"}`}} {
 		if res := do(t, f.srv, "POST", base+"/devices", operator, d.body); res.status != http.StatusCreated {
 			t.Fatalf("attach %s: %d %v", d.body, res.status, res.body)
@@ -223,7 +214,7 @@ func TestI2CStreamRoute(t *testing.T) {
 	f := testAPI(t)
 	viewer := f.token(t, users.Viewer, users.ScopeDevicesRead)
 	operator := f.token(t, users.Operator, users.ScopeDevicesRead, users.ScopeCommandsWrite)
-	id := f.device(t, "lab-1") // esp32-devkit
+	id := f.device(t, "lab-1")
 	base := "/api/v1/devices/" + id + "/i2c"
 	for _, body := range []string{`{"addr":72,"driver":"ads1115"}`, `{"addr":73,"driver":"ads1115"}`, `{"addr":60,"driver":"ssd1306"}`} {
 		if res := do(t, f.srv, "POST", base+"/devices", operator, body); res.status != http.StatusCreated {
@@ -276,7 +267,7 @@ func TestI2CStreamRoute(t *testing.T) {
 	if len(devs) != 3 {
 		t.Fatalf("list: %d %v", list.status, list.body)
 	}
-	d60, d72 := devs[0].(map[string]any), devs[1].(map[string]any) // by address
+	d60, d72 := devs[0].(map[string]any), devs[1].(map[string]any)
 	if v, ok := d60["stream_ms"]; !ok || v != nil || d60["range"] != 1.0 || d72["stream_ms"] != 100.0 || d72["range"] != 3.0 {
 		t.Fatalf("list = %v", devs)
 	}

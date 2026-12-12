@@ -32,11 +32,11 @@ func TestParseAndCompareVersion(t *testing.T) {
 		{"0.2.0-rc.1", "0.2.0-rc.2", true},
 		{"dev", "0.2.0", false},
 		{"0.1.0", "0.2.0-rc.1", true},
-		{"0.2.0-rc.2", "0.2.0-rc.10", true},     // numeric identifiers compare as numbers
-		{"0.2.0-alpha", "0.2.0-beta", true},     // alphanumeric: lexical
-		{"0.2.0-rc.1", "0.2.0-rc.alpha", true},  // numeric < alphanumeric
-		{"0.2.0-rc.alpha", "0.2.0-rc.1", false}, // and the reverse
-		{"0.2.0-rc", "0.2.0-rc.1", true},        // more fields wins when equal so far
+		{"0.2.0-rc.2", "0.2.0-rc.10", true},
+		{"0.2.0-alpha", "0.2.0-beta", true},
+		{"0.2.0-rc.1", "0.2.0-rc.alpha", true},
+		{"0.2.0-rc.alpha", "0.2.0-rc.1", false},
+		{"0.2.0-rc", "0.2.0-rc.1", true},
 		{"0.2.0-rc.1", "0.2.0-rc.1", false},
 		{"1.0.0", "v1.0.1+build.5", true},
 		{"1.x.0", "2.0.0", false},
@@ -77,7 +77,6 @@ func TestSelectAsset(t *testing.T) {
 		t.Fatalf("linux rpm = %+v (%v, %v)", rpm, kind, ok)
 	}
 
-	// Brand-new release with only the zip (installers.yml still running) waits on Windows.
 	onlyZip := []Asset{{Name: "machiot_0.2.0_windows_amd64.zip", URL: "https://example/win.zip"}}
 	if _, _, ok := selectAsset(onlyZip, "0.2.0", Platform{GOOS: "windows", GOARCH: "amd64"}, now.Add(-2*time.Minute), now); ok {
 		t.Fatal("expected grace window to skip zip-only release right after creation")
@@ -132,7 +131,6 @@ func TestCheckFiltersFirmwareAndAutoDownloads(t *testing.T) {
 		t.Fatalf("LatestVersion = %q, want 0.2.0", st.LatestVersion)
 	}
 
-	// Wait for the background auto-download to finish.
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		st = svc.Status()
@@ -159,7 +157,6 @@ func TestCheckFiltersFirmwareAndAutoDownloads(t *testing.T) {
 		t.Fatalf("downloaded file mismatch: %v", err)
 	}
 
-	// Re-checking uses the cached file without re-downloading.
 	st, err = svc.Check(context.Background())
 	if err != nil || st.State != StateDownloaded || downloads != 1 {
 		t.Fatalf("recheck: state=%s downloads=%d err=%v", st.State, downloads, err)
@@ -205,7 +202,6 @@ func TestCheckAskModeAndChecksumFailure(t *testing.T) {
 		t.Fatalf("state = %s, want available (ask before downloading)", st.State)
 	}
 
-	// Explicit Download verifies checksums.txt and rejects corrupted bytes.
 	st, err = svc.Download(context.Background())
 	if err == nil {
 		t.Fatal("expected checksum mismatch error")
@@ -217,7 +213,6 @@ func TestCheckAskModeAndChecksumFailure(t *testing.T) {
 		t.Fatal("corrupted file must not remain at destination")
 	}
 
-	// Preference persistence survives Service restart.
 	if _, err := svc.SetAutoDownload(true); err != nil {
 		t.Fatalf("SetAutoDownload: %v", err)
 	}

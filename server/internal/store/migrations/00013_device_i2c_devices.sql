@@ -1,6 +1,4 @@
 -- +goose Up
--- Devices attached to a device's I²C bus. inited is true once
--- the display acked its power-on sequence; the gateway clears it on hello.
 CREATE TABLE device_i2c_devices (
     org_id     text NOT NULL REFERENCES orgs (id),
     device_id  text NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
@@ -16,7 +14,6 @@ ALTER TABLE device_i2c_devices FORCE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON device_i2c_devices
     USING (org_id = current_setting('app.org_id', true))
     WITH CHECK (org_id = current_setting('app.org_id', true));
--- As 00011 does for every tenant table: the owner reaches rows only inside store.System.
 CREATE POLICY system_access ON device_i2c_devices TO CURRENT_USER
     USING (current_setting('app.system', true) = 'on')
     WITH CHECK (current_setting('app.system', true) = 'on');

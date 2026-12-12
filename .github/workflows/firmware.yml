@@ -91,7 +91,7 @@ jobs:
           cat size.md >> "$GITHUB_STEP_SUMMARY"
       - name: Comment on the PR
         if: github.event_name == 'pull_request'
-        continue-on-error: true  # fork PRs get a read-only token; the job summary still has the table
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr comment "${{ github.event.pull_request.number }}" --body-file size.md --edit-last --create-if-none
@@ -118,7 +118,6 @@ jobs:
           openssl ecparam -name prime256v1 -genkey -noout -out "$RUNNER_TEMP/ota.pem"
           openssl ec -in "$RUNNER_TEMP/ota.pem" -pubout -out "$RUNNER_TEMP/ota.pub.pem"
           echo "IOT_OTA_PUBKEY=$RUNNER_TEMP/ota.pub.pem" >> "$GITHUB_ENV"
-      # Each feature off alone on the ESP32 DevKitC env (esp32-standard): the code and RAM it leaves out must still link.
       - name: Build with one feature off
         run: |
           for f in PINS TELEM TASKMAN I2C LOOP; do

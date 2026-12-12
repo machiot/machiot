@@ -14,7 +14,6 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { DeployProgress } from './DeployProgress'
 
-/** Check is a checkbox with its label. */
 function Check({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
     <Label className="flex items-center gap-2 font-normal text-sm has-data-disabled:opacity-64">
@@ -24,10 +23,6 @@ function Check({ label, checked, disabled, onChange }: { label: string; checked:
   )
 }
 
-/**
- * FirmwarePage is the Firmware tab: a recipe (preset, features, transport, log, build key, and the saved
- * loop) built by machiotd's fwbuild and flashed through OTA, and the device's latest deploy.
- */
 export function FirmwarePage({ id }: { id: string }) {
   const orgId = useOrgId()
   const qc = useQueryClient()
@@ -90,7 +85,6 @@ export function FirmwarePage({ id }: { id: string }) {
             <Check label="Accept build-key updates" checked={r.accept_build_key ?? true} disabled={!canBuild} onChange={(on) => set({ accept_build_key: on })} />
           </fieldset>
           {r.accept_build_key === false && (
-            // role="status": Alert defaults to role="alert", which would compete with the build error alert.
             <Alert variant="warning" role="status">
               <TriangleAlert />
               <AlertDescription>

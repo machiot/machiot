@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -18,28 +19,15 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/machiot/machiot"
 	"github.com/machiot/machiot/server/internal/progress"
 )
 
-// The fwbuild that desktop mode runs; Close stops it.
-var (
-	builderMu sync.Mutex
-	builder   *exec.Cmd
-	stopped   bool
-)
-
-// pioVersion is what fwbuild/Dockerfile installs.
 const pioVersion = "platformio==6.1.19"
 
-// desktopBuilder runs fwbuild for loop deploys and the Firmware tab: the system's Python 3 (else a private
-// one it downloads), PlatformIO in a venv under dataDir/fwbuild, and the firmware sources embedded in
-// machiotd. Each step reports to the "builder" progress task for the dashboard. It sets
-// the fwbuild and build key settings now and installs in the background, so serve starts at once; a
-// deploy waits in Queued until the builder answers. A fwbuild.url the user set wins: nothing runs.
-func desktopBuilder(dataDir string) error {
+func (d *Desktop) startBuilder(ctx context.Context, dataDir string) error {
 	if _, ok := os.LookupEnv("MACHIOT_FWBUILD_URL"); ok {
 		return nil
 	}
@@ -55,14 +43,13 @@ func desktopBuilder(dataDir string) error {
 	if err := buildKey(key, pub); err != nil {
 		return fmt.Errorf("desktop: build key: %w", err)
 	}
-	port, err := freePort()
+	port, err := d.freePort()
 	if err != nil {
 		return err
 	}
 	os.Setenv("MACHIOT_FWBUILD_URL", fmt.Sprintf("http://127.0.0.1:%d", port))
 	os.Setenv("MACHIOT_FWBUILD_TOKEN_FILE", tokenFile)
 	setDefaultEnv("MACHIOT_OTA_BUILD_KEY_FILE", key)
-	// The release key slot: a configured ota.public_key_file, else the build key, so images built here
 	// trust only this install. ponytail: release-signed OTA updates then need a USB flash of a release image.
 	release := pub
 	if f, ok := os.LookupEnv("MACHIOT_OTA_PUBLIC_KEY_FILE"); ok {
@@ -70,18 +57,18 @@ func desktopBuilder(dataDir string) error {
 	}
 	progress.Start("builder", "Preparing the firmware builder", 0)
 	go func() {
-		err := runBuilder(dir, port, tokenFile, release)
+		err := d.runBuilder(ctx, dir, port, tokenFile, release)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "desktop: firmware builder: %v (log: %s)\n", err, filepath.Join(dir, "fwbuild.log"))
 		}
-		if progress.Running("builder") { // else it finished when fwbuild started
+		if progress.Running("builder") {
 			progress.Finish("builder", err)
 		}
 	}()
 	return nil
 }
 
-func runBuilder(dir string, port uint32, tokenFile, release string) error {
+func (d *Desktop) runBuilder(ctx context.Context, dir string, port uint32, tokenFile, release string) error {
 	logFile, err := os.OpenFile(filepath.Join(dir, "fwbuild.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
@@ -98,9 +85,8 @@ func runBuilder(dir string, port uint32, tokenFile, release string) error {
 	}
 	vpy := filepath.Join(bin, "python")
 	env := append(os.Environ(),
-		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), // build.py runs pio by name
+		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"PYTHONUNBUFFERED=1",
-		// Library examples nest deep and Windows paths stop at 260 characters: keep them out of the data dir.
 		// ponytail: a very long user name can still exceed it; enable Windows long paths then.
 		"PLATFORMIO_LIBDEPS_DIR="+filepath.Join(home(), ".platformio", "machiot-libdeps"),
 	)
@@ -120,59 +106,78 @@ func runBuilder(dir string, port uint32, tokenFile, release string) error {
 			return fmt.Errorf("pip install %s: %w", pioVersion, err)
 		}
 	}
-	// The toolchains (about 1 GB) now rather than in the first build, with progress. Quick when installed.
 	progress.Update("builder", "Checking the ESP32 and ESP8266 toolchains", 0, 0)
 	pkg := exec.Command(filepath.Join(bin, exe("pio")), "pkg", "install", "-d", filepath.Join(src, "firmware"),
 		"-e", "esp32-standard", "-e", "esp8266-standard")
 	pkg.Env, pkg.Stderr = env, logFile
 	if out, err := pkg.StdoutPipe(); err == nil && pkg.Start() == nil {
 		pioProgress(io.TeeReader(out, logFile))
-		if err := pkg.Wait(); err != nil { // offline, say: the first build tries again
+		if err := pkg.Wait(); err != nil {
 			fmt.Fprintf(os.Stderr, "desktop: toolchain install: %v (log: %s)\n", err, logFile.Name())
 		}
 	}
-	cmd := exec.Command(vpy, filepath.Join(src, "fwbuild", "server.py"))
-	cmd.Env = append(env,
+	env = append(env,
 		"FWBUILD_TOKEN_FILE="+tokenFile,
 		"FWBUILD_VERSION="+Version,
 		"FWBUILD_HOST=127.0.0.1",
 		"FWBUILD_PORT="+strconv.Itoa(int(port)),
 		"IOT_OTA_PUBKEY="+release,
+		"FWBUILD_EXIT_ON_EOF=1",
 	)
-	cmd.Stdout, cmd.Stderr = logFile, logFile
-	builderMu.Lock()
-	if stopped {
-		builderMu.Unlock()
-		return nil
+	for quick := 0; quick < 5; {
+		cmd := exec.Command(vpy, filepath.Join(src, "fwbuild", "server.py"))
+		cmd.Env, cmd.Stdout, cmd.Stderr = env, logFile, logFile
+		stdin, err := cmd.StdinPipe()
+		if err != nil {
+			return err
+		}
+		d.mu.Lock()
+		if d.stopped {
+			d.mu.Unlock()
+			return nil
+		}
+		if err := cmd.Start(); err != nil {
+			d.mu.Unlock()
+			return err
+		}
+		d.builder, d.builderStdin = cmd, stdin
+		d.mu.Unlock()
+		if progress.Running("builder") {
+			progress.Finish("builder", nil)
+		}
+		fmt.Fprintln(os.Stderr, "desktop: firmware builder running")
+		began := time.Now()
+		err = cmd.Wait()
+		d.mu.Lock()
+		done := d.stopped
+		d.mu.Unlock()
+		if done || ctx.Err() != nil {
+			return nil
+		}
+		fmt.Fprintf(os.Stderr, "desktop: firmware builder exited (%v); restarting\n", err)
+		if time.Since(began) < time.Minute {
+			quick++
+		} else {
+			quick = 0
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(2 * time.Second):
+		}
 	}
-	if err := cmd.Start(); err != nil {
-		builderMu.Unlock()
-		return err
-	}
-	builder = cmd
-	builderMu.Unlock()
-	progress.Finish("builder", nil)
-	fmt.Fprintln(os.Stderr, "desktop: firmware builder running")
-	err = cmd.Wait()
-	builderMu.Lock()
-	defer builderMu.Unlock()
-	if stopped {
-		return nil
-	}
-	return fmt.Errorf("exited: %v", err) // ponytail: no restart; restart machiotd
+	return errors.New("exited five times in a row; restart machiotd")
 }
 
-// stopBuilder stops fwbuild, if desktopBuilder started one.
-func stopBuilder() {
-	builderMu.Lock()
-	defer builderMu.Unlock()
-	stopped = true
-	if builder != nil && builder.Process != nil {
-		_ = builder.Process.Kill()
+func (d *Desktop) stopBuilder() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.stopped = true
+	if d.builder != nil && d.builder.Process != nil {
+		killTree(d.builder.Process)
 	}
 }
 
-// extract writes the embedded sources to dir, over a previous copy: PlatformIO's .pio cache stays.
 // ponytail: files a newer machiotd dropped stay behind; harmless unless a build globs them.
 func extract(dir string) error {
 	return fs.WalkDir(machiot.Sources, ".", func(p string, e fs.DirEntry, err error) error {
@@ -191,7 +196,6 @@ func extract(dir string) error {
 	})
 }
 
-// buildKey creates the ECDSA P-256 build key (PKCS #8) and its public key once.
 func buildKey(key, pub string) error {
 	if _, err := os.Stat(key); err == nil {
 		if _, err := os.Stat(pub); err == nil {
@@ -218,7 +222,6 @@ func buildKey(key, pub string) error {
 
 var pyVersion = regexp.MustCompile(`Python 3\.(\d+)`)
 
-// findPython returns the command of a Python 3.9+ on PATH. The Windows Store stub fails --version.
 func findPython() []string {
 	cands := [][]string{{"python3"}, {"python"}}
 	if runtime.GOOS == "windows" {
@@ -235,8 +238,6 @@ func findPython() []string {
 	return nil
 }
 
-// pioProgress reports PlatformIO's "Installing <package>" and "Downloading 0% 10% …" (its output when
-// not on a terminal) to the builder task.
 func pioProgress(r io.Reader) {
 	sc := bufio.NewScanner(r)
 	sc.Split(bufio.ScanWords)

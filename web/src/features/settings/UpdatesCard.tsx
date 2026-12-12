@@ -11,7 +11,6 @@ import { Switch } from '@/components/ui/switch'
 import { useConfirm } from '@/hooks/use-confirm'
 import { bytes, When } from '@/lib/format'
 
-/** UpdatesCard lets admins check GitHub releases, download installers, and toggle automatic downloads. */
 export function UpdatesCard() {
   const qc = useQueryClient()
   const confirm = useConfirm()

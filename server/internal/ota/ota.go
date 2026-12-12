@@ -29,12 +29,7 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// MaxImage is the largest image accepted.
-//
 // ponytail: one limit for every board. The ESP32 DevKit's OTA slot is
-// about 1.9 MiB and the NodeMCU's under 1 MiB; take the limit from the
-// board profile if oversize uploads become a support problem (the device
-// refuses them anyway, size is in ota.start).
 const MaxImage = 4 << 20
 
 var (
@@ -49,20 +44,16 @@ var (
 	ErrNotFound     = errors.New("ota: not found")
 )
 
-// versionRE: semver, then an optional +<8 hex> build hash.
 var versionRE = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?(\+[0-9a-f]{8})?$`)
 
-// Firmware is one signed image. The signature covers the image bytes only,
-// not Board or Version: Version is advisory and is not trusted for downgrade
-// checks.
 type Firmware struct {
 	ID        string          `json:"id"`
 	Board     string          `json:"board"`
 	Version   string          `json:"version"`
-	SHA256    string          `json:"sha256"`    // hex
-	Signature []byte          `json:"signature"` // DER; base64 in JSON
+	SHA256    string          `json:"sha256"`
+	Signature []byte          `json:"signature"`
 	Size      int64           `json:"size"`
-	Recipe    json.RawMessage `json:"recipe,omitempty"` // built images only
+	Recipe    json.RawMessage `json:"recipe,omitempty"`
 	CreatedAt time.Time       `json:"created_at"`
 }
 
@@ -72,7 +63,7 @@ type Service struct {
 	pub      *ecdsa.PublicKey
 	dir      string
 	build    *ecdsa.PrivateKey
-	buildPub []byte // PEM
+	buildPub []byte
 }
 
 func New(pool *pgxpool.Pool, pub *ecdsa.PublicKey, dir string) *Service {
@@ -81,11 +72,10 @@ func New(pool *pgxpool.Pool, pub *ecdsa.PublicKey, dir string) *Service {
 
 func (s *Service) Enabled() bool { return s.pub != nil }
 
-// WithBuildKey sets the key StoreBuilt signs with.
 func (s *Service) WithBuildKey(k *ecdsa.PrivateKey) *Service {
 	der, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
 	if err != nil {
-		panic(err) // a P-256 key always marshals
+		panic(err)
 	}
 	s.build, s.buildPub = k, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
 	return s
@@ -103,7 +93,6 @@ func (s *Service) Upload(ctx context.Context, orgID, board, version string, sig 
 	return s.put(ctx, orgID, board, version, sig, image, s.pub, nil)
 }
 
-// StoreBuilt signs image with the build key and stores it with its recipe.
 func (s *Service) StoreBuilt(ctx context.Context, orgID, board, version string, recipe json.RawMessage, image []byte) (Firmware, error) {
 	if s.build == nil {
 		return Firmware{}, ErrNoBuildKey
@@ -130,7 +119,7 @@ func (s *Service) put(ctx context.Context, orgID, board, version string, sig []b
 	if err != nil {
 		return Firmware{}, fmt.Errorf("ota: storage: %w", err)
 	}
-	defer os.Remove(tmp.Name()) // no-op once renamed
+	defer os.Remove(tmp.Name())
 	defer tmp.Close()
 
 	h := sha256.New()
@@ -153,7 +142,7 @@ func (s *Service) put(ctx context.Context, orgID, board, version string, sig []b
 		return Firmware{}, fmt.Errorf("ota: storage: %w", err)
 	}
 
-	var rec, hash any // NULL for an uploaded image
+	var rec, hash any
 	if recipe != nil {
 		rec, hash = string(recipe), version[strings.LastIndexByte(version, '+')+1:]
 	}
@@ -164,7 +153,6 @@ func (s *Service) put(ctx context.Context, orgID, board, version string, sig []b
 			fw.ID, orgID, fw.Board, fw.Version, fw.SHA256, fw.Signature, fw.Size, rec, hash).Scan(&fw.CreatedAt); err != nil {
 			return err
 		}
-		// Renamed inside the transaction: if it fails, the row rolls back.
 		return os.Rename(tmp.Name(), s.path(orgID, fw.ID))
 	})
 	var pgErr *pgconn.PgError
@@ -173,14 +161,12 @@ func (s *Service) put(ctx context.Context, orgID, board, version string, sig []b
 	}
 	if err != nil {
 		// ponytail: a commit that fails after the rename leaves an
-		// unreferenced file; IDs are unique, so it is only wasted disk.
 		return Firmware{}, fmt.Errorf("ota: upload: %w", err)
 	}
 	s.Events.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.FirmwareUploaded, SubjectID: fw.ID, Detail: board + " " + version})
 	return fw, nil
 }
 
-// ByVersion is the image of board with version, ErrNotFound if none: the deploy cache.
 func (s *Service) ByVersion(ctx context.Context, orgID, board, version string) (Firmware, error) {
 	var fw Firmware
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {

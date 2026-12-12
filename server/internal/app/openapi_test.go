@@ -13,7 +13,6 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// TestOpenAPIMatchesRoutes keeps openapi.json and the router in step.
 func TestOpenAPIMatchesRoutes(t *testing.T) {
 	var routes []httpserver.Route
 	var h http.Handler

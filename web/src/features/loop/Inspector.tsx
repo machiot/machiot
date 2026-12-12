@@ -16,7 +16,6 @@ const names: Record<string, string> = {
 }
 const title = (s: string) => names[s] ?? s[0].toUpperCase() + s.slice(1).replaceAll('_', ' ')
 
-/** Inspector edits the selected node's label and params; a viewer sees them disabled. */
 export function Inspector({ node, board, deviceId, canEdit, onChange, onDelete }: {
   node: OpNode | undefined; board: Board | undefined; deviceId: string; canEdit: boolean
   onChange: (d: Partial<OpData>) => void; onDelete: () => void
@@ -79,7 +78,7 @@ function FieldInput({ id, self, f, v, disabled, onSet }: {
     )
   if (f.kind === 'source') return <SourcePicker id={id} self={self} value={v as Source | undefined} disabled={disabled} onSet={onSet} />
   if (f.kind === 'hex') {
-    const n = (s: string) => (/^[0-9a-f]{1,2}$/i.test(s) ? parseInt(s, 16) : undefined) // only what fits a byte
+    const n = (s: string) => (/^[0-9a-f]{1,2}$/i.test(s) ? parseInt(s, 16) : undefined)
     return (
       <div className="flex items-center gap-1">
         <span className="text-sm text-muted-foreground">0x</span>
@@ -91,7 +90,7 @@ function FieldInput({ id, self, f, v, disabled, onSet }: {
           disabled={disabled}
           onChange={(e) => {
             const s = e.target.value
-            if (s !== '' && n(s) === undefined) return // not a byte: keep the previous value
+            if (s !== '' && n(s) === undefined) return
             onSet(n(s))
           }}
         />

@@ -15,7 +15,6 @@ function Row({ t, w, label }: { t: PanelTarget; w: PanelWidget; label: string })
   )
 }
 
-/** Single is the one-source layout: the value large and centred, its source under it. */
 function Single({ t, w, label }: { t: PanelTarget; w: PanelWidget; label: string }) {
   const d = useTargetData(t)
   const unit = opt(w, 'unit', '')

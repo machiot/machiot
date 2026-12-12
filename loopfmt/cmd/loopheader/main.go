@@ -1,6 +1,3 @@
-// Command loopheader writes the firmware's loop opcode header.
-//
-//	go run ./loopfmt/cmd/loopheader -o firmware/lib/IotCore/include/iot_loop_ops.h
 package main
 
 import (

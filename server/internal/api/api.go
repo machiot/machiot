@@ -1,6 +1,3 @@
-// Package api serves the REST API under /api/v1 for devices, pins, loops and
-// commands. Auth and users live in package users. The organisation of
-// every call comes from the session, never from the request.
 package api
 
 import (
@@ -26,7 +23,6 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// Deps are the services the API serves.
 type Deps struct {
 	fx.In
 	Users     *users.Service
@@ -47,12 +43,11 @@ type Deps struct {
 	Updater   *updater.Service `optional:"true"`
 }
 
-// Routes returns every /api/v1 route of this package.
 func Routes(d Deps) []httpserver.Route {
 	u := d.Users
-	locks := &lockout{fails: map[string]*strike{}}
-	perLink, perIP := httpserver.NewLimiter(120, 30), httpserver.NewLimiter(60, 20) // public act
-	reads, conns := httpserver.NewLimiter(60, panels.MaxWidgets), &connCap{} // public live and series, per IP
+	locks := panels.NewLockout()
+	perLink, perIP := httpserver.NewLimiter(120, 30), httpserver.NewLimiter(60, 20)
+	reads, conns := httpserver.NewLimiter(60, panels.MaxWidgets), &connCap{}
 	return []httpserver.Route{
 		{Method: http.MethodGet, Pattern: "/api/v1/devices", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, listDevices(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/devices/{id}", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, getDevice(d))},
@@ -111,7 +106,6 @@ func Routes(d Deps) []httpserver.Route {
 		{Method: http.MethodPut, Pattern: "/api/v1/panels/{id}/sharing", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, putSharing(d))},
 		{Method: http.MethodPost, Pattern: "/api/v1/panels/{id}/sharing/regenerate", Handler: u.Allow(users.Admin, users.ScopeDevicesWrite, regenerateLink(d))},
 		{Method: http.MethodGet, Pattern: "/api/v1/live", Handler: u.Allow(users.Viewer, users.ScopeDevicesRead, liveEvents(d))},
-		// Public panel links: no session; the token picks the panel (docs/panels.md#sharing).
 		{Method: http.MethodGet, Pattern: "/api/v1/public/panels/{token}", Handler: getPublicPanel(d, reads)},
 		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/unlock", Handler: unlockPublicPanel(d, locks, reads)},
 		{Method: http.MethodPost, Pattern: "/api/v1/public/panels/{token}/widgets/{wid}/act", Handler: actPublicPanel(d, perLink, perIP)},
@@ -120,13 +114,11 @@ func Routes(d Deps) []httpserver.Route {
 	}
 }
 
-// session is the caller's session; Allow guarantees there is one.
 func session(r *http.Request) users.Session {
 	s, _ := users.FromContext(r.Context())
 	return s
 }
 
-// actor is the audit name of the caller: the token when a token made the request.
 func actor(s users.Session) string {
 	if s.TokenID != "" {
 		return "token:" + s.TokenID
@@ -134,7 +126,6 @@ func actor(s users.Session) string {
 	return "user:" + s.User.ID
 }
 
-// internal logs err and answers 500.
 func internal(w http.ResponseWriter, log *slog.Logger, what string, err error) {
 	log.Error(what, "err", err)
 	httpserver.WriteError(w, http.StatusInternalServerError, "internal", "internal error")
@@ -157,7 +148,6 @@ func toDevice(d devices.Device) deviceJSON {
 		Online: d.Online, LastSeen: d.LastSeen, CreatedAt: d.CreatedAt, Caps: d.Caps}
 }
 
-// Module contributes every route of this package.
 var Module = fx.Module("api",
 	fx.Provide(fx.Annotate(Routes, fx.ResultTags(`group:"routes,flatten"`))),
 )

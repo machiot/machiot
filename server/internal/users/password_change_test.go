@@ -66,7 +66,6 @@ func TestChangePassword(t *testing.T) {
 	}
 }
 
-// With 2FA on, the change needs a code, and a code is good once.
 func TestChangePassword2FA(t *testing.T) {
 	ctx := context.Background()
 	s, org := testService(t)
@@ -106,13 +105,12 @@ func TestChangePassword2FA(t *testing.T) {
 	if _, err := s.ChangePassword(ctx, cur, pw, totpCode(secret, step+1), next); err != nil {
 		t.Fatalf("change with a current code: %v", err)
 	}
-	now = now.Add(2 * totpPeriod * time.Second) // a fresh step, outside the used one's window
+	now = now.Add(2 * totpPeriod * time.Second)
 	if _, _, err := s.Login(ctx, tfaEmail, next, totpCode(secret, step+2)); err != nil {
 		t.Errorf("sign in with the new password: %v", err)
 	}
 }
 
-// passwordServer mounts the route as module.go does, plus sign-in.
 func passwordServer(t *testing.T, s *Service) *httptest.Server {
 	r := chi.NewRouter()
 	r.Method("POST", "/login", LoginHandler(s, false, slog.New(slog.DiscardHandler)))
@@ -123,8 +121,6 @@ func passwordServer(t *testing.T, s *Service) *httptest.Server {
 	return srv
 }
 
-// A session that still has to set up 2FA is refused, as on the other gated
-// routes, and the password does not change.
 func TestPasswordRouteNeedsReady(t *testing.T) {
 	ctx := context.Background()
 	s, org := testService(t)

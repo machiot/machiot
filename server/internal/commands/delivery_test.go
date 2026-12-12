@@ -13,7 +13,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// clock fixes the service's clock at t.
 func clock(s *Service, t time.Time) { s.now = func() time.Time { return t } }
 
 func mustDue(t *testing.T, s *Service, org, dev string, reconnect bool) []Command {
@@ -44,19 +43,19 @@ func TestDueBacksOff(t *testing.T) {
 	s, _, org, _, dev := setup(t)
 	c1 := mustCreate(t, s, org, dev, "ping", "")
 	c2 := mustCreate(t, s, org, dev, "reboot", "")
-	t0 := c1.Exp.Add(-20 * time.Second) // whole seconds, well before both exps
+	t0 := c1.Exp.Add(-20 * time.Second)
 	steps := []struct {
 		at        time.Duration
 		reconnect bool
-		attempts  int // of both returned commands; 0 = nothing due
+		attempts  int
 	}{
 		{0, false, 1},
 		{1 * time.Second, false, 0},
-		{2 * time.Second, false, 2}, // 2^1 s after the first send
+		{2 * time.Second, false, 2},
 		{5 * time.Second, false, 0},
-		{6 * time.Second, false, 3}, // 2^2 s after the second send
+		{6 * time.Second, false, 3},
 		{7 * time.Second, false, 0},
-		{7 * time.Second, true, 4}, // a reconnect ignores the back-off
+		{7 * time.Second, true, 4},
 	}
 	for _, st := range steps {
 		now := t0.Add(st.at)
@@ -110,7 +109,6 @@ func TestDueCapsBackOffAndStopsAtExp(t *testing.T) {
 	}
 }
 
-// A command retried for hours must not overflow power(2, attempts).
 func TestDueSurvivesManyAttempts(t *testing.T) {
 	s, pool, org, _, dev := setup(t)
 	c := mustCreate(t, s, org, dev, "ping", "")
@@ -127,7 +125,6 @@ func TestDueSurvivesManyAttempts(t *testing.T) {
 	}
 }
 
-// addDevice provisions one more device in org and returns its ID.
 func addDevice(t *testing.T, reg *devices.Service, org string) string {
 	t.Helper()
 	tok, err := reg.CreateToken(ctx, org, "esp32-devkit", "d")
@@ -154,7 +151,7 @@ func TestDueDevices(t *testing.T) {
 	t0 := c.Exp.Add(-20 * time.Second)
 
 	clock(s, t0)
-	mustDue(t, s, org, dev, false) // dev's command is now sent, so it waits 2s
+	mustDue(t, s, org, dev, false)
 	check := func(at time.Duration, want ...string) {
 		t.Helper()
 		clock(s, t0.Add(at))
@@ -168,9 +165,9 @@ func TestDueDevices(t *testing.T) {
 		}
 	}
 	check(time.Second, dev2, dev3)
-	check(time.Second, dev2, dev3) // asking marks nothing sent
+	check(time.Second, dev2, dev3)
 	check(2*time.Second, dev, dev2, dev3)
-	check(time.Minute) // every command has expired
+	check(time.Minute)
 }
 
 func TestExpiryBoundary(t *testing.T) {
@@ -199,7 +196,6 @@ func TestExpiryBoundary(t *testing.T) {
 		t.Fatalf("after sweep: %+v, %v", got, err)
 	}
 
-	// The device did run it and its ack arrives late: the ack wins, once.
 	got, err := s.Ack(ctx, org, dev, ack(c.ID, msg.StatusOK, "", ""))
 	if err != nil || got.Status != msg.StatusOK || got.AckedAt == nil {
 		t.Fatalf("late ack = %+v, %v", got, err)
@@ -223,7 +219,7 @@ func TestRunSweeperExpiresEveryOrg(t *testing.T) {
 	dev2 := addDevice(t, reg, "other")
 	c1 := mustCreate(t, s, org, dev, "ping", "")
 	c2 := mustCreate(t, s, "other", dev2, "ping", "")
-	clock(s, c2.Exp.Add(time.Second)) // set before the sweeper starts: it reads s.now
+	clock(s, c2.Exp.Add(time.Second))
 
 	sctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})

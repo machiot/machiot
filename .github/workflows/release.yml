@@ -1,7 +1,3 @@
-# Server release on a vX.Y.Z tag: GoReleaser binaries and Linux packages, the Windows and macOS
-# installers (installers.yml), and the GHCR image.
-# Firmware release on a firmware/vX.Y.Z tag: the firmware-* jobs.
-# Every job is gated on its tag prefix.
 name: release
 
 on:
@@ -27,8 +23,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      # Pin the changelog range to server tags, so firmware/ tags on nearby
-      # commits never become the "previous" or "current" tag.
       - name: Server tag range
         run: |
           echo "GORELEASER_CURRENT_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
@@ -159,7 +153,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # Build the signer before the key exists on disk.
       - run: go build -o "$RUNNER_TEMP/machiotsign" ./server/cmd/machiotsign
       - uses: actions/download-artifact@v4
         with:

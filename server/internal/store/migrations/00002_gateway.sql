@@ -1,11 +1,7 @@
 -- +goose Up
 
--- Presence, maintained by the device gateway.
 ALTER TABLE devices ADD COLUMN online boolean NOT NULL DEFAULT false;
 
--- Desired and reported pin state (docs/protocol.md §6.1). mode, desired_value
--- and failsafe_value are desired; NULL mode means nothing is desired for the
--- pin. reported_* come from the device's state messages and acks.
 CREATE TABLE pins (
     org_id         text NOT NULL REFERENCES orgs (id),
     device_id      text NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
@@ -19,7 +15,6 @@ CREATE TABLE pins (
     PRIMARY KEY (device_id, pin)
 );
 
--- Commands, retried until acked or expired (docs/protocol.md §6.2).
 CREATE TABLE commands (
     id         text PRIMARY KEY,
     org_id     text NOT NULL REFERENCES orgs (id),

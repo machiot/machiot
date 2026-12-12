@@ -2,7 +2,8 @@
 
 Env: FWBUILD_TOKEN_FILE (the token), FWBUILD_VERSION (the base version, set in the image),
 FWBUILD_HOST and FWBUILD_PORT (default 0.0.0.0:8080),
-IOT_OTA_PUBKEY (read by firmware/scripts/embed_ota_key.py during each build).
+IOT_OTA_PUBKEY (read by firmware/scripts/embed_ota_key.py during each build),
+FWBUILD_EXIT_ON_EOF (machiotd --desktop: exit when stdin closes, which it does when machiotd ends).
 """
 import hmac
 import json
@@ -18,11 +19,11 @@ import build
 import recipe
 
 PORT = int(os.environ.get("FWBUILD_PORT", "8080"))
-HOST = os.environ.get("FWBUILD_HOST", "0.0.0.0")  # machiotd --desktop: 127.0.0.1
+HOST = os.environ.get("FWBUILD_HOST", "0.0.0.0")
 MAX_BODY = 512 * 1024
-KEEP = 16  # finished builds kept in memory for machiotd to fetch
-MAX_QUEUED = 16  # pending builds; a POST beyond this gets 429
-TIMEOUT = 30  # seconds a client may take to send a request
+KEEP = 16
+MAX_QUEUED = 16
+TIMEOUT = 30
 
 
 class Builds:
@@ -40,7 +41,7 @@ class Builds:
         """Queue req and return its job id, or None when MAX_QUEUED builds are already pending."""
         jid = uuid.uuid4().hex
         with self.lock:
-            if self.q.full():  # only submit() puts, so the check stays true until the put below
+            if self.q.full():
                 return None
             finished = [k for k, j in self.jobs.items() if j["state"] in ("done", "failed")]
             for k in finished[:-KEEP] if len(finished) > KEEP else []:
@@ -67,7 +68,7 @@ class Builds:
                 self._set(jid, state="done", image=image, log_tail=log)
             except build.BuildError as e:
                 self._set(jid, state="failed", log_tail=str(e))
-            except Exception as e:  # one broken build must not stop the worker
+            except Exception as e:
                 self._set(jid, state="failed", log_tail=f"internal error: {e!r}")
             finally:
                 self.q.task_done()
@@ -77,7 +78,7 @@ def make_server(addr, token, base, ini_text, builds):
     want = f"Bearer {token}".encode()
 
     class Handler(BaseHTTPRequestHandler):
-        timeout = TIMEOUT  # socket timeout: a short body must not hold a thread forever
+        timeout = TIMEOUT
 
         def _send(self, code, body, ctype="application/json"):
             if not isinstance(body, bytes):
@@ -127,7 +128,7 @@ def make_server(addr, token, base, ini_text, builds):
             raw = self.rfile.read(n)
             try:
                 req = recipe.request(json.loads(raw or b"null"), ini_text, base)
-            except (ValueError, TypeError, RecursionError) as e:  # RecipeError, JSONDecodeError, deep nesting
+            except (ValueError, TypeError, RecursionError) as e:
                 return self._send(400, {"error": str(e)})
             jid = builds.submit(req)
             if jid is None:
@@ -135,7 +136,7 @@ def make_server(addr, token, base, ini_text, builds):
             self._send(202, {"id": jid})
 
         def log_message(self, fmt, *args):
-            pass  # the build log is the useful output
+            pass
 
     return ThreadingHTTPServer(addr, Handler)
 
@@ -148,6 +149,8 @@ def main():
     ini_text = (build.FIRMWARE / "platformio.ini").read_text(encoding="utf-8")
     srv = make_server((HOST, PORT), token, base, ini_text, Builds(build.build))
     print(f"fwbuild {base} listening on :{PORT}", flush=True)
+    if os.environ.get("FWBUILD_EXIT_ON_EOF"):
+        threading.Thread(target=lambda: (sys.stdin.read(), os._exit(0)), daemon=True).start()
     srv.serve_forever()
 
 

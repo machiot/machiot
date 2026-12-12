@@ -19,8 +19,6 @@ func TestCheckAckI2CReasons(t *testing.T) {
 	}
 }
 
-// nack and bus_error are error reasons (protocol §3.8): with any other status
-// the ack is malformed.
 func TestCheckAckI2CReasonsNeedError(t *testing.T) {
 	for _, s := range []msg.Status{msg.StatusRejected, msg.StatusOK, msg.StatusExpired} {
 		for _, r := range []msg.Reason{msg.ReasonNack, msg.ReasonBusError} {
@@ -29,7 +27,6 @@ func TestCheckAckI2CReasonsNeedError(t *testing.T) {
 			}
 		}
 	}
-	// The rejection reasons still pass with error as well as rejected.
 	for _, s := range []msg.Status{msg.StatusRejected, msg.StatusError} {
 		if err := checkAck(msg.Ack{Ref: "x", S: s, R: msg.ReasonInvalid}); err != nil {
 			t.Errorf("checkAck(%s/invalid) = %v, want nil", s, err)
@@ -37,8 +34,6 @@ func TestCheckAckI2CReasonsNeedError(t *testing.T) {
 	}
 }
 
-// A device resends a duplicate ack from its dedupe ring without d once the
-// detail buffer has moved on (16b ruling). It must still be a valid ack.
 func TestCheckAckWithoutData(t *testing.T) {
 	for _, a := range []msg.Ack{
 		{Ref: "x", S: msg.StatusOK},
@@ -51,7 +46,6 @@ func TestCheckAckWithoutData(t *testing.T) {
 	}
 }
 
-// The loop reasons (protocol §3.8): storage is an error.
 func TestCheckAckLoopReasons(t *testing.T) {
 	for _, a := range []msg.Ack{
 		{Ref: "x", S: msg.StatusError, R: msg.ReasonStorage},

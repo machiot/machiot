@@ -1,6 +1,4 @@
 #pragma once
-// The only include point for Arduino, ESP-IDF and vendor libraries. Their headers do not build
-// under our -Werror -Wconversion -Wshadow, so the warnings are off for these lines only.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wshadow"

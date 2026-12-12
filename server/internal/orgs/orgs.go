@@ -1,5 +1,3 @@
-// Package orgs manages organisations. The Community edition runs a single
-// default organisation, created on first start (docs/editions.md).
 package orgs
 
 import (
@@ -13,11 +11,8 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Default identifies the default organisation.
 type Default struct{ ID string }
 
-// EnsureDefault returns the default organisation, creating it if needed. It is
-// safe to call concurrently and on every start.
 func EnsureDefault(ctx context.Context, pool *pgxpool.Pool) (Default, error) {
 	var d Default
 	err := store.System(ctx, pool, func(tx pgx.Tx) error {

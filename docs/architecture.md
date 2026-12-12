@@ -55,7 +55,7 @@ flowchart LR
 ## Key properties
 
 - **One message contract, many transports.** Each transport adapter converts wire traffic to and from one internal `Message` ([protocol](protocol.md)). Domain code never knows which transport a device uses. Adding a transport means adding one adapter on each side ([guide](extending/adding-a-transport.md)).
-- **Transport-agnostic by design.** A future gateway for boards without networking (serial, RS485, CAN) is just another transport.
+- **Boards without networking.** A future gateway for serial, RS485 or CAN boards would be one more transport adapter.
 - **Desired vs reported state.** The server stores what each device *should* be; devices report what they *are*. On reconnect the two are reconciled.
 - **Tenant-aware core.** Every row carries `org_id`. The Community edition runs with one default org, and the SaaS edition runs many ([editions](editions.md)).
 - **The dashboard uses only the public API.** REST plus one live WebSocket, with no private endpoints.

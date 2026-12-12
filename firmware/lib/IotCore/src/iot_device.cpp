@@ -10,7 +10,6 @@ namespace iot {
 
 namespace {
 
-// Integer argument k: absent or null → has = false. False when present but not an integer.
 bool optInt(ArduinoJson::JsonObjectConst a, const char* k, bool& has, int64_t& out) {
     IOT_ASSERT(k != nullptr);
     const ArduinoJson::JsonVariantConst v = a[k];
@@ -23,11 +22,10 @@ bool optInt(ArduinoJson::JsonObjectConst a, const char* k, bool& has, int64_t& o
 
 constexpr Ack kInvalid = Ack::rejected(AckReason::Invalid);
 constexpr Ack kUnsupported = Ack::rejected(AckReason::Unsupported);
-constexpr Ack kLoopOwned = Ack::rejected(AckReason::Busy);  // the running loop owns the pins
+constexpr Ack kLoopOwned = Ack::rejected(AckReason::Busy);
 
 bool isInput(const PinState& s) { return s.used && s.mode != PinMode::Output && s.mode != PinMode::Pwm; }
 
-// Keys compare by length and bytes: a JSON string may hold a NUL that strcmp would stop at.
 bool keyIs(ArduinoJson::JsonString k, const char* lit) {
     const size_t n = strlen(lit);
     return k.size() == n && memcmp(k.c_str(), lit, n) == 0;
@@ -37,7 +35,6 @@ bool keyStarts(ArduinoJson::JsonString k, const char* lit) {
     return k.size() >= n && memcmp(k.c_str(), lit, n) == 0;
 }
 
-// commands.go inRange: an integer in [lo, hi] is stored in field and echoed.
 Ack setInt(ArduinoJson::JsonVariantConst v, int64_t lo, int64_t hi, int32_t& field) {
     IOT_ASSERT(lo <= hi && hi <= INT32_MAX);
     if (!v.is<int64_t>()) {
@@ -51,7 +48,6 @@ Ack setInt(ArduinoJson::JsonVariantConst v, int64_t lo, int64_t hi, int32_t& fie
     return Ack::okValue(field);
 }
 
-// Index into kMetricGroups, or -1.
 int8_t groupIndex(ArduinoJson::JsonVariantConst e) {
     if (!e.is<const char*>()) {
         return -1;
@@ -65,8 +61,6 @@ int8_t groupIndex(ArduinoJson::JsonVariantConst e) {
     return -1;
 }
 
-// strconv.Atoi on the adc.threshold suffix: optional sign, one or more digits.
-// -1 when it is not a number or is negative; past 255 it stays at 256 (no such pin, as in Go).
 int64_t pinNumber(const char* s, size_t len) {
     IOT_ASSERT(s != nullptr);
     const bool neg = len > 0U && s[0] == '-';
@@ -85,7 +79,6 @@ int64_t pinNumber(const char* s, size_t len) {
     return (neg && n != 0) ? -1 : n;
 }
 
-// String argument k: absent or null leaves out empty (Go's zero value). False when present but not a string.
 bool optStr(ArduinoJson::JsonObjectConst a, const char* k, ArduinoJson::JsonString& out) {
     const ArduinoJson::JsonVariantConst v = a[k];
     if (v.is<const char*>()) {
@@ -94,7 +87,6 @@ bool optStr(ArduinoJson::JsonObjectConst a, const char* k, ArduinoJson::JsonStri
     return v.isNull() || v.is<const char*>();
 }
 
-// CommandFn for a Device member: ctx is the Device.
 template <Ack (Device::*M)(ArduinoJson::JsonObjectConst)>
 Ack call(ArduinoJson::JsonObjectConst a, void* ctx) {
     IOT_ASSERT(ctx != nullptr);
@@ -110,8 +102,6 @@ struct Command {
     CommandFn fn;
 };
 
-// Entries for a feature the build left out are not compiled, so their handlers are not linked;
-// the dispatcher acks an unregistered name unsupported.
 constexpr Command kCommands[] = {
 #if IOT_FEATURE_PINS
     {"pin.mode", call<&Device::pinMode>},     {"pin.write", call<&Device::pinWrite>},
@@ -144,7 +134,7 @@ bool isSha256(ArduinoJson::JsonString s) {
     return true;
 }
 
-}  // namespace
+}
 
 Device::Device(const BoardProfile& profile, const PinHal& hal, const I2cHal& i2c, Scheduler* rt)
     : profile_(profile), hal_(hal), i2c_(i2c), hasI2c_(i2c.begin != nullptr), tasks_(profile), rt_(rt) {
@@ -170,7 +160,6 @@ void Device::apply(int16_t idx, const PinState& s) {
     const uint8_t p = profile_.pins[idx].p;
     pins_[idx] = s;
     if (s.mode == PinMode::Output) {
-        // Write before setMode: the HAL drives a new output to its last written level, which would glitch it.
         hal_.write(hal_.ctx, p, static_cast<uint8_t>(s.value != 0 ? 1 : 0));
         hal_.setMode(hal_.ctx, p, s.mode);
         return;
@@ -225,7 +214,7 @@ Ack Device::pinMode(ArduinoJson::JsonObjectConst a) {
     int32_t raw = 0;
     PinMode sampled = PinMode::Input;
     if (sampleInput(static_cast<uint8_t>(i), raw, sampled)) {
-        storeInput(static_cast<uint8_t>(i), raw);  // an input starts at the level it reads now, not 0
+        storeInput(static_cast<uint8_t>(i), raw);
     }
     return Ack::ok();
 }
@@ -434,7 +423,6 @@ Ack Device::setGroups(ArduinoJson::JsonVariantConst v) {
         return kInvalid;
     }
     const ArduinoJson::JsonArrayConst list = v.as<ArduinoJson::JsonArrayConst>();
-    // A valid list has at most five entries (no repeats); the length check only bounds the loop.
     if (list.size() > kMaxGroupEcho) {
         return kInvalid;
     }
@@ -443,7 +431,7 @@ Ack Device::setGroups(ArduinoJson::JsonVariantConst v) {
     for (uint8_t i = 0; i < list.size() && i < kMaxGroupEcho; ++i) {
         const int8_t g = groupIndex(list[i]);
         const uint8_t bit = static_cast<uint8_t>(g < 0 ? 0U : (1U << static_cast<uint8_t>(g)));
-        if (g < 0 || (mask & bit) != 0U) {  // unknown or repeated, as commands.go
+        if (g < 0 || (mask & bit) != 0U) {
             return kInvalid;
         }
         packed = packGroup(packed, i, static_cast<uint8_t>(g));
@@ -472,7 +460,6 @@ Ack Device::setTaskPeriod(const char* name, size_t len, ArduinoJson::JsonVariant
     int32_t ms = 0;
     const Ack ack = setInt(v, profile_.tasks[b].minMs, profile_.tasks[b].maxMs, ms);
     if (ack.status == AckStatus::Ok) {
-        // false for a task that was never registered: the tables are frozen, so there is nothing to change.
         if (!tasks_.setPeriod(name, len, static_cast<uint32_t>(ms)) && rt_ != nullptr) {
             (void)rt_->setPeriod(name, len, static_cast<uint32_t>(ms));
         }
@@ -497,7 +484,7 @@ Ack Device::otaStart(ArduinoJson::JsonObjectConst a) {
     }
     if (url.size() > kMaxUrl || ver.size() > kMaxVer || sig.size() > kMaxSigB64 ||
         size > static_cast<int64_t>(kOtaMaxImage)) {
-        return kInvalid;  // cannot be kept, so it cannot be installed
+        return kInvalid;
     }
     if (otaActive_) {
         return Ack::rejected(AckReason::Busy);
@@ -519,15 +506,15 @@ Ack Device::reboot(ArduinoJson::JsonObjectConst) {
 
 Ack Device::applyDesiredPin(ArduinoJson::JsonObjectConst e) {
 #if IOT_FEATURE_PINS
-    const Ack m = pinMode(e);  // reads p, m, fs; v is an unknown argument to it
+    const Ack m = pinMode(e);
     if (m.status != AckStatus::Ok) {
         return m;
     }
     PinState s{};
     const bool known = pin(static_cast<uint8_t>(e["p"].as<int32_t>()), s);
-    IOT_ASSERT(known);  // pin.mode accepted p
+    IOT_ASSERT(known);
     if (known && s.mode == PinMode::Output) {
-        return pinWrite(e);  // reads p, v
+        return pinWrite(e);
     }
     if (known && s.mode == PinMode::Pwm) {
         return pwmWith(e, "v");
@@ -535,7 +522,7 @@ Ack Device::applyDesiredPin(ArduinoJson::JsonObjectConst e) {
     return m;
 #else
     (void)e;
-    return Ack::rejected(AckReason::Unsupported);  // no pins in this build; the runtime never asks
+    return Ack::rejected(AckReason::Unsupported);
 #endif
 }
 
@@ -550,4 +537,4 @@ Result Device::registerCommands(Dispatcher& d) {
     return Result::Ok;
 }
 
-}  // namespace iot
+}

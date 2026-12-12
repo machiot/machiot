@@ -7,18 +7,17 @@
 namespace iot {
 namespace {
 
-// Length of s, capped: returns at most max + 1 (same pattern as the Dispatcher).
 size_t boundedLen(const char* s, size_t max) {
     IOT_ASSERT(s != nullptr);
     size_t n = 0;
-    while (n <= max && s[n] != '\0') {  // bound: max + 1 iterations
+    while (n <= max && s[n] != '\0') {
         ++n;
     }
     IOT_ASSERT(n <= max + 1);
     return n;
 }
 
-}  // namespace
+}
 
 int16_t Scheduler::find(const char* name, size_t len) const {
     IOT_ASSERT(name != nullptr);
@@ -66,14 +65,14 @@ uint8_t Scheduler::tick(uint32_t nowMs) {
     }
     const uint32_t passUs = clock();
     if (ticked_) {
-        notePass(passUs - prevPassUs_);  // unsigned: correct across the wrap
+        notePass(passUs - prevPassUs_);
     }
     ticked_ = true;
     prevPassUs_ = passUs;
     uint8_t ran = 0;
     for (uint8_t i = 0; i < count_ && i < kMaxTasks; ++i) {
         Task& t = tasks_[i];
-        if (t.ran && nowMs - t.lastMs < t.periodMs) {  // unsigned: correct across the wrap
+        if (t.ran && nowMs - t.lastMs < t.periodMs) {
             continue;
         }
         run(t, nowMs);
@@ -88,12 +87,12 @@ void Scheduler::run(Task& t, uint32_t nowMs) {
     const uint32_t startUs = clock();
     if (t.ran && t.periodMs > 0U) {
         const uint32_t gap = startUs - t.startUs;
-        const uint32_t want = t.periodMs * 1000U;  // at most 3600 s: fits 32 bits
+        const uint32_t want = t.periodMs * 1000U;
         t.lateUs += gap > want ? gap - want : 0U;
         ++t.lateN;
     }
     t.ran = true;
-    t.lastMs = nowMs;  // not lastMs + period: a late task runs once, not in a burst
+    t.lastMs = nowMs;
     t.startUs = startUs;
     t.fn(t.ctx, nowMs);
     const uint32_t us = clock() - startUs;
@@ -101,11 +100,9 @@ void Scheduler::run(Task& t, uint32_t nowMs) {
     ++t.n;
     t.sumUs += us;
     busyUs_ += us;
-    // cppcheck-suppress unsignedLessThanZero // false positive: cppcheck reads clock() - startUs as 0
     t.maxUs = us > t.maxUs ? us : t.maxUs;
-    // cppcheck-suppress unsignedLessThanZero // same false positive
     if (t.budgetUs != 0U && us > t.budgetUs) {
-        ++t.ovr;  // cooperative: the run is not stopped, it is counted and reported
+        ++t.ovr;
     }
     IOT_ASSERT(t.n != 0U);
 }
@@ -124,7 +121,7 @@ void Scheduler::notePass(uint32_t us) {
 
 void Scheduler::setClock(MicrosFn fn, void* ctx, uint32_t watchdogMs) {
     IOT_ASSERT(fn != nullptr);
-    IOT_ASSERT(watchdogMs <= 3600000U);  // * 800 must fit in 32 bits
+    IOT_ASSERT(watchdogMs <= 3600000U);
     micros_ = fn;
     clockCtx_ = ctx;
     watchdogUs_ = (watchdogMs <= 3600000U ? watchdogMs : 0U) * 800U;
@@ -205,4 +202,4 @@ bool Scheduler::period(const char* name, uint32_t& out) const {
     return true;
 }
 
-}  // namespace iot
+}

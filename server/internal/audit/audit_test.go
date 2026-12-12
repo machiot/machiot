@@ -62,13 +62,12 @@ func TestRecordAndList(t *testing.T) {
 		t.Fatalf("other org sees: %+v", other)
 	}
 
-	// An event for a missing org fails the insert: logged, not returned.
 	l.Record(ctx, Event{OrgID: "missing", Kind: LoginFailed})
 	if !strings.Contains(logs.String(), "security event not recorded") {
 		t.Errorf("failed insert not logged: %q", logs.String())
 	}
 	var nilLog *Log
-	nilLog.Record(ctx, Event{OrgID: org.ID, Kind: LoginFailed}) // must not panic
+	nilLog.Record(ctx, Event{OrgID: org.ID, Kind: LoginFailed})
 }
 
 func TestLogIsAppendOnly(t *testing.T) {

@@ -14,7 +14,7 @@ Pins& self(void* ctx) {
     return *static_cast<Pins*>(ctx);
 }
 uint32_t pinBit(uint8_t pin) { return 1UL << pin; }
-}  // namespace
+}
 
 PinHal Pins::hal() { return PinHal{this, &Pins::setMode, &Pins::write, &Pins::read, &Pins::pwm}; }
 
@@ -25,21 +25,21 @@ void Pins::setMode(void* ctx, uint8_t pin, PinMode mode) {
         return;
     }
     if (mode != PinMode::Pwm && (p.pwmPins_ & pinBit(pin)) != 0U) {
-        analogWrite(pin, 0);  // stops the waveform
+        analogWrite(pin, 0);
         p.pwmPins_ &= ~pinBit(pin);
     }
     switch (mode) {
         case PinMode::Input: pinMode(pin, INPUT); break;
         case PinMode::InputPullup: pinMode(pin, INPUT_PULLUP); break;
         case PinMode::InputPulldown:
-            IOT_ASSERT(pin == 16);  // the profile allows it on GPIO16 only
+            IOT_ASSERT(pin == 16);
             pinMode(pin, INPUT_PULLDOWN_16);
             break;
         case PinMode::Output:
-            digitalWrite(pin, p.level_[pin]);  // the level first, so the pin does not glitch
+            digitalWrite(pin, p.level_[pin]);
             pinMode(pin, OUTPUT);
             break;
-        case PinMode::Adc: IOT_ASSERT(pin == kAdcPin); break;  // A0 needs no setup
+        case PinMode::Adc: IOT_ASSERT(pin == kAdcPin); break;
         case PinMode::Pwm:
             pinMode(pin, OUTPUT);
             analogWriteRange(kPwmRange);
@@ -66,7 +66,7 @@ int32_t Pins::read(void* ctx, uint8_t pin, PinMode mode) {
         return 0;
     }
     if (mode == PinMode::Adc) {
-        return static_cast<int32_t>(analogRead(A0));  // raw 10-bit, 0..1023
+        return static_cast<int32_t>(analogRead(A0));
     }
     return digitalRead(pin) == HIGH ? 1 : 0;
 }
@@ -78,7 +78,6 @@ void Pins::pwm(void* ctx, uint8_t pin, uint16_t dutyPerMille, uint32_t freqHz) {
         return;
     }
     // ponytail: one PWM frequency for the whole chip, so the last pwm.set with freq wins for
-    // every PWM pin. Per-pin frequencies would need a timer-based PWM library.
     if (freqHz != 0U && freqHz != p.freqHz_) {
         analogWriteFreq(freqHz);
         p.freqHz_ = freqHz;
@@ -86,5 +85,5 @@ void Pins::pwm(void* ctx, uint8_t pin, uint16_t dutyPerMille, uint32_t freqHz) {
     analogWrite(pin, static_cast<int>(dutyPerMille));
 }
 
-}  // namespace esp8266
-}  // namespace iot
+}
+}

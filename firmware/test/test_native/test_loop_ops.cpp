@@ -1,4 +1,3 @@
-// Compile-time checks on the generated loop opcode header (loopfmt/cheader.go).
 #include "iot_loop_ops.h"
 
 namespace {
@@ -17,4 +16,4 @@ static_assert(kOps[code(Op::And)].in == 2 && kOps[code(Op::And)].opt == 1, "AND 
 static_assert(kOps[code(Op::TEdge)].pin == PinUse::DigitalIn && kOps[code(Op::TEdge)].limit == Limit::Triggers,
               "T_EDGE reads a pin and uses a watcher");
 
-}  // namespace
+}

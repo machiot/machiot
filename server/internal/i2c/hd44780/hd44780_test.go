@@ -28,23 +28,20 @@ func must(b json.RawMessage, err error) json.RawMessage {
 
 func second(_ json.RawMessage, err error) error { return err }
 
-// spaces is the hex of n spaces written with RS 1, backlight on.
 func spaces(n int) string { return strings.Repeat("292D29090D09", n) }
 
 func TestLineGolden(t *testing.T) {
 	x := decode(t, must(Command(0x27, []string{"A", "", "é"}, false, true, 128)))
-	if *x.A != 0x27 || len(x.Ops) != MaxLines { // no init: one op per row
+	if *x.A != 0x27 || len(x.Ops) != MaxLines {
 		t.Fatalf("a=%d ops=%d", *x.A, len(x.Ops))
 	}
-	// Set address 0x80 (RS 0), then 'A' 0x41 (RS 1), then 19 spaces; each
-	// nibble EN low, high, low, backlight on.
 	if got, want := *x.Ops[0].W, "888C88080C08494D49191D19"+spaces(19); got != want {
 		t.Fatalf("line 0 = %s", got)
 	}
-	if got, want := *x.Ops[1].W, "C8CCC8080C08"+spaces(20); got != want { // a blank row is rewritten as spaces
+	if got, want := *x.Ops[1].W, "C8CCC8080C08"+spaces(20); got != want {
 		t.Fatalf("line 1 = %s", got)
 	}
-	if got := *x.Ops[2].W; !strings.HasPrefix(got, "989C98484C48393D39F9FDF9") { // row 2 at 0x14, '?' 0x3F
+	if got := *x.Ops[2].W; !strings.HasPrefix(got, "989C98484C48393D39F9FDF9") {
 		t.Fatalf("line 2 = %s", got)
 	}
 }
@@ -76,14 +73,11 @@ func TestInitSequence(t *testing.T) {
 		!strings.HasPrefix(*x.Ops[3].W, "383C38282C28") || strings.Trim(*x.Ops[1].W, "08") != "" {
 		t.Fatalf("init = %+v", x.Ops)
 	}
-	// 4-bit from here: 0x28, 0x0C, 0x06, 0x01, then idle.
 	if got := (*x.Ops[3].W)[12:60]; got != "282C28888C88080C08C8CCC8080C08686C68080C08181C18" {
 		t.Fatalf("commands = %s", got)
 	}
 }
 
-// A full 20×4 text with init is one command that passes the protocol checks
-// and fits the smallest envelope (esp8266-nodemcu: max_xfer 128, max_envelope 2048).
 func TestFullScreenFits(t *testing.T) {
 	lines := []string{strings.Repeat("~", MaxChars), strings.Repeat("x", MaxChars), strings.Repeat("y", MaxChars), strings.Repeat("z", MaxChars)}
 	b := must(Command(0x27, lines, true, true, 128))

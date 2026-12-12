@@ -12,15 +12,13 @@ import (
 	"time"
 )
 
-// TOTP per RFC 6238: HMAC-SHA1, 6 digits, 30-second steps.
 const (
 	totpPeriod = 30
-	totpSkew   = 1 // steps accepted either side of now, for clock drift
+	totpSkew   = 1
 )
 
 var totpB32 = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// totpCode is the RFC 4226 HOTP value for one time step.
 func totpCode(secret []byte, step int64) string {
 	var msg [8]byte
 	binary.BigEndian.PutUint64(msg[:], uint64(step))
@@ -32,9 +30,6 @@ func totpCode(secret []byte, step int64) string {
 	return fmt.Sprintf("%06d", v%1_000_000)
 }
 
-// verifyTOTP checks code against the steps around now and returns the step
-// that matched. Steps at or before last were used already and never match,
-// so a code works once.
 func verifyTOTP(secret []byte, code string, now time.Time, last int64) (int64, bool) {
 	if len(code) != 6 {
 		return 0, false
@@ -50,11 +45,10 @@ func verifyTOTP(secret []byte, code string, now time.Time, last int64) (int64, b
 
 func newTOTPSecret() []byte {
 	b := make([]byte, 20)
-	_, _ = rand.Read(b) // never fails (crypto/rand)
+	_, _ = rand.Read(b)
 	return b
 }
 
-// otpauthURL is the Key URI that authenticator apps read from a QR code.
 func otpauthURL(email string, secret []byte) string {
 	q := url.Values{
 		"secret":    {totpB32.EncodeToString(secret)},

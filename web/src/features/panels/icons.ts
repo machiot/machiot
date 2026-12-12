@@ -1,4 +1,3 @@
-// The icons a panel can pick; the server stores the name only.
 import { Activity, Droplets, Factory, Gauge, Home, LayoutGrid, Lightbulb, Sprout, Thermometer, Zap, type LucideIcon } from 'lucide-react'
 
 export const icons: Record<string, LucideIcon> = {

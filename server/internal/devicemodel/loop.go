@@ -9,12 +9,8 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// directOnly are the pin commands a loop build does not have.
 var directOnly = map[string]bool{"pin.write": true, "pin.mode": true, "pwm.set": true}
 
-// SetLoop makes the device a loop build that runs nodes, as if flashed with their generated code
-// The Go VM stands in for the generated C++; the id is the generated source's.
-// The loop starts running, as a fresh flash does.
 func (d *Device) SetLoop(nodes []loopfmt.Node) error {
 	if !d.prof.HasCap("loop") {
 		return fmt.Errorf("devicemodel: board %s has no loop capability", d.prof.ID)
@@ -31,7 +27,6 @@ func (d *Device) SetLoop(nodes []loopfmt.Node) error {
 	return nil
 }
 
-// Loop reports the loop for hello (protocol §3.1): nil on a direct build. The model never faults.
 func (d *Device) Loop() *msg.LoopHello {
 	if d.nodes == nil {
 		return nil
@@ -43,8 +38,6 @@ func (d *Device) Loop() *msg.LoopHello {
 	return h
 }
 
-// startLoop is loop.run: outputs to fail-safe, then each pin a node uses takes the mode it needs, at 0
-// until a scan writes it; State, PARAMs and REMOTEs start over. A DOUT pin's fail-safe is p1.
 func (d *Device) startLoop() {
 	d.release(-1)
 	d.running = false
@@ -65,8 +58,6 @@ func (d *Device) startLoop() {
 	d.running = true
 }
 
-// stopLoop is loop.stop: outputs to fail-safe; the pins keep their modes. FailSafe skips a running
-// loop's pins, so running goes false first.
 func (d *Device) stopLoop() {
 	d.release(-1)
 	if d.running {
@@ -114,7 +105,6 @@ func cmdLoopIn(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
 	return nil, ""
 }
 
-// cmdLoopForce is loop.force: {p, v} reads v on loop input p in place of the pin, {p} lets go.
 func cmdLoopForce(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
 	a, ok := args[struct {
 		P *int `json:"p"`
@@ -152,8 +142,6 @@ func cmdLoopForce(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) 
 	return result(*a.V), ""
 }
 
-// cmdLoopTune is loop.tune: {id, t} sets each [node, p0, p1] when id is the running build's. The
-// params hold across loop.run, as the firmware's gP does.
 func cmdLoopTune(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
 	a, ok := args[msg.LoopTune](raw)
 	if !ok || d.nodes == nil || a.ID != fmt.Sprintf("%08x", d.loopID) || a.T == nil {
@@ -168,7 +156,6 @@ func cmdLoopTune(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
 	return nil, ""
 }
 
-// release hands pin p back to its real level; p < 0 releases every forced pin.
 func (d *Device) release(p int) {
 	for q, v := range d.held {
 		if p < 0 || q == p {
@@ -178,8 +165,6 @@ func (d *Device) release(p int) {
 	}
 }
 
-// applyLoop applies desired.loop (protocol §3.2): run first (a running loop keeps its state), then
-// loop.tune, then loop.param per entry. A rejected entry is skipped, as in Apply.
 func (d *Device) applyLoop(l *msg.LoopDesired) {
 	if l == nil || d.nodes == nil {
 		return
@@ -198,12 +183,9 @@ func (d *Device) applyLoop(l *msg.LoopDesired) {
 	}
 }
 
-// SetInput sets input pin p to v, as a sensor would, and records trigger
-// edges for the next Scan. An unconfigured pin becomes an input; an output,
-// PWM or bus pin is refused. It reports whether the level changed.
 func (d *Device) SetInput(p, v int) bool {
 	if _, forced := d.held[p]; forced {
-		d.held[p] = v // the sensor moved under a virtual press: it reads v once let go
+		d.held[p] = v
 		return false
 	}
 	return d.setLevel(p, v)
@@ -226,7 +208,7 @@ func (d *Device) setLevel(p, v int) bool {
 		if int(nd.P[0]) != p {
 			continue
 		}
-		lvl := 1 // T_EDGE: 0 to non-zero; pin values are never negative
+		lvl := 1
 		if nd.Op == loopfmt.OpTThresh {
 			lvl = int(nd.P[1])
 		} else if nd.Op != loopfmt.OpTEdge {
@@ -246,8 +228,6 @@ func (d *Device) setLevel(p, v int) bool {
 	return true
 }
 
-// Scan runs one scan of a running loop at now (monotonic ms) and applies its
-// writes to the pins. ok is false when no loop runs.
 func (d *Device) Scan(now uint32) (loopfmt.Result, bool) {
 	if !d.running || d.vm == nil {
 		return loopfmt.Result{}, false
@@ -266,7 +246,6 @@ func (d *Device) Scan(now uint32) (loopfmt.Result, bool) {
 	return r, true
 }
 
-// LoopTelem is each EMIT_TELEM node's value after the last scan.
 func (d *Device) LoopTelem() []loopfmt.Emit {
 	if !d.running || d.vm == nil {
 		return nil
@@ -274,7 +253,6 @@ func (d *Device) LoopTelem() []loopfmt.Emit {
 	return d.vm.Telem()
 }
 
-// Unlink marks every REMOTE stale, as a device does when its link drops.
 func (d *Device) Unlink() {
 	d.release(-1)
 	if d.vm != nil {

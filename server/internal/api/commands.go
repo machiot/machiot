@@ -39,20 +39,15 @@ type sendRequest struct {
 	TTLSeconds int             `json:"ttl_seconds"`
 }
 
-// maxTTLSeconds is 366 days. It bounds ttl_seconds before the multiplication
-// to time.Duration, which would otherwise overflow and could wrap into range.
 const maxTTLSeconds = 86400 * 366
 
-// commandError answers a commands error: 404, 400, 409 or 500.
 func commandError(w http.ResponseWriter, d Deps, err error) {
 	switch {
 	case errors.Is(err, commands.ErrNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such device or command")
 	case errors.Is(err, commands.ErrInvalid):
-		// The text names the bad name, key or TTL; it never holds a secret.
 		httpserver.WriteError(w, http.StatusBadRequest, "invalid_command", err.Error())
 	case errors.Is(err, commands.ErrDevice):
-		// Well formed, but the board, its bus or max_envelope forbids it.
 		httpserver.WriteError(w, http.StatusUnprocessableEntity, "device_mismatch", err.Error())
 	case errors.Is(err, commands.ErrFeatureAbsent):
 		httpserver.WriteError(w, http.StatusConflict, "feature_absent", err.Error())

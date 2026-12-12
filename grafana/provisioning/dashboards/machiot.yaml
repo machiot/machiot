@@ -1,4 +1,3 @@
-# Dashboards shipped with machiotd. Read-only in the UI; users can save copies.
 apiVersion: 1
 providers:
   - name: machiotd

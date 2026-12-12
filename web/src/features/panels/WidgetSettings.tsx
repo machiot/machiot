@@ -18,7 +18,6 @@ const numeric = ['decimals', 'min', 'max', 'step']
 const flags = ['confirm', 'momentary']
 const ranges = ['15m', '1h', '6h', '24h', '7d']
 
-/** WidgetSettings edits one widget's title, targets and options; every change lands in the draft, so the widget redraws live. */
 export function WidgetSettings({ widget, onClose, update }: {
   widget?: PanelWidget; onClose: () => void; update: (id: string, patch: Partial<PanelWidget>) => void
 }) {
@@ -29,7 +28,6 @@ export function WidgetSettings({ widget, onClose, update }: {
     const o = { ...(w.options as Record<string, unknown> | undefined) }
     if (v === '' || v === undefined) delete o[k]
     else o[k] = v
-    // A confirm dialog's blur would turn a momentary press into a pulse, so the two don't mix.
     if (k === 'momentary' && v) delete o.confirm
     update(w.id, { options: o })
   }

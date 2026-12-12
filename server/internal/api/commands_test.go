@@ -39,7 +39,6 @@ func TestCommandRoutes(t *testing.T) {
 	id := f.device(t, "lab-1")
 	const missing = "01NOSUCHDEVICE0000000000000"
 
-	// No pin state yet.
 	res := do(t, f.srv, "GET", "/api/v1/devices/"+id+"/pins", viewer, "")
 	if pins, ok := res.body["pins"].([]any); res.status != http.StatusOK || !ok || len(pins) != 0 {
 		t.Fatalf("pins before: %d %v", res.status, res.body)
@@ -48,7 +47,6 @@ func TestCommandRoutes(t *testing.T) {
 		t.Fatalf("pins of a missing device: %d, want 404", res.status)
 	}
 
-	// Sending: operator only, validated, device checked.
 	if res := do(t, f.srv, "POST", "/api/v1/devices/"+id+"/commands", viewer, `{"name":"ping"}`); res.status != http.StatusForbidden {
 		t.Fatalf("viewer send: %d, want 403", res.status)
 	}
@@ -79,7 +77,6 @@ func TestCommandRoutes(t *testing.T) {
 		t.Fatalf("send to a missing device: %d, want 404", res.status)
 	}
 
-	// Reading the command back, and the desired pin it set.
 	if res := do(t, f.srv, "GET", "/api/v1/commands/"+cmdID, viewer, ""); res.status != http.StatusOK || res.body["name"] != "pin.write" {
 		t.Fatalf("get command: %d %v", res.status, res.body)
 	}

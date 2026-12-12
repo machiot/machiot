@@ -6,8 +6,6 @@ import (
 	"fmt"
 )
 
-// JSONNode is one node as spec/loop/*.json and machiotsim --loop files write it: op by name, p entries a
-// number or a [lo, hi] pair packed with Pack16.
 type JSONNode struct {
 	Op    string            `json:"op"`
 	Flags uint8             `json:"flags"`
@@ -15,7 +13,6 @@ type JSONNode struct {
 	P     []json.RawMessage `json:"p"`
 }
 
-// ParseNodes reads the "nodes" array of a JSON object; other keys are ignored.
 func ParseNodes(raw []byte) ([]Node, error) {
 	var f struct {
 		Nodes []JSONNode `json:"nodes"`

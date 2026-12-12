@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// minimal sets the environment for the smallest valid configuration.
 func minimal(t *testing.T) {
 	t.Helper()
 	t.Setenv("MACHIOT_SERVER_PUBLIC_URL", "http://localhost:8443")
@@ -151,7 +150,6 @@ func TestValidateReportsEveryBadKey(t *testing.T) {
 	t.Setenv("MACHIOT_OTA_STORAGE_DIR", " ")
 	t.Setenv("MACHIOT_OTA_MAX_CONCURRENT", "0")
 	t.Setenv("MACHIOT_GRAFANA_URL", "grafana:3000")
-	// Viper ignores an empty MACHIOT_METRICS_ADDR, so the empty address comes from the file.
 	file := filepath.Join(t.TempDir(), "machiot.yaml")
 	if err := os.WriteFile(file, []byte("metrics:\n  addr: \"\"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -193,7 +191,6 @@ func TestPlainMQTTOnlyInDevMode(t *testing.T) {
 	}
 }
 
-// The local listener is plaintext, so it must never be reachable from the network.
 func TestLocalAddrIsLoopbackOnly(t *testing.T) {
 	minimal(t)
 	for addr, ok := range map[string]bool{"127.0.0.1:8444": true, "localhost:8444": true, "[::1]:8444": true,
@@ -211,7 +208,7 @@ func TestTLSNotRequiredInDevMode(t *testing.T) {
 	if _, err := Load(viper.New(), ""); err != nil {
 		t.Fatalf("dev mode must not require TLS files: %v", err)
 	}
-	t.Setenv("MACHIOT_SERVER_TLS_CERT_FILE", "cert.pem") // no key file
+	t.Setenv("MACHIOT_SERVER_TLS_CERT_FILE", "cert.pem")
 	if _, err := Load(viper.New(), ""); err == nil || !strings.Contains(err.Error(), "server.tls") {
 		t.Fatalf("want server.tls error for a cert without a key in dev mode, got %v", err)
 	}

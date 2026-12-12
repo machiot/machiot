@@ -15,7 +15,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Scope limits what an API token may do. Cookie sessions have every scope.
 type Scope string
 
 const (
@@ -26,13 +25,10 @@ const (
 	ScopeOTAWrite      Scope = "ota:write"
 )
 
-// Scopes lists every scope.
 var Scopes = []Scope{ScopeDevicesRead, ScopeDevicesWrite, ScopeCommandsWrite, ScopeTelemetryRead, ScopeOTAWrite}
 
 const (
-	// TokenPrefix starts every API token secret.
 	TokenPrefix = "iot_"
-	// MaxTokenTTL is the longest lifetime a token can have.
 	MaxTokenTTL = 365 * 24 * time.Hour
 )
 
@@ -43,7 +39,6 @@ var (
 	ErrNoToken          = errors.New("users: no such token")
 )
 
-// Token is an API token as its owner sees it. The secret is never stored.
 type Token struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
@@ -53,7 +48,6 @@ type Token struct {
 	CreatedAt  time.Time  `json:"created_at"`
 }
 
-// ParseScopes checks scope names and drops duplicates, keeping input order.
 func ParseScopes(names []string) ([]Scope, error) {
 	var out []Scope
 	for _, n := range names {
@@ -71,7 +65,6 @@ func ParseScopes(names []string) ([]Scope, error) {
 	return out, nil
 }
 
-// HasScope reports whether the session may use sc. Cookie sessions may use any.
 func (s Session) HasScope(sc Scope) bool {
 	return s.TokenID == "" || slices.Contains(s.Scopes, sc)
 }
@@ -92,8 +85,6 @@ func toScopes(names []string) []Scope {
 	return out
 }
 
-// CreateToken makes a token for the session's user and returns it with its
-// secret. The secret is not stored and cannot be shown again.
 func (s *Service) CreateToken(ctx context.Context, sess Session, name string, scopes []Scope, ttl time.Duration) (Token, string, error) {
 	name = strings.TrimSpace(name)
 	if n := utf8.RuneCountInString(name); n < 1 || n > 100 {
@@ -125,7 +116,6 @@ func (s *Service) CreateToken(ctx context.Context, sess Session, name string, sc
 	return tok, secret, nil
 }
 
-// Tokens lists the session user's tokens, newest first, expired ones included.
 func (s *Service) Tokens(ctx context.Context, sess Session) ([]Token, error) {
 	u := sess.User
 	out := []Token{}
@@ -154,7 +144,6 @@ func (s *Service) Tokens(ctx context.Context, sess Session) ([]Token, error) {
 	return out, nil
 }
 
-// RevokeToken deletes one of the session user's tokens.
 func (s *Service) RevokeToken(ctx context.Context, sess Session, id string) error {
 	u := sess.User
 	return store.InOrg(ctx, s.pool, u.OrgID, func(tx pgx.Tx) error {
@@ -170,8 +159,6 @@ func (s *Service) RevokeToken(ctx context.Context, sess Session, id string) erro
 	})
 }
 
-// LookupToken returns a session for an unexpired API token, with the user's
-// current role and the token's scopes, and records the use.
 func (s *Service) LookupToken(ctx context.Context, raw string) (Session, error) {
 	if !strings.HasPrefix(raw, TokenPrefix) {
 		return Session{}, ErrNoSession

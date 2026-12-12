@@ -10,11 +10,9 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// ScanEvery is the sim's loop scan period.
 // ponytail: fixed; the task.loop.period config is ignored. Read it when a test needs another period.
 const ScanEvery = 50 * time.Millisecond
 
-// scan runs the device's loop every ScanEvery and sends its EMIT_EVT changes.
 func (s *Sim) scan(ctx context.Context) {
 	t := time.NewTicker(ScanEvery)
 	defer t.Stop()
@@ -36,8 +34,6 @@ func (s *Sim) scan(ctx context.Context) {
 	}
 }
 
-// SetInput sets input pin p to v and, when the level changed, sends the
-// change event a debounced input would.
 func (s *Sim) SetInput(p, v int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -46,7 +42,6 @@ func (s *Sim) SetInput(p, v int) {
 	}
 }
 
-// drive toggles pin p between 0 and 1 every period.
 func (s *Sim) drive(ctx context.Context, p int, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -62,8 +57,6 @@ func (s *Sim) drive(ctx context.Context, p int, every time.Duration) {
 	}
 }
 
-// ParseDrive reads --drive: "4=2s,5=500ms" toggles pin 4 every 2 s and pin 5
-// every 500 ms.
 func ParseDrive(spec string) (map[int]time.Duration, error) {
 	out := map[int]time.Duration{}
 	if spec == "" {

@@ -16,7 +16,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// TestLoopEndToEnd: a's loop drives pin 2 from pin 4 of a second device b.
 func TestLoopEndToEnd(t *testing.T) {
 	ia := startIsolation(t)
 	ctx := context.Background()
@@ -40,7 +39,6 @@ func TestLoopEndToEnd(t *testing.T) {
 		t.Fatalf("run: %d %s", st, body)
 	}
 
-	// The sim runs the nodes a firmware build of the graph carries: compile it the same way.
 	gr, err := loops.ParseGraph([]byte(g))
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +61,6 @@ func TestLoopEndToEnd(t *testing.T) {
 		t.Cleanup(s.Close)
 		return s
 	}
-	// a is a loop build of the deployed graph; hello re-sends run and the REMOTE's source value.
 	sa := start(ia.a.device, ia.a.deviceSecret, nodes)
 	sb := start(b.DeviceID, b.Secret, nil)
 	pin2 := func() int {
@@ -86,9 +83,6 @@ func TestLoopEndToEnd(t *testing.T) {
 	until(t, "a runs its loop with pin 2 low", func() bool { return pin2() == 0 })
 	until(t, "b is online", func() bool { return online(b.DeviceID) })
 
-	// b's sim drops SetInput events until its hello reply arrives, and a level
-	// it already holds sends nothing. So each retry toggles the level: the
-	// first change after the reply goes out, and pin 2 follows it.
 	v := 1
 	for deadline := time.Now().Add(10 * time.Second); pin2() != 1; time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -98,14 +92,13 @@ func TestLoopEndToEnd(t *testing.T) {
 		v = 1 - v
 	}
 
-	// The cut-off is the database clock, so the ok 0 must be created after it.
 	var cut time.Time
 	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT now()`).Scan(&cut)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	sb.Close() // cut b's link
+	sb.Close()
 	until(t, "a acked a loop.in ok 0 created after b dropped", func() bool {
 		var n int
 		if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {

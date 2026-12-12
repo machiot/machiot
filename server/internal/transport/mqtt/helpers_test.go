@@ -39,7 +39,6 @@ func fakeAuth(_ context.Context, id, secret string) (devices.Device, error) {
 	return devices.Device{}, devices.ErrUnauthorized
 }
 
-// testConfig is a dev-mode broker with only the plaintext listener on a free port.
 func testConfig() config.Config {
 	return config.Config{
 		Server: config.Server{DevMode: true},
@@ -50,7 +49,6 @@ func testConfig() config.Config {
 	}
 }
 
-// start runs a broker with fakeAuth and gw, and closes it when the test ends.
 func start(t *testing.T, cfg config.Config, gw transport.Gateway) *Broker {
 	t.Helper()
 	if gw == nil {
@@ -68,7 +66,6 @@ func start(t *testing.T, cfg config.Config, gw transport.Gateway) *Broker {
 	return b
 }
 
-// dial connects an MQTT 3.1.1 client as id/secret to url (tcp://… or ssl://…).
 func dial(t *testing.T, url, id, secret string, opts ...func(*paho.ClientOptions)) (paho.Client, error) {
 	t.Helper()
 	o := paho.NewClientOptions().AddBroker(url).SetClientID(id).SetUsername(id).SetPassword(secret).
@@ -98,8 +95,6 @@ func mustDial(t *testing.T, url, id, secret string, opts ...func(*paho.ClientOpt
 	return c
 }
 
-// testCert writes a self-signed certificate for 127.0.0.1 and returns its
-// files and a pool that trusts it.
 func testCert(t *testing.T) (certFile, keyFile string, pool *x509.CertPool) {
 	t.Helper()
 	check := func(err error) {
@@ -132,13 +127,11 @@ func testCert(t *testing.T) (certFile, keyFile string, pool *x509.CertPool) {
 	return certFile, keyFile, pool
 }
 
-// fakeGW records gateway calls as "connect dev-a", "recv dev-a state" and
-// "disconnect dev-a".
 type fakeGW struct {
 	calls               chan string
 	sessions            chan transport.Session
 	connectErr, recvErr error
-	blockRecv           bool // Receive waits for its context to end
+	blockRecv           bool
 }
 
 func newFakeGW() *fakeGW {
@@ -181,7 +174,6 @@ func (g *fakeGW) none(t *testing.T) {
 	}
 }
 
-// envelope is a valid encoded envelope of type typ.
 func envelope(t *testing.T, typ msg.Type) []byte {
 	t.Helper()
 	data, err := msg.JSONCodec{}.Encode(msg.Envelope{V: 1, ID: ulid.Make().String(), T: typ, TS: 1, Seq: 1, B: json.RawMessage(`{}`)})
@@ -191,8 +183,6 @@ func envelope(t *testing.T, typ msg.Type) []byte {
 	return data
 }
 
-// pub publishes at QoS 1 and waits up to 2s for the PUBACK. A publish the
-// broker answers by disconnecting may time out; callers check the gateway.
 func pub(c paho.Client, topic string, payload []byte) {
 	c.Publish(topic, 1, false, payload).WaitTimeout(2 * time.Second)
 }

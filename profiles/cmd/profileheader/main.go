@@ -1,6 +1,3 @@
-// Command profileheader writes the firmware's board profile header.
-//
-//	go run ./profiles/cmd/profileheader -o firmware/lib/IotCore/include/iot_board_profiles.h
 package main
 
 import (

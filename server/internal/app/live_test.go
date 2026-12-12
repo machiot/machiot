@@ -16,14 +16,11 @@ import (
 	"github.com/machiot/machiot/server/internal/transport/mqtt"
 )
 
-// dialLive opens tn's owner's live socket by cookie or by token.
 func dialLive(t *testing.T, srvURL string, tn *tenant, auth string) *websocket.Conn {
 	t.Helper()
 	return dialLiveQuery(t, srvURL, tn, auth, "")
 }
 
-// dialLiveQuery is dialLive with query appended to the live URL, such as
-// "?device=<id>" to follow a device.
 func dialLiveQuery(t *testing.T, srvURL string, tn *tenant, auth, query string) *websocket.Conn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -40,7 +37,6 @@ func dialLiveQuery(t *testing.T, srvURL string, tn *tenant, auth, query string) 
 	return c
 }
 
-// readEvent reads the next event, or fails after 5 s.
 func readEvent(t *testing.T, c *websocket.Conn) map[string]any {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -52,8 +48,6 @@ func readEvent(t *testing.T, c *websocket.Conn) map[string]any {
 	return e
 }
 
-// TestLiveEvents follows a device through the real server: a command sent
-// over REST, the device coming online over MQTT and going away again.
 func TestLiveEvents(t *testing.T) {
 	ia := startIsolation(t)
 	a := ia.a
@@ -90,9 +84,6 @@ func TestLiveEvents(t *testing.T) {
 	}
 }
 
-// TestLiveRefusesForeignOrigin: a cookie-authenticated upgrade from another
-// site is refused with 403, while the same cookie from the server's own
-// origin is accepted (the positive control).
 func TestLiveRefusesForeignOrigin(t *testing.T) {
 	ia := startIsolation(t)
 	url := "ws" + strings.TrimPrefix(ia.srv.URL, "http") + "/api/v1/live"

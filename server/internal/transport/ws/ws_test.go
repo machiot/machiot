@@ -30,13 +30,11 @@ func fakeAuth(_ context.Context, id, secret string) (devices.Device, error) {
 	return devices.Device{}, devices.ErrUnauthorized
 }
 
-// fakeGW records what the adapter hands the gateway. refuse is set before the
-// server starts and never changes after.
 type fakeGW struct {
 	sessions chan transport.Session
 	got      chan msg.Envelope
 	gone     chan string
-	refuse   error // returned by Receive
+	refuse   error
 }
 
 func newFakeGW(refuse error) *fakeGW {
@@ -129,7 +127,6 @@ func TestFailedAttemptsAreLimited(t *testing.T) {
 			t.Fatalf("attempt %d: %v, want %d", i+1, res, want)
 		}
 	}
-	// Right credentials from the same IP are refused too while it is limited.
 	if _, res, _ := dial(t, srv, "Device dev-1:"+testSecret); res == nil || res.StatusCode != 429 {
 		t.Fatalf("good credentials while limited: %v, want 429", res)
 	}
@@ -155,7 +152,7 @@ func TestEnvelopesBothWays(t *testing.T) {
 	if err := c.Write(ctx, websocket.MessageText, envelope(t, msg.TypeState)); err != nil {
 		t.Fatal(err)
 	}
-	if e := take(t, gw.got, "Receive"); e.T != msg.TypeState { // the bad message was dropped
+	if e := take(t, gw.got, "Receive"); e.T != msg.TypeState {
 		t.Fatalf("received %+v", e)
 	}
 
@@ -272,8 +269,6 @@ func TestMissedPongsCloseTheConnection(t *testing.T) {
 	}
 	defer c.CloseNow()
 	take(t, gw.sessions, "Connect")
-	// The client never reads, so it never answers a ping (coder/websocket
-	// answers pings only while a Read is in progress).
 	if reason := take(t, gw.gone, "Disconnect"); reason != "no pong" {
 		t.Fatalf("reason = %q, want no pong", reason)
 	}
@@ -286,14 +281,14 @@ func TestPongsKeepTheConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.CloseNow()
-	ctx := c.CloseRead(context.Background()) // reads, so pings are answered
+	ctx := c.CloseRead(context.Background())
 	take(t, gw.sessions, "Connect")
 	select {
 	case r := <-gw.gone:
 		t.Fatalf("disconnected (%s) although pongs were sent", r)
 	case <-ctx.Done():
 		t.Fatal("server closed the connection")
-	case <-time.After(400 * time.Millisecond): // eight intervals
+	case <-time.After(400 * time.Millisecond):
 	}
 }
 
@@ -311,9 +306,6 @@ func TestCloseEndsEveryConnection(t *testing.T) {
 		conns[i] = c
 		take(t, gw.sessions, "Connect")
 	}
-	// Reading answers the server's close frame, so Close does not wait for
-	// its handshake timeout. Each new connection replaced the one before it,
-	// so only the last one is still live when Close runs.
 	type result struct {
 		i   int
 		err error
@@ -326,12 +318,12 @@ func TestCloseEndsEveryConnection(t *testing.T) {
 		}(i, c)
 	}
 	s.Close()
-	if n := len(gw.gone); n != 3 { // Close waited for every Disconnect
+	if n := len(gw.gone); n != 3 {
 		t.Fatalf("%d Disconnects when Close returned, want 3", n)
 	}
 	for range conns {
 		r := <-ends
-		want := websocket.StatusPolicyViolation // replaced by the next connection
+		want := websocket.StatusPolicyViolation
 		if r.i == len(conns)-1 {
 			want = websocket.StatusGoingAway
 		}
@@ -342,5 +334,5 @@ func TestCloseEndsEveryConnection(t *testing.T) {
 	if _, res, _ := dial(t, srv, "Device dev-1:"+testSecret); res == nil || res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("upgrade after Close: %v, want 503", res)
 	}
-	s.Close() // idempotent
+	s.Close()
 }

@@ -1,6 +1,3 @@
-// Package gateway is the transport-independent device gateway: sessions,
-// presence, the hello handshake, inbound state and acks, outbound commands
-// and the per-device rate limit (docs/protocol.md §3, §6).
 package gateway
 
 import (
@@ -8,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/machiot/machiot/server/internal/alerts"
@@ -23,7 +21,6 @@ import (
 	"github.com/machiot/machiot/server/internal/transport"
 )
 
-// dedupeWindow is protocol §6.2's minimum.
 const dedupeWindow = 10 * time.Minute
 
 var (
@@ -31,47 +28,43 @@ var (
 	errNoHello  = errors.New("gateway: message before hello")
 )
 
-// Options are the gateway's dependencies.
 type Options struct {
 	Devices   *devices.Service
 	Pins      *pins.Service
 	Commands  *commands.Service
-	Telemetry *telemetry.Service // nil: telemetry is not stored
-	Alerts    *alerts.Service    // nil: alerts are not raised
-	Rollouts  *ota.Rollouts      // nil: OTA outcomes are not tracked
-	Loops     *loops.Service     // nil ok: loops are not reconciled or relayed
-	Limits    config.Limits      // DeviceMsgsPerSec, DeviceBurst
-	Log       *slog.Logger       // nil = slog.Default()
-	Now       func() time.Time   // nil = time.Now
+	Telemetry *telemetry.Service
+	Alerts    *alerts.Service
+	Rollouts  *ota.Rollouts
+	Loops     *loops.Service
+	Limits    config.Limits
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
-// Gateway implements transport.Gateway. Safe for concurrent use.
 type Gateway struct {
 	o     Options
 	seen  *dedupe.Window
 	mu    sync.Mutex
-	conns map[string]*conn // device ID -> current session
+	conns map[string]*conn
 	stats stats
-	// presence serialises MarkOnline/MarkOffline with the current-session check.
+	bg    sync.WaitGroup
 	// ponytail: one lock for all devices (one round trip each); per-device
-	// locks if connect storms or shutdown with many devices get slow.
 	presence sync.Mutex
 }
 
 var _ transport.Gateway = (*Gateway)(nil)
 
-// conn is one session's gateway state.
 type conn struct {
 	s       transport.Session
-	limit   bucket // Receive only
-	limited bool   // Receive only: the previous message was dropped
+	limit   bucket
+	limited bool
 	mu      sync.Mutex
-	seq     uint64 // last downlink seq; guarded by mu
-	ready   bool   // hello reply sent; guarded by mu
-	max     int    // hello max in bytes, 0 = none declared; guarded by mu
+	seq     uint64
+	ready   bool
+	max     int
+	queued  atomic.Bool
 }
 
-// New returns a gateway with no sessions.
 func New(o Options) *Gateway {
 	if o.Log == nil {
 		o.Log = slog.Default()
@@ -82,8 +75,6 @@ func New(o Options) *Gateway {
 	return &Gateway{o: o, seen: dedupe.New(dedupeWindow), conns: map[string]*conn{}, stats: newStats()}
 }
 
-// Connect makes s the device's current session. The device's hello, not
-// Connect, marks it online.
 func (g *Gateway) Connect(_ context.Context, s transport.Session) error {
 	c := &conn{s: s, limit: newBucket(g.o.Limits.DeviceMsgsPerSec, g.o.Limits.DeviceBurst, g.o.Now())}
 	g.mu.Lock()
@@ -92,7 +83,6 @@ func (g *Gateway) Connect(_ context.Context, s transport.Session) error {
 	return nil
 }
 
-// current returns s's conn, or nil when s is not the device's current session.
 func (g *Gateway) current(s transport.Session) *conn {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -102,8 +92,6 @@ func (g *Gateway) current(s transport.Session) *conn {
 	return nil
 }
 
-// Receive handles one uplink envelope. Messages over the device's rate are
-// dropped (protocol §6.4).
 func (g *Gateway) Receive(ctx context.Context, s transport.Session, e msg.Envelope) error {
 	c := g.current(s)
 	if c == nil {
@@ -122,7 +110,6 @@ func (g *Gateway) Receive(ctx context.Context, s transport.Session, e msg.Envelo
 	return g.handle(ctx, c, e)
 }
 
-// Disconnect forgets s and marks the device offline, unless s was replaced.
 func (g *Gateway) Disconnect(s transport.Session, reason string) {
 	d := s.Device()
 	g.presence.Lock()

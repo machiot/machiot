@@ -26,8 +26,8 @@ import serial
 import serial.tools.list_ports
 
 FIRMWARE = pathlib.Path(__file__).resolve().parent.parent
-BOARDS = {"esp32": "esp32-devkit", "esp8266": "esp8266-nodemcu"}  # env prefix -> profile
-USB_VIDS = {0x10C4, 0x1A86, 0x0403, 0x303A}  # CP210x, CH340, FTDI, Espressif native USB
+BOARDS = {"esp32": "esp32-devkit", "esp8266": "esp8266-nodemcu"}
+USB_VIDS = {0x10C4, 0x1A86, 0x0403, 0x303A}
 
 
 def load_env_file(path):
@@ -43,7 +43,7 @@ def load_env_file(path):
 def lan_url():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(("192.0.2.1", 80))  # no packet is sent; picks the LAN interface
+        s.connect(("192.0.2.1", 80))
         return "http://%s:8443" % s.getsockname()[0]
     finally:
         s.close()
@@ -73,11 +73,22 @@ class Api:
             r = self.http.post(self.base + "/api/v1/auth/login", json=body)
         check(r, "sign-in")
         self.http.headers["X-CSRF-Token"] = r.json()["csrf_token"]
+        if self.base.startswith(("http://localhost", "http://127.")):
+            # The session cookie is Secure; browsers send it to http://localhost (machiotd --desktop's
+            # dashboard port), requests does not, so every later call would be signed out.
+            for c in self.http.cookies:
+                c.secure = False
 
     def provisioning_token(self, board, name):
         r = self.http.post(self.base + "/api/v1/provisioning-tokens", json={"board": board, "name": name})
         check(r, "provisioning token")
         return r.json()["token"]
+
+    def device_ca(self):
+        """The CA the board must trust: base64 DER, or empty for the firmware's built-in one."""
+        r = self.http.get(self.base + "/api/v1/device-setup")
+        check(r, "device setup (the token needs devices:write)")
+        return r.json().get("ca") or ""
 
     def online(self, device_id):
         r = self.http.get("%s/api/v1/devices/%s" % (self.base, device_id))
@@ -110,7 +121,7 @@ class Console:
     def __init__(self, port):
         self.port = port
         self.seen = ""
-        self.taken = ""  # what came before the last match
+        self.taken = ""
 
     def expect(self, *texts, timeout=30.0):
         end = time.monotonic() + timeout
@@ -128,7 +139,7 @@ class Console:
         return None
 
     def line(self, text):
-        self.port.write(text.encode() + b"\n")  # \n only: the board refuses other control bytes
+        self.port.write(text.encode() + b"\n")
 
     def answer(self, prompt, value):
         if self.expect(prompt + ": ") is None:
@@ -139,7 +150,7 @@ class Console:
 
 
 def main():
-    load_env_file(FIRMWARE / "device.env")  # before argparse: its defaults read the environment
+    load_env_file(FIRMWARE / "device.env")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--env", default="esp32-standard", help="PlatformIO env (default esp32-standard)")
     ap.add_argument("--port", help="serial port, such as COM5 (default: the one USB board found)")
@@ -166,20 +177,21 @@ def main():
     password = os.environ.get("IOT_WIFI_PASS")
     if password is None:
         password = getpass.getpass("Wi-Fi password (empty for open): ")
-    api = Api(a.api, a.email)  # sign in before the long build, so a typo fails fast
+    api = Api(a.api, a.email)
 
     if not a.no_flash:
         flash(a.env, port, a.erase, a.server.startswith("http://"))
-    token = api.provisioning_token(board, a.name or board)  # after the build: it expires in 15 min
+    token = api.provisioning_token(board, a.name or board)
+    ca = api.device_ca()
 
     with serial.Serial() as s:
         s.port, s.baudrate, s.timeout = port, 115200, 0.2
-        s.dtr = s.rts = False  # opening must not hold the board in reset or in its bootloader
+        s.dtr = s.rts = False
         s.open()
-        s.rts = True  # pulse EN: boot now, so we catch the 5 s setup window
+        s.rts = True
         time.sleep(0.1)
         s.rts = False
-        device_id = setup(Console(s), ssid, password, a.server, token)
+        device_id = setup(Console(s), ssid, password, a.server, token, ca)
 
     print("\nprovisioned as %s; waiting for it to come online" % device_id)
     for _ in range(30):
@@ -190,16 +202,16 @@ def main():
     sys.exit("not online after 60 s: check that the board reaches %s (firewall, MACHIOT_MQTT_BIND)" % a.server)
 
 
-def setup(console, ssid, password, server, token):
+def setup(console, ssid, password, server, token, ca):
     """Answers the board's serial setup; returns the device ID it was provisioned as."""
-    if console.expect("setup: send s", timeout=20) is None:  # a provisioned board skips setup
+    if console.expect("setup: send s", timeout=20) is None:
         sys.exit("\nno setup prompt: the board is probably already provisioned, rerun with --erase")
     console.line("s")
     console.answer("Wi-Fi name", ssid)
     console.answer("Wi-Fi password (empty for open)", password)
     console.answer("Server URL", server)
     console.answer("Token", token)
-    console.answer("CA certificate (base64, empty for built-in)", "")  # the built-in CA, as before
+    console.answer("CA certificate (base64, empty for built-in)", ca)
     if console.expect("provisioned as ", "failed", timeout=60) != "provisioned as ":
         sys.exit("\nsetup failed on the board (see its log above)")
     console.expect(", restarting", timeout=5)

@@ -18,7 +18,6 @@ type reply struct {
 	body   map[string]any
 }
 
-// call sends one request with an optional session cookie and CSRF token.
 func call(t *testing.T, srv *httptest.Server, method, path, token, csrf, body string) reply {
 	t.Helper()
 	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
@@ -132,7 +131,6 @@ func TestSessions(t *testing.T) {
 		t.Fatalf("logout must end only its own session: %d", r.status)
 	}
 
-	// A session past its expiry is gone.
 	expired := NewService(s.pool, -time.Minute)
 	tok, _, err := expired.Login(ctx, "op@example.com", pw, "")
 	if err != nil {

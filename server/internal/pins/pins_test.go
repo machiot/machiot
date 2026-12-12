@@ -22,7 +22,6 @@ var ctx = context.Background()
 
 func ptr(v int) *int { return &v }
 
-// setup returns a pins service, its pool, the default org and one device in it.
 func setup(t *testing.T) (*pins.Service, *pgxpool.Pool, string, string) {
 	t.Helper()
 	pool := storetest.New(t)
@@ -89,17 +88,14 @@ func TestDesiredIsTheFullDesiredState(t *testing.T) {
 		t.Fatalf("desired = %s, want %s", got, want)
 	}
 
-	// Same mode, no value: value and fail-safe are kept.
 	setDesired(t, pool, org, dev, 4, msg.ModeOutput, nil, nil)
 	if p := pinByNumber(t, s, org, dev, 4); p.Value == nil || *p.Value != 1 || p.FailSafe == nil || *p.FailSafe != 0 {
 		t.Fatalf("pin 4 after same-mode update = %+v", p)
 	}
-	// A mode change clears the desired value.
 	setDesired(t, pool, org, dev, 4, msg.ModePWM, nil, nil)
 	if p := pinByNumber(t, s, org, dev, 4); p.Mode != msg.ModePWM || p.Value != nil {
 		t.Fatalf("pin 4 after mode change = %+v", p)
 	}
-	// A mode change also clears the fail-safe unless a new one is given.
 	if p := pinByNumber(t, s, org, dev, 4); p.FailSafe != nil {
 		t.Fatalf("fail-safe survived the mode change: %+v", p)
 	}
@@ -127,7 +123,6 @@ func TestReportAndPending(t *testing.T) {
 		t.Fatalf("pin 34 = %+v, want reported 2048 and not pending", p)
 	}
 
-	// A snapshot without pin 4 clears its reported state.
 	if err := s.Report(ctx, org, dev, msg.State{Pins: []msg.PinState{{P: 34, M: msg.ModeADC, V: 100}}}); err != nil {
 		t.Fatal(err)
 	}

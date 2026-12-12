@@ -1,5 +1,3 @@
-// Package fwbuild is machiotd's client for the fwbuild service, which turns a recipe and a
-// generated loop into a firmware image. The deploy pipeline is its caller.
 package fwbuild
 
 import (
@@ -20,20 +18,16 @@ import (
 	"github.com/machiot/machiot/server/internal/config"
 )
 
-// maxImage bounds a downloaded image: the largest flash partition is well under it.
 const maxImage = 8 << 20
 
-// ErrOff means fwbuild.url is empty.
 var ErrOff = errors.New("fwbuild: not configured (set fwbuild.url)")
 
-// MismatchError means fwbuild was built from another version than machiotd; builds are refused.
 type MismatchError struct{ Server, Builder string }
 
 func (e *MismatchError) Error() string {
 	return fmt.Sprintf("fwbuild: version %s does not match machiotd %s; deploy both from the same release", e.Builder, e.Server)
 }
 
-// HTTPError is a non-2xx answer; Msg is fwbuild's error text (a 400 explains a bad recipe).
 type HTTPError struct {
 	Status int
 	Msg    string
@@ -41,34 +35,27 @@ type HTTPError struct {
 
 func (e *HTTPError) Error() string { return fmt.Sprintf("fwbuild: %d %s", e.Status, e.Msg) }
 
-// Request is one build. LoopCPP is nil for a direct (pins) build.
 type Request struct {
-	Recipe  json.RawMessage `json:"recipe"`
-	LoopCPP *string         `json:"loop_cpp"`
-	Version string          `json:"version"`
-	// BuildKey is the PEM public key the image embeds next to the release key; nil when the
-	// recipe's accept_build_key is false.
-	BuildKey *string `json:"build_key"`
-	// Factory asks for the full flash image for offset 0 (the USB flasher) instead of the OTA app.
-	Factory bool `json:"factory,omitempty"`
+	Recipe   json.RawMessage `json:"recipe"`
+	LoopCPP  *string         `json:"loop_cpp"`
+	Version  string          `json:"version"`
+	BuildKey *string         `json:"build_key"`
+	Factory  bool            `json:"factory,omitempty"`
 }
 
-// Status is a build's state: queued, building, done or failed.
 type Status struct {
 	State   string `json:"state"`
 	LogTail string `json:"log_tail"`
 }
 
-// Client talks to fwbuild. A nil *Client is valid and answers ErrOff.
 type Client struct {
 	url, token, want string
 	http             *http.Client
 
 	mu sync.Mutex
-	ok bool // the versions matched once; a mismatch is checked again on the next call
+	ok bool
 }
 
-// New returns nil when fwbuild.url is empty.
 func New(cfg config.Config) *Client {
 	if cfg.FWBuild.URL == "" {
 		return nil
@@ -81,7 +68,6 @@ func New(cfg config.Config) *Client {
 	}
 }
 
-// Ready checks that fwbuild runs the same version as machiotd.
 func (c *Client) Ready(ctx context.Context) error {
 	if c == nil {
 		return ErrOff
@@ -104,7 +90,6 @@ func (c *Client) Ready(ctx context.Context) error {
 	return nil
 }
 
-// Start queues a build and returns its id.
 func (c *Client) Start(ctx context.Context, r Request) (string, error) {
 	if err := c.Ready(ctx); err != nil {
 		return "", err
@@ -118,7 +103,6 @@ func (c *Client) Start(ctx context.Context, r Request) (string, error) {
 	return out.ID, nil
 }
 
-// Status reports a build.
 func (c *Client) Status(ctx context.Context, id string) (Status, error) {
 	var s Status
 	if c == nil {
@@ -127,7 +111,6 @@ func (c *Client) Status(ctx context.Context, id string) (Status, error) {
 	return s, c.json(ctx, http.MethodGet, "/builds/"+id, nil, &s)
 }
 
-// Image downloads a finished build's firmware.bin.
 func (c *Client) Image(ctx context.Context, id string) ([]byte, error) {
 	if c == nil {
 		return nil, ErrOff
@@ -181,8 +164,6 @@ func (c *Client) do(ctx context.Context, method, path string, in any) (*http.Res
 	return resp, nil
 }
 
-// Module provides *Client (nil when off) and logs the version handshake at start.
-// It does not block start-up: fwbuild may come up after machiotd, and Start checks again.
 var Module = fx.Module("fwbuild",
 	fx.Provide(New),
 	fx.Invoke(func(lc fx.Lifecycle, c *Client, l *slog.Logger) {

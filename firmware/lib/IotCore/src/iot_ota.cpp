@@ -9,7 +9,6 @@ int8_t b64(char c) {
     if (c >= '0' && c <= '9') { return static_cast<int8_t>(c - '0' + 52); }
     return static_cast<int8_t>(c == '+' ? 62 : (c == '/' ? 63 : -1));
 }
-// d (32 bytes) against 64 hex characters of either case; '| 0x20' lowercases A-F and keeps digits.
 bool sameHex(const uint8_t* d, const char* hex) {
     IOT_ASSERT(d != nullptr); IOT_ASSERT(hex != nullptr);
     static const char kHex[] = "0123456789abcdef";
@@ -20,15 +19,15 @@ bool sameHex(const uint8_t* d, const char* hex) {
     }
     return same;
 }
-}  // namespace
+}
 size_t base64Decode(const char* s, uint8_t* out, size_t cap) {
     IOT_ASSERT(s != nullptr); IOT_ASSERT(out != nullptr);
-    const size_t max = (cap + 2U) / 3U * 4U;  // the longest input that could fit
+    const size_t max = (cap + 2U) / 3U * 4U;
     const size_t len = strnlen(s, max + 1U);
     if (len == 0U || len > max || len % 4U != 0U) { return 0; }
     size_t n = 0;
     for (size_t i = 0; i < len; i += 4U) {
-        size_t pad = 0;  // '=' only at the end of the last quad
+        size_t pad = 0;
         if (i + 4U == len && s[i + 3U] == '=') { pad = (s[i + 2U] == '=') ? 2U : 1U; }
         uint32_t v = 0;
         for (size_t k = 0; k < 4U; ++k) {
@@ -66,7 +65,7 @@ Result OtaWriter::feed(const uint8_t* p, size_t n) {
 Result OtaWriter::finish() {
     IOT_ASSERT(hal_.shaEnd != nullptr); IOT_ASSERT(hal_.verify != nullptr);
     if (!open_) { return Result::Invalid; }
-    open_ = false;  // an image that never reaches end() is never activated
+    open_ = false;
     uint8_t got[32] = {};
     if (got_ == size_) { hal_.shaEnd(hal_.ctx, got); }
     if (got_ != size_ || !sameHex(got, want_) || !hal_.verify(hal_.ctx, got, sig_, sigLen_)) { return Result::Invalid; }
@@ -75,16 +74,15 @@ Result OtaWriter::finish() {
 OtaBoot otaOnBoot(OtaRecord& rec, const char* fw) {
     IOT_ASSERT(fw != nullptr); IOT_ASSERT(sizeof rec.job.ver == kMaxVer + 1U);
     if (rec.magic != kOtaMagic) { return OtaBoot::Normal; }
-    // Persisted strings may lack a terminator after corruption: end each at its last byte.
     rec.job.url[sizeof rec.job.url - 1U] = '\0';
     rec.job.ver[sizeof rec.job.ver - 1U] = '\0';
     rec.job.sha256[sizeof rec.job.sha256 - 1U] = '\0';
     rec.job.sig[sizeof rec.job.sig - 1U] = '\0';
     if (rec.state == OtaState::Download) { return OtaBoot::Download; }
-    if (rec.state != OtaState::Trial) { return OtaBoot::Normal; }  // Idle, or corrupt
+    if (rec.state != OtaState::Trial) { return OtaBoot::Normal; }
     if (strcmp(fw, rec.job.ver) != 0) {
         rec = OtaRecord{};
-        rec.magic = kOtaMagic;  // Idle
+        rec.magic = kOtaMagic;
         return OtaBoot::RolledBack;
     }
     if (rec.boots < 0xFFU) { ++rec.boots; }
@@ -94,7 +92,7 @@ OtaAgent::OtaAgent(Device& device, const SysHal& sys, const OtaHal& hal, OtaBoot
     : device_(device), sys_(sys), hal_(hal), trial_(boot == OtaBoot::Trial) {
     IOT_ASSERT(sys.restart != nullptr); IOT_ASSERT(hal.save != nullptr);
     IOT_ASSERT(hal.confirm != nullptr); IOT_ASSERT(hal.rollback != nullptr);
-    if (trial_) { device_.setOtaActive(true); }  // ota.start is busy until the image is confirmed
+    if (trial_) { device_.setOtaActive(true); }
 }
 void OtaAgent::step(uint32_t nowMs, bool online) {
     IOT_ASSERT(hal_.save != nullptr); IOT_ASSERT(sys_.restart != nullptr);
@@ -116,9 +114,9 @@ void OtaAgent::stepTrial(uint32_t nowMs, bool online) {
     IOT_ASSERT(trial_); IOT_ASSERT(hal_.confirm != nullptr);
     if (!started_) { started_ = true; sinceMs_ = nowMs; }
     if (online) {
-        hal_.confirm(hal_.ctx);  // repeated if the save fails; harmless
+        hal_.confirm(hal_.ctx);
         OtaRecord rec{};
-        rec.magic = kOtaMagic;  // Idle
+        rec.magic = kOtaMagic;
         if (hal_.save(hal_.ctx, rec)) { trial_ = false; device_.setOtaActive(false); }
         return;
     }
@@ -130,9 +128,8 @@ bool otaBackupPlan(uint32_t oldSize, uint32_t newSize, uint32_t fsStart, uint32_
     const uint32_t rOld = (oldSize + kSector - 1U) / kSector * kSector;
     const uint32_t rNew = (newSize + kSector - 1U) / kSector * kSector;
     const uint32_t big = rOld > rNew ? rOld : rNew;
-    // [0, big) holds the sketch before and after. Updater stages either image in [fsStart - big, fsStart).
     if (big + rOld + big > fsStart) { return false; }
     backupAddr = big;
     return true;
 }
-}  // namespace iot
+}

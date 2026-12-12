@@ -1,18 +1,18 @@
 -- +goose Up
 
 ALTER TABLE users
-    ADD COLUMN totp_secret    bytea,                       -- NULL until setup starts; cleared on disable
+    ADD COLUMN totp_secret    bytea,
     ADD COLUMN totp_enabled   boolean NOT NULL DEFAULT false,
-    ADD COLUMN totp_last_step bigint  NOT NULL DEFAULT 0;  -- last accepted 30 s step; refuses a reused code
+    ADD COLUMN totp_last_step bigint  NOT NULL DEFAULT 0;
 
 CREATE TABLE api_tokens (
-    id           text PRIMARY KEY,                -- ULID; safe to show and log
+    id           text PRIMARY KEY,
     org_id       text NOT NULL REFERENCES orgs (id),
     user_id      text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     name         text NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
-    token_hash   bytea NOT NULL UNIQUE,           -- SHA-256 of the full "iot_..." token
+    token_hash   bytea NOT NULL UNIQUE,
     scopes       text[] NOT NULL CHECK (cardinality(scopes) > 0),
-    expires_at   timestamptz,                     -- NULL = never
+    expires_at   timestamptz,
     last_used_at timestamptz,
     created_at   timestamptz NOT NULL DEFAULT now()
 );

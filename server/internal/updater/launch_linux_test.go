@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// On Linux nothing is launched: install needs sudo, so the user gets the command.
 func TestLaunchInstallerLinux(t *testing.T) {
 	for path, want := range map[string]string{
 		"/u/machiot_1.0.0_amd64.deb":          "sudo apt install",

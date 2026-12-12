@@ -7,7 +7,6 @@ export type Rollout = components['schemas']['Rollout']
 export type OtaJob = components['schemas']['OtaJob']
 export type JobStatus = OtaJob['status']
 
-/** maxImage is the server's ota.MaxImage; checked here only to fail before a 4 MiB upload. */
 export const maxImage = 4 << 20
 
 export const otaKey = (orgId: string) => ['ota', orgId] as const
@@ -19,11 +18,9 @@ export const jobsKey = (orgId: string, id: string) => [...rolloutKey(orgId, id),
 export const firmwareQuery = (orgId: string) =>
   queryOptions({
     queryKey: firmwareKey(orgId),
-    // No live event for uploads, and `curl` uploads happen too: keep the default staleTime.
     queryFn: async (): Promise<Firmware[]> => unwrap(await api.GET('/api/v1/firmware')).firmware,
   })
 
-// The rollout queries change only through `ota` events and reconnects, which invalidate them.
 export const rolloutsQuery = (orgId: string) =>
   queryOptions({
     queryKey: rolloutsKey(orgId),
@@ -55,14 +52,12 @@ const read = <T,>(f: File, m: 'readAsText' | 'readAsArrayBuffer') =>
     r[m](f)
   })
 
-/** uploadFirmware sends the raw image; the signature is the .sig file machiotsign wrote (base64 DER). */
 export async function uploadFirmware(f: { board: string; version: string; image: File; sig: File }): Promise<Firmware> {
   const sig = (await read<string>(f.sig, 'readAsText')).trim()
   const bytes = new Uint8Array(await read<ArrayBuffer>(f.image, 'readAsArrayBuffer'))
   return unwrap(
     await api.POST('/api/v1/firmware', {
       params: { query: { board: f.board, version: f.version }, header: { 'X-Signature': sig } },
-      // The schema types a binary body as a string; send the bytes untouched.
       body: bytes as unknown as string,
       bodySerializer: (b) => b,
       headers: { 'Content-Type': 'application/octet-stream' },
@@ -79,7 +74,6 @@ export async function cancelRollout(id: string): Promise<Rollout> {
   return unwrap(await api.POST('/api/v1/rollouts/{id}/cancel', { params: { path: { id } } }))
 }
 
-/** progress counts finished jobs: everything except queued and sent. */
 export function progress(r: Rollout): { done: number; total: number } {
   const total = Object.values(r.jobs).reduce((a, n) => a + n, 0)
   return { done: total - (r.jobs.queued ?? 0) - (r.jobs.sent ?? 0), total }

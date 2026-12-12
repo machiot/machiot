@@ -24,7 +24,6 @@ const indexRoute = createRoute({
   },
 })
 
-// A new page: export its route from its feature folder, add it here.
 const authedChildren = [
   indexRoute,
   devicesRoute,
@@ -42,13 +41,10 @@ const authedChildren = [
 
 export const routeTree = rootRoute.addChildren([loginRoute, publicPanelRoute, authedRoute.addChildren(authedChildren)])
 
-/** buildRouteTree adds the registered extension routes under authedRoute. */
 export function buildRouteTree(): typeof routeTree {
   const extra = extensionRoutes()
   if (extra.length === 0) return routeTree
-  // addChildren replaces a route's children in place and returns the same route object.
   // ponytail: extension routes are not in the generated route types, so typed <Link to> cannot
-  // name them; extensions link with plain strings. Generate a typed tree per edition if SaaS needs it.
   authedRoute.addChildren([...authedChildren, ...extra] as typeof authedChildren)
   return routeTree
 }

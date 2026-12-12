@@ -1,6 +1,3 @@
-// Package devices is the device registry: provisioning tokens, the token
-// exchange, device authentication and revocation (docs/protocol.md §8,
-// docs/security.md).
 package devices
 
 import (
@@ -31,21 +28,16 @@ var (
 	ErrNotFound      = errors.New("device not found")
 )
 
-// RevokedChannel is the Postgres notification channel on which Revoke
-// publishes the revoked device's ID, so gateways can drop its sessions.
 const RevokedChannel = "device_revoked"
 
-// dummyHash is compared against when the device ID is unknown, so unknown and
-// known IDs cost the same hashing work.
 var dummyHash = hashOf("")
 
-// Device is a registered device.
 type Device struct {
-	ID, OrgID, Name, Board, FWVersion, Status string // Status is "active" or "revoked"
+	ID, OrgID, Name, Board, FWVersion, Status string
 	Online                                    bool
 	LastSeen                                  *time.Time
 	CreatedAt                                 time.Time
-	Caps                                      []string // hello.caps; nil before the first hello
+	Caps                                      []string
 }
 
 const deviceCols = `id, org_id, name, board_profile, fw_version, status, online, last_seen, created_at, caps`
@@ -54,36 +46,29 @@ func (d *Device) fields() []any {
 	return []any{&d.ID, &d.OrgID, &d.Name, &d.Board, &d.FWVersion, &d.Status, &d.Online, &d.LastSeen, &d.CreatedAt, &d.Caps}
 }
 
-// Token is a one-time provisioning token. Value is shown once and never stored.
 type Token struct {
 	Value     string
 	ExpiresAt time.Time
 }
 
-// Provisioned is a new device identity. Secret is sent once and never stored.
 type Provisioned struct {
 	DeviceID string
 	OrgID    string
 	Secret   string
 }
 
-// Service is the device registry.
 type Service struct {
-	pool *pgxpool.Pool
-	ttl  time.Duration
-	now  func() time.Time
-	// Events receives security events; nil records nothing.
+	pool   *pgxpool.Pool
+	ttl    time.Duration
+	now    func() time.Time
 	Events *audit.Log
-	// Live receives presence changes; nil publishes nothing.
-	Live *live.Hub
+	Live   *live.Hub
 }
 
-// NewService returns a registry whose provisioning tokens live for ttl.
 func NewService(pool *pgxpool.Pool, ttl time.Duration) *Service {
 	return &Service{pool: pool, ttl: ttl, now: time.Now}
 }
 
-// CreateToken issues a single-use provisioning token for one device of board.
 func (s *Service) CreateToken(ctx context.Context, orgID, board, name string) (Token, error) {
 	if _, err := profiles.Load(board); err != nil {
 		return Token{}, ErrUnknownBoard
@@ -104,8 +89,6 @@ func (s *Service) CreateToken(ctx context.Context, orgID, board, name string) (T
 	return t, nil
 }
 
-// Provision exchanges a token for a new device identity (protocol §8). A
-// rejected exchange leaves the token unused.
 func (s *Service) Provision(ctx context.Context, token, board, fw string) (Provisioned, error) {
 	if _, err := profiles.Load(board); err != nil {
 		return Provisioned{}, ErrUnknownBoard
@@ -128,7 +111,7 @@ func (s *Service) Provision(ctx context.Context, token, board, fw string) (Provi
 			return err
 		}
 		if tokenBoard != board {
-			return ErrBoardMismatch // rolls back, so the token stays usable
+			return ErrBoardMismatch
 		}
 		if name == "" {
 			name = p.DeviceID
@@ -147,7 +130,6 @@ func (s *Service) Provision(ctx context.Context, token, board, fw string) (Provi
 	return p, nil
 }
 
-// Authenticate returns the device if secret is its secret and it is active.
 func (s *Service) Authenticate(ctx context.Context, deviceID, secret string) (Device, error) {
 	var d Device
 	var hash []byte
@@ -168,7 +150,6 @@ func (s *Service) Authenticate(ctx context.Context, deviceID, secret string) (De
 	return d, nil
 }
 
-// List returns the organisation's devices, oldest first.
 func (s *Service) List(ctx context.Context, orgID string) ([]Device, error) {
 	var out []Device
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -192,7 +173,6 @@ func (s *Service) List(ctx context.Context, orgID string) ([]Device, error) {
 	return out, nil
 }
 
-// Get returns one device of the organisation, revoked or not.
 func (s *Service) Get(ctx context.Context, orgID, deviceID string) (Device, error) {
 	var d Device
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -207,7 +187,6 @@ func (s *Service) Get(ctx context.Context, orgID, deviceID string) (Device, erro
 	return d, nil
 }
 
-// Rename sets a device's display name; the caller checks the name. An unknown device is ErrNotFound.
 func (s *Service) Rename(ctx context.Context, orgID, deviceID, name string) (Device, error) {
 	var d Device
 	var old string
@@ -231,9 +210,6 @@ func (s *Service) Rename(ctx context.Context, orgID, deviceID, name string) (Dev
 	return d, nil
 }
 
-// Revoke marks a device revoked, so it can no longer authenticate. Revoking
-// an already revoked device is a no-op that succeeds; an unknown device is
-// ErrNotFound.
 func (s *Service) Revoke(ctx context.Context, orgID, deviceID string) error {
 	changed := false
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -264,8 +240,6 @@ func (s *Service) Revoke(ctx context.Context, orgID, deviceID string) error {
 	return nil
 }
 
-// Inactive returns those of ids, in any organisation, that are no longer
-// active. The gateway uses it to catch revocations whose notification was lost.
 func (s *Service) Inactive(ctx context.Context, ids []string) ([]string, error) {
 	var out []string
 	err := store.System(ctx, s.pool, func(tx pgx.Tx) error {
@@ -282,13 +256,9 @@ func (s *Service) Inactive(ctx context.Context, ids []string) ([]string, error) 
 	return out, nil
 }
 
-// MarkOnline records a completed hello: the device is connected, runs
-// firmware fw, speaks protocol version proto and reports caps. A revoked device yields
-// ErrNotFound (it may have been revoked after Authenticate); the caller (the
-// gateway) must drop the session on that error.
 func (s *Service) MarkOnline(ctx context.Context, orgID, deviceID, fw string, proto int, caps []string) error {
 	if caps == nil {
-		caps = []string{} // said hello with no caps: not "never said hello"
+		caps = []string{}
 	}
 	err := s.presence(ctx, orgID, deviceID,
 		`UPDATE devices SET online = true, last_seen = now(), fw_version = $3, protocol_version = $4, caps = $5
@@ -299,7 +269,6 @@ func (s *Service) MarkOnline(ctx context.Context, orgID, deviceID, fw string, pr
 	return err
 }
 
-// MarkOffline records that the device's connection has ended.
 func (s *Service) MarkOffline(ctx context.Context, orgID, deviceID string) error {
 	err := s.presence(ctx, orgID, deviceID,
 		`UPDATE devices SET online = false, last_seen = now() WHERE id = $1 AND org_id = $2`)
@@ -326,8 +295,6 @@ func (s *Service) presence(ctx context.Context, orgID, deviceID, query string, e
 	return nil
 }
 
-// MarkAllOffline clears presence in every organisation. The gateway calls it
-// at start: nothing is connected to a process that has just started.
 // ponytail: assumes one gateway process; per-node presence when the broker is clustered.
 func (s *Service) MarkAllOffline(ctx context.Context) error {
 	err := store.System(ctx, s.pool, func(tx pgx.Tx) error {
@@ -340,7 +307,6 @@ func (s *Service) MarkAllOffline(ctx context.Context) error {
 	return nil
 }
 
-// newSecret returns a 256-bit random value, base64url-encoded, and its hash.
 func newSecret() (string, []byte, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
@@ -350,8 +316,6 @@ func newSecret() (string, []byte, error) {
 	return v, hashOf(v), nil
 }
 
-// hashOf hashes a high-entropy secret. A fast hash is enough because these are
-// 256-bit random values, not passwords (docs/security.md).
 func hashOf(v string) []byte {
 	h := sha256.Sum256([]byte(v))
 	return h[:]

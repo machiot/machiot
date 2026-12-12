@@ -9,9 +9,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { addrHex, parseAddr, parseHex, showBytes } from './chips'
 
-const MAX_READ = 128 // also max_xfer on both boards
+const MAX_READ = 128
 
-/** outcome is a transfer's reads as hex and ASCII, or why it failed. */
 export function outcome(out: Outcome | undefined): string {
   if (!out || out.status === 'pending') return 'pending'
   const d = out.result as { r?: string[]; op?: number } | undefined
@@ -22,7 +21,6 @@ export function outcome(out: Outcome | undefined): string {
 
 type Sent = { id: string; at: Date; sent: string }
 
-/** ConsoleCard sends one raw i2c.xfer at a time; the history lives for this visit only. */
 export function ConsoleCard({ deviceId, on, canWrite }: { deviceId: string; on: boolean; canWrite: boolean }) {
   const send = useSendCommand(deviceId)
   const [addr, setAddr] = useState('3C')

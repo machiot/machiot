@@ -24,13 +24,11 @@ import (
 
 var ctx = context.Background()
 
-// golden is the 17e golden graph.
 const golden = `{"nodes":[
 	{"id":"lamp","type":"DOUT","params":{"pin":2,"fail_safe":1}},
 	{"id":"door","type":"DIN","params":{"pin":4}}],
 	"wires":[{"from":"door","to":"lamp","port":0}]}`
 
-// withParam compares a DIN with a PARAM; setpoint is loop.param index 0.
 const withParam = `{"nodes":[
 	{"id":"door","type":"DIN","params":{"pin":4}},
 	{"id":"set","type":"PARAM","params":{"name":"setpoint","default":0,"min":0,"max":1}},
@@ -38,20 +36,19 @@ const withParam = `{"nodes":[
 	{"id":"lamp","type":"DOUT","params":{"pin":2,"fail_safe":0}}],
 	"wires":[{"from":"door","to":"hot","port":0},{"from":"set","to":"hot","port":1},{"from":"hot","to":"lamp","port":0}]}`
 
-// remote drives a DOUT from another device's pin 4.
 const remote = `{"nodes":[
 	{"id":"far","type":"REMOTE","params":{"source":{"device":%q,"pin":4}}},
 	{"id":"lamp","type":"DOUT","params":{"pin":2,"fail_safe":0}}],
 	"wires":[{"from":"far","to":"lamp","port":0}]}`
 
 type rig struct {
-	svc  *loops.Service
-	cmds *commands.Service
-	pool *pgxpool.Pool
-	org  string
-	dev  string // the device the loop runs on
-	src  string // a second device in the same org
-	third string // a third device in the same org
+	svc   *loops.Service
+	cmds  *commands.Service
+	pool  *pgxpool.Pool
+	org   string
+	dev   string
+	src   string
+	third string
 }
 
 func setup(t *testing.T) rig {
@@ -86,7 +83,6 @@ func graph(t *testing.T, raw string) loops.Graph {
 	return g
 }
 
-// queued lists the device's commands oldest first as "name args status".
 func queued(t *testing.T, r rig) []string {
 	t.Helper()
 	list, err := r.cmds.List(ctx, r.org, r.dev)
@@ -185,14 +181,12 @@ func TestSaveLinks(t *testing.T) {
 	if got := links(); len(got) != 1 || got[0] != "true pin 4 0" {
 		t.Fatalf("links %q", got)
 	}
-	// A save without the REMOTE drops the link.
 	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, golden), "user:u"); err != nil {
 		t.Fatal(err)
 	}
 	if got := links(); len(got) != 0 {
 		t.Fatalf("links after save %q", got)
 	}
-	// A source outside the organisation is invisible under RLS, so it reads as missing.
 	_, err := r.svc.Save(ctx, r.org, r.dev, graph(t, fmt.Sprintf(remote, "01OTHERORGDEVICE00000000000")), "user:u")
 	var es loops.Errors
 	if !errors.As(err, &es) || len(es) != 1 || es[0].Node != "far" || es[0].Reason != "invalid" {
@@ -205,7 +199,6 @@ func TestSaveKeepsParamValues(t *testing.T) {
 	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u"); err != nil {
 		t.Fatal(err)
 	}
-	// Set the stored value directly; SetParam is covered below.
 	err := store.InOrg(ctx, r.pool, r.org, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE loops SET params = '[{"name":"setpoint","value":1,"default":0,"min":0,"max":1}]' WHERE device_id = $1`, r.dev)
 		return err
@@ -267,7 +260,6 @@ func TestSetParam(t *testing.T) {
 	if err != nil || l.Params[0].Value != 1 {
 		t.Fatalf("SetParam: %+v %v", l, err)
 	}
-	// Open panels learn of the change: a loop event with the reported state unchanged.
 	select {
 	case e := <-events:
 		if e.Type != live.TypeLoop || e.DeviceID != r.dev || e.Data != nil {
@@ -343,8 +335,6 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// A server upgrade can generate different code from a stored graph: a deploy stores the new id, so
-// MarkDeployed matches and the loop does not stay "pending deploy" until it is saved again.
 func TestStoredSourceAdoptsTheNewSourceID(t *testing.T) {
 	r := setup(t)
 	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, golden), "user:u"); err != nil {
@@ -353,7 +343,7 @@ func TestStoredSourceAdoptsTheNewSourceID(t *testing.T) {
 	var id, stored string
 	err := store.InOrg(ctx, r.pool, r.org, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE loops SET source_id = 'deadbeef' WHERE device_id = $1`, r.dev); err != nil {
-			return err // as a loop saved by an older server
+			return err
 		}
 		c, err := loops.StoredSource(ctx, tx, r.org, r.dev)
 		if err != nil {

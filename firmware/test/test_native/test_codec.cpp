@@ -1,5 +1,6 @@
 #include <unity.h>
 
+#include <stdint.h>
 #include <string.h>
 
 #include <string>
@@ -61,7 +62,7 @@ static void testSizeLimits() {
     const std::string atLimit = head + std::string(iot::kMaxEnvelopeBytes - head.size() - tail.size(), 'x') + tail;
     iot::Envelope env{};
     TEST_ASSERT_EQUAL_UINT32(4096, atLimit.size());
-    TEST_ASSERT_EQUAL_STRING("ok", iot::toString(decode(atLimit, env)));  // the pool holds a full envelope
+    TEST_ASSERT_EQUAL_STRING("ok", iot::toString(decode(atLimit, env)));
     const std::string over = head + std::string(atLimit.size() - head.size() - tail.size() + 1, 'x') + tail;
     TEST_ASSERT_EQUAL_STRING("too_large", iot::toString(decode(over, env)));
     TEST_ASSERT_EQUAL_UINT32(0, codec.poolFailures());
@@ -75,7 +76,6 @@ static void testRepeatedDecodeDoesNotGrow() {
     TEST_ASSERT_EQUAL_UINT32(0, codec.poolFailures());
 }
 
-// An error ack carries its detail text as d. Once the Device rewrites the detail, a resent copy has no d.
 static void testEncodeAckDetail() {
     const iot::OutHeader h{"01JC6Z7Q8M2W3X4Y5Z6A7B8C02", 1731052801, 7};
     const char* ref = "01JC6Z7Q8M2W3X4Y5Z6A7B8C01";
@@ -99,6 +99,20 @@ static void testEncodeAckDetail() {
                              R"("b":{"ref":"01JC6Z7Q8M2W3X4Y5Z6A7B8C01","s":"ok","d":{"r":[]}}})", buf);
 }
 
+// kAckOverheadBytes bounds an ack without its detail, so a full detail fits the envelope.
+static void testAckOverheadBound() {
+    const iot::OutHeader h{"01JC6Z7Q8M2W3X4Y5Z6A7B8C02", INT64_MIN, UINT32_MAX};
+    static iot::AckDetail detail{};
+    memset(detail.text, '1', sizeof detail.text - 1U);
+    detail.text[sizeof detail.text - 1U] = '\0';
+    detail.gen = 1;
+    static char buf[iot::kMaxEnvelopeBytes + 1U];
+    size_t n = 0;
+    const iot::Ack a = iot::Ack::error(iot::AckReason::UnsupportedVersion, detail);
+    TEST_ASSERT_TRUE(codec.encodeAck(h, "01JC6Z7Q8M2W3X4Y5Z6A7B8C01", a, buf, sizeof buf, n) == iot::Result::Ok);
+    TEST_ASSERT_LESS_OR_EQUAL_size_t(iot::kAckOverheadBytes, n - strlen(detail.text));
+}
+
 static void testEncodeAck() {
     const iot::OutHeader h{"01JC6Z7Q8M2W3X4Y5Z6A7B8C02", 1731052801, 7};
     const char* ref = "01JC6Z7Q8M2W3X4Y5Z6A7B8C01";
@@ -117,7 +131,6 @@ static void testEncodeAck() {
     TEST_ASSERT_EQUAL_UINT32(0, n);
 }
 
-// d.v for each Ack value kind, checked as the tail of the encoded ack: ...,"d":{"v":X}}}
 void testEncodeAckKinds() {
     static iot::Codec enc;
     const iot::OutHeader h{"01JC6Z7Q8M2W3X4Y5Z6A7B8C02", 1731052801, 1};
@@ -152,5 +165,6 @@ void runCodecTests() {
     RUN_TEST(testRepeatedDecodeDoesNotGrow);
     RUN_TEST(testEncodeAck);
     RUN_TEST(testEncodeAckDetail);
+    RUN_TEST(testAckOverheadBound);
     RUN_TEST(testEncodeAckKinds);
 }

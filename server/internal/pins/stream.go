@@ -15,24 +15,15 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Streamers are the drivers whose chips can stream, by driver name.
 var Streamers = map[string]i2c.Streamer{"ads1115": ads1115.Driver{}}
 
 var (
-	// ErrStreamInvalid means a period outside 100-60000 ms or a range outside 0-5.
 	ErrStreamInvalid = errors.New("invalid I2C stream")
-	// ErrNotStreamable means the driver has no stream decoder (a display).
 	ErrNotStreamable = errors.New("I2C device cannot stream")
-	// ErrBusOff means a stream was asked for while the bus is off.
-	ErrBusOff = errors.New("I2C bus is off")
-	// ErrJobLimit means the streams would break a job limit of the board (protocol §3.2).
-	ErrJobLimit = errors.New("I2C job limit")
+	ErrBusOff        = errors.New("I2C bus is off")
+	ErrJobLimit      = errors.New("I2C job limit")
 )
 
-// SetStream sets the stream of the chip at addr: every ms milliseconds, or
-// off when ms is nil, at PGA code rng. A field left out (setMS false for ms,
-// nil for rng) keeps the value of the row read under the lock. maxXfer is the
-// board's max_xfer. A change to or from streaming re-sends desired state.
 func (s *Service) SetStream(ctx context.Context, orgID, deviceID string, maxXfer, addr int, ms *int, setMS bool, rng *int) (Attached, error) {
 	if (rng != nil && (*rng < 0 || *rng > 5)) || (ms != nil && (*ms < msg.I2CEveryMin || *ms > msg.I2CEveryMax)) {
 		return Attached{}, fmt.Errorf("pins: set stream: %w: stream_ms must be null or %d-%d, range 0-5",
@@ -80,7 +71,7 @@ func (s *Service) SetStream(ctx context.Context, orgID, deviceID string, maxXfer
 			return fmt.Errorf("%w: %s", ErrJobLimit, r)
 		}
 		if old.StreamMS == nil && ms == nil {
-			return nil // nothing the board runs changed
+			return nil
 		}
 		_, err = tx.Exec(ctx, `SELECT pg_notify($1, $2)`, ResyncChannel, deviceID)
 		return err
@@ -98,8 +89,6 @@ func (s *Service) SetStream(ctx context.Context, orgID, deviceID string, maxXfer
 	return a, nil
 }
 
-// streamJobs is one job per streaming chip of deviceID, j = a = addr, in
-// address order, read inside tx.
 func streamJobs(ctx context.Context, tx pgx.Tx, orgID, deviceID string) ([]msg.I2CJob, error) {
 	rows, err := tx.Query(ctx, `SELECT `+attachedCols+` FROM device_i2c_devices
 		WHERE org_id = $1 AND device_id = $2 AND stream_ms IS NOT NULL ORDER BY addr`, orgID, deviceID)

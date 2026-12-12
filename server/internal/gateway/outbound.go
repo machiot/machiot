@@ -17,17 +17,19 @@ import (
 )
 
 const (
-	sweepEvery  = 5 * time.Second  // retries after the back-off, and lost notifications
-	expireEvery = 10 * time.Second // commands.RunSweeper
+	sweepEvery  = 5 * time.Second
+	expireEvery = 10 * time.Second
 )
 
-// push sends c's due commands. Due has already counted the attempt, so a
-// failed send is retried after the back-off.
 func (g *Gateway) push(ctx context.Context, c *conn, reconnect bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	g.pushLocked(ctx, c, reconnect)
+}
+
+func (g *Gateway) pushLocked(ctx context.Context, c *conn, reconnect bool) {
 	if !c.ready {
-		return // the hello pushes everything
+		return
 	}
 	d := c.s.Device()
 	cmds, err := g.o.Commands.Due(ctx, d.OrgID, d.ID, reconnect)
@@ -57,15 +59,31 @@ func (g *Gateway) byID(deviceID string) *conn {
 	return g.conns[deviceID]
 }
 
-// notify pushes one device's due commands, if it has a session here.
 func (g *Gateway) notify(ctx context.Context, deviceID string) {
 	if c := g.byID(deviceID); c != nil {
 		g.push(ctx, c, false)
 	}
 }
 
-// sweep closes sessions of devices revoked meanwhile (their notification may
-// have been lost, store.Listen) and pushes due commands to the rest.
+func (g *Gateway) kick(ctx context.Context, deviceID string) <-chan struct{} {
+	done := make(chan struct{})
+	c := g.byID(deviceID)
+	if c == nil || c.queued.Swap(true) {
+		close(done)
+		return done
+	}
+	g.bg.Add(1)
+	go func() {
+		defer g.bg.Done()
+		defer close(done)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		c.queued.Store(false)
+		g.pushLocked(ctx, c, false)
+	}()
+	return done
+}
+
 func (g *Gateway) sweep(ctx context.Context) {
 	g.mu.Lock()
 	connected := make([]string, 0, len(g.conns))
@@ -89,18 +107,22 @@ func (g *Gateway) sweep(ctx context.Context) {
 		}
 		return
 	}
+	dones := make([]<-chan struct{}, 0, len(ids))
 	for _, id := range ids {
-		g.notify(ctx, id)
+		dones = append(dones, g.kick(ctx, id))
+	}
+	for _, d := range dones {
+		select {
+		case <-d:
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 
-// revoke closes a revoked device's session; Disconnect follows from the adapter.
 func (g *Gateway) revoke(deviceID string) { g.drop(deviceID, "revoked") }
 
-// resync closes a device's session after a desired change no command carries
-// (the I²C bus), so the hello reply of its next connection carries it.
 // ponytail: outputs drop to fail-safe while the device reconnects; a
-// desired-push message when a bus change must not blink the outputs.
 func (g *Gateway) resync(deviceID string) { g.drop(deviceID, "resync") }
 
 func (g *Gateway) drop(deviceID, reason string) {
@@ -111,18 +133,22 @@ func (g *Gateway) drop(deviceID, reason string) {
 	}
 }
 
-// run marks every device offline (no session survives a restart), then
-// listens for new commands, revocations and resyncs, sweeps and expires
-// commands until ctx ends. wait blocks until all of it has stopped. On error
-// the caller cancels ctx.
-// ponytail: MarkAllOffline assumes one server process per database;
-// per-instance presence when several replicas run.
+// ponytail: per-instance presence before lifting that lock.
 func (g *Gateway) run(ctx context.Context, pool *pgxpool.Pool) (wait func(), err error) {
+	unlock, err := store.LockInstance(ctx, pool)
+	if err != nil {
+		return nil, fmt.Errorf("gateway: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			unlock()
+		}
+	}()
 	if err := g.o.Devices.MarkAllOffline(ctx); err != nil {
 		return nil, fmt.Errorf("gateway: %w", err)
 	}
-	ctx, cancel := context.WithCancel(ctx) // lets the error path stop the first listener
-	waitNew, err := store.Listen(ctx, pool, commands.NewChannel, func(id string) { g.notify(ctx, id) })
+	ctx, cancel := context.WithCancel(ctx)
+	waitNew, err := store.Listen(ctx, pool, commands.NewChannel, func(id string) { g.kick(ctx, id) })
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("gateway: %w", err)
@@ -159,5 +185,13 @@ func (g *Gateway) run(ctx context.Context, pool *pgxpool.Pool) (wait func(), err
 			}
 		}
 	}()
-	return func() { waitNew(); waitRevoked(); waitResync(); wg.Wait(); cancel() }, nil
+	return func() {
+		waitNew()
+		waitRevoked()
+		waitResync()
+		wg.Wait()
+		g.bg.Wait()
+		cancel()
+		unlock()
+	}, nil
 }

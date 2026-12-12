@@ -40,7 +40,7 @@ func TestNewerSessionReplacesOlder(t *testing.T) {
 	if f.online(t) || f.g.current(cur) != nil {
 		t.Fatal("the current session's Disconnect must mark the device offline and forget it")
 	}
-	f.g.Disconnect(cur, "lost") // a second call is harmless
+	f.g.Disconnect(cur, "lost")
 }
 
 func TestHelloRepliesWithTimeAndDesiredState(t *testing.T) {
@@ -100,7 +100,6 @@ func TestDownlinkRespectsHelloMax(t *testing.T) {
 		t.Fatalf("sent %d envelopes, want none", len(sent))
 	}
 
-	// A command that fits still goes out, and the refused envelope used no seq.
 	cmd := f.create(t, "ping", `{}`)
 	f.g.notify(ctx, f.dev.ID)
 	if sent := s.take(); len(sent) != 1 || sent[0].ID != cmd.ID || sent[0].Seq != 2 {
@@ -156,7 +155,7 @@ func TestRateLimitDropsExcessMessages(t *testing.T) {
 	f := setup(t, config.Limits{DeviceMsgsPerSec: 1, DeviceBurst: 2})
 	s := f.connect(t)
 	for range 3 {
-		recv(t, f, s, envelope(t, msg.TypeHello, hello(1))) // the third is dropped, not an error
+		recv(t, f, s, envelope(t, msg.TypeHello, hello(1)))
 	}
 	if n := len(s.take()); n != 2 {
 		t.Fatalf("%d replies within the burst, want 2", n)
@@ -180,7 +179,7 @@ func TestStateEventAndAckReachTheServices(t *testing.T) {
 
 	ack := msg.Ack{Ref: cmd.ID, S: msg.StatusOK}
 	recv(t, f, s, envelope(t, msg.TypeAck, ack))
-	recv(t, f, s, envelope(t, msg.TypeAck, ack)) // duplicate ack: dropped quietly
+	recv(t, f, s, envelope(t, msg.TypeAck, ack))
 	got, err := f.cmds.Get(ctx, f.dev.OrgID, cmd.ID)
 	if err != nil || got.Status != msg.StatusOK {
 		t.Fatalf("command = %+v, %v; want ok", got, err)
@@ -208,13 +207,13 @@ func TestBadAndUnknownMessagesAreDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range []msg.Envelope{
-		envelope(t, msg.TypeAck, msg.Ack{Ref: ulid.Make().String(), S: msg.StatusOK}),                    // unknown command
-		envelope(t, msg.TypeAck, msg.Ack{Ref: cmd.ID, S: "maybe"}),                                       // invalid status
-		envelope(t, msg.TypeState, json.RawMessage(`{"pins":"x","config":{}}`)),                          // malformed body
-		envelope(t, msg.TypeState, json.RawMessage(`{"pins":[{"p":4,"m":"bogus","v":1}],"config":{}}`)),  // unknown mode
-		envelope(t, msg.TypeState, json.RawMessage(`{"pins":[{"P":4,"M":"output","v":1}],"config":{}}`)), // keys differ in case
+		envelope(t, msg.TypeAck, msg.Ack{Ref: ulid.Make().String(), S: msg.StatusOK}),
+		envelope(t, msg.TypeAck, msg.Ack{Ref: cmd.ID, S: "maybe"}),
+		envelope(t, msg.TypeState, json.RawMessage(`{"pins":"x","config":{}}`)),
+		envelope(t, msg.TypeState, json.RawMessage(`{"pins":[{"p":4,"m":"bogus","v":1}],"config":{}}`)),
+		envelope(t, msg.TypeState, json.RawMessage(`{"pins":[{"P":4,"M":"output","v":1}],"config":{}}`)),
 		envelope(t, msg.TypeTelem, msg.Telem{R: []msg.Reading{{K: "rssi", V: -60}}}),
-		envelope(t, "zzz", struct{}{}), // unknown type
+		envelope(t, "zzz", struct{}{}),
 	} {
 		recv(t, f, s, e)
 	}
@@ -242,7 +241,6 @@ func TestTelemStored(t *testing.T) {
 func TestTelemReservedKeyDropped(t *testing.T) {
 	f := setup(t, noLimit)
 	s := f.helloed(t)
-	// Dropped, not fatal: Receive returns nil and the session stays up.
 	recv(t, f, s, envelope(t, msg.TypeTelem, msg.Telem{R: []msg.Reading{{K: "sys.rssi", V: 1}}}))
 	if n := f.telemetryRows(t); n != 0 {
 		t.Fatalf("stored %d values, want 0", n)
@@ -275,7 +273,6 @@ func TestEventsAndAdcReadingsFeedCharts(t *testing.T) {
 func TestTelemOutOfRangeAdcReadingNotReported(t *testing.T) {
 	f := setup(t, noLimit)
 	s := f.helloed(t)
-	// Stored as telemetry, but not reported as a pin value; the session stays up.
 	recv(t, f, s, envelope(t, msg.TypeTelem, msg.Telem{R: []msg.Reading{{K: "adc.34", V: 5e9}, {K: "adc.35", V: 1.5}, {K: "adc.034", V: 7}}}))
 	ps, err := f.pins.List(ctx, f.dev.OrgID, f.dev.ID)
 	if err != nil {
@@ -321,7 +318,7 @@ func TestNotifyWaitsForHelloAndSendsOnlyDueCommands(t *testing.T) {
 	if sent := s.take(); len(sent) != 2 || sent[1].ID != first.ID {
 		t.Fatalf("after hello = %+v, want the reply and %s", sent, first.ID)
 	}
-	f.g.notify(ctx, f.dev.ID) // first's back-off (2 s) has not passed
+	f.g.notify(ctx, f.dev.ID)
 	if n := len(s.take()); n != 0 {
 		t.Fatalf("%d envelopes re-sent before the back-off", n)
 	}
@@ -330,7 +327,7 @@ func TestNotifyWaitsForHelloAndSendsOnlyDueCommands(t *testing.T) {
 	if sent := s.take(); len(sent) != 1 || sent[0].ID != second.ID || sent[0].Seq != 3 {
 		t.Fatalf("after notify = %+v, want %s with seq 3", sent, second.ID)
 	}
-	f.g.notify(ctx, "no-such-device") // no session: nothing happens
+	f.g.notify(ctx, "no-such-device")
 }
 
 func TestSweepAndRevoke(t *testing.T) {
@@ -348,8 +345,6 @@ func TestSweepAndRevoke(t *testing.T) {
 	}
 }
 
-// A revocation whose notification was lost (nothing listening) is caught by
-// the sweep.
 func TestResyncClosesTheSession(t *testing.T) {
 	f := setup(t, noLimit)
 	s := f.helloed(t)
@@ -420,7 +415,7 @@ func TestRunListensForCommandsAndRevocations(t *testing.T) {
 }
 
 func TestStatsStoredAndAlerted(t *testing.T) {
-	f := setup(t, config.Limits{DeviceMsgsPerSec: 100, DeviceBurst: 10}) // hello and stats both pass
+	f := setup(t, config.Limits{DeviceMsgsPerSec: 100, DeviceBurst: 10})
 	s := f.helloed(t)
 	recv(t, f, s, envelope(t, msg.TypeStats, msg.Stats{Tasks: []msg.TaskStats{{N: "sample_inputs", Ovr: alerts.OverrunThreshold}}}))
 	if n := f.telemetryRows(t); n != 6 {

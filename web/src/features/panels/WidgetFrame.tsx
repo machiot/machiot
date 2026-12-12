@@ -5,7 +5,6 @@ import type { TargetState, TargetStatus } from './useTargetStatus'
 
 export type FrameStatus = { state: TargetState; list: TargetStatus[]; text: string; labels: string[] }
 
-/** WidgetFrame is a widget's labelled region: title, status dot, body and the partial-state line. */
 export function WidgetFrame({ widget, status, children }: { widget: Pick<PanelWidget, 'title' | 'type'> & { targets: unknown[] }; status?: FrameStatus; children: ReactNode }) {
   const dim = status?.state === 'offline' || status?.state === 'unusable'
   return (

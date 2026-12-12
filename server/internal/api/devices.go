@@ -42,7 +42,6 @@ func getDevice(d Deps) http.Handler {
 	})
 }
 
-// maxTokenName bounds a provisioning token's name in bytes.
 const maxTokenName = 100
 
 type provisioningTokenRequest struct {
@@ -75,7 +74,6 @@ func createProvisioningToken(d Deps) http.Handler {
 	})
 }
 
-// maxDeviceName bounds a device's name in bytes, as for a provisioning token's.
 const maxDeviceName = maxTokenName
 
 func renameDevice(d Deps) http.Handler {

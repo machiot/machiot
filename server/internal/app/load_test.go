@@ -19,9 +19,6 @@ func envOr(key, def string) string {
 	return def
 }
 
-// TestLoad runs a fleet over all three transports against one server and
-// sends ping commands at a fixed rate. Every PR runs it small; the nightly
-// workflow sets MACHIOT_LOAD_DEVICES=10000.
 func TestLoad(t *testing.T) {
 	n, err := strconv.Atoi(envOr("MACHIOT_LOAD_DEVICES", "30"))
 	if err != nil {
@@ -42,7 +39,7 @@ func TestLoad(t *testing.T) {
 	addr := freeAddr(t)
 	ia := startIsolationWith(t, func(c *config.Config) {
 		c.Metrics = config.Metrics{Enabled: true, Addr: addr}
-		c.Limits.LoginAttemptsPerMin = 1_000_000 // one IP provisions the whole fleet
+		c.Limits.LoginAttemptsPerMin = 1_000_000
 		c.Limits.APIRequestsPerMin = 1_000_000
 		c.DB.MaxConns = 20
 	})

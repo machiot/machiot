@@ -10,12 +10,12 @@ import (
 )
 
 func TestCollectorsCount(t *testing.T) {
-	f := setup(t, config.Limits{DeviceMsgsPerSec: 1, DeviceBurst: 3}) // the clock stands still
-	s := f.helloed(t)                                                 // token 1
+	f := setup(t, config.Limits{DeviceMsgsPerSec: 1, DeviceBurst: 3})
+	s := f.helloed(t)
 	st := envelope(t, msg.TypeState, msg.State{Pins: []msg.PinState{}})
-	recv(t, f, s, st) // token 2
-	recv(t, f, s, st) // token 3, same ID: a duplicate
-	recv(t, f, s, st) // over the burst
+	recv(t, f, s, st)
+	recv(t, f, s, st)
+	recv(t, f, s, st)
 	cs := f.g.Collectors()
 	for _, tc := range []struct {
 		name      string

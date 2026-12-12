@@ -24,7 +24,6 @@ func TestParseChaos(t *testing.T) {
 	}
 }
 
-// capture replaces the link with a recorder.
 func capture(t *testing.T, ch Chaos) (*Sim, *[][]byte) {
 	t.Helper()
 	s := testSim(t)
@@ -50,7 +49,7 @@ func TestDuplicateSendsTwice(t *testing.T) {
 
 func TestReplayResendsAnEarlierUplink(t *testing.T) {
 	s, got := capture(t, Chaos{Replay: true})
-	send(s, msg.TypeHello) // never replayed
+	send(s, msg.TypeHello)
 	for range 10 {
 		send(s, msg.TypeState)
 	}

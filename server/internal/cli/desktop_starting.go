@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -16,18 +15,8 @@ import (
 //go:embed desktop_starting.html
 var startingHTML []byte
 
-// browserOpened is set when the starting page already opened the dashboard, so serve does not again.
-var browserOpened bool
-
-// startingPage serves a page with progress on the dashboard address (server.local_addr) while the first
-// start downloads PostgreSQL, and opens it in the browser. The page reloads into the dashboard once the
-// real server answers. stop frees the address for it.
-// ponytail: reads local_addr from the environment only; a config file's value is ignored here.
-func startingPage() (stop func()) {
-	addr := os.Getenv("MACHIOT_SERVER_LOCAL_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8444"
-	}
+func (d *Desktop) startingPage() (stop func()) {
+	addr := d.localAddr
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return func() {}
@@ -45,12 +34,10 @@ func startingPage() (stop func()) {
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln) //nolint:errcheck // ends with Close
 	openBrowser(addr)
-	browserOpened = true
+	d.browserOpened = true
 	return func() { srv.Close() }
 }
 
-// jarProgress reports embedded-postgres's download (a .jar from Maven, through http.DefaultTransport) to
-// the "database" task.
 type jarProgress struct{ http.RoundTripper }
 
 func (t jarProgress) RoundTrip(r *http.Request) (*http.Response, error) {

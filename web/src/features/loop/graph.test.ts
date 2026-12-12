@@ -27,15 +27,15 @@ const nodes = ['DIN', 'AIN', 'DOUT', 'PWM', 'REMOTE', 'REMOTE_OK', 'I2C_RD', 'I2
 const wire = (source: string, target: string, port = 0) => ({ source, target, sourceHandle: 'out', targetHandle: `in${port}` })
 
 it('refuses a wire whose port types do not fit', () => {
-  expect(canConnect(nodes, [], wire('din', 'dout'))).toBe(true) // boolean into boolean
-  expect(canConnect(nodes, [], wire('din', 'pwm'))).toBe(true) // boolean into number
-  expect(canConnect(nodes, [], wire('ain', 'dout'))).toBe(false) // number into boolean
-  expect(canConnect(nodes, [], wire('ain', 'emit_evt'))).toBe(true) // either into an emit
+  expect(canConnect(nodes, [], wire('din', 'dout'))).toBe(true)
+  expect(canConnect(nodes, [], wire('din', 'pwm'))).toBe(true)
+  expect(canConnect(nodes, [], wire('ain', 'dout'))).toBe(false)
+  expect(canConnect(nodes, [], wire('ain', 'emit_evt'))).toBe(true)
   expect(canConnect(nodes, [], wire('remote', 'remote_ok'))).toBe(true)
   expect(canConnect(nodes, [], wire('i2c_rd', 'i2c_ok'))).toBe(true)
-  expect(canConnect(nodes, [], wire('ain', 'i2c_ok'))).toBe(false) // I2C_OK takes an I2C_RD node only
-  expect(canConnect(nodes, [], wire('i2c_rd', 'pwm'))).toBe(true) // a reading is a number
-  expect(canConnect(nodes, [], wire('ain', 'remote_ok'))).toBe(false) // REMOTE_OK takes a REMOTE node only
+  expect(canConnect(nodes, [], wire('ain', 'i2c_ok'))).toBe(false)
+  expect(canConnect(nodes, [], wire('i2c_rd', 'pwm'))).toBe(true)
+  expect(canConnect(nodes, [], wire('ain', 'remote_ok'))).toBe(false)
 })
 
 it('refuses a second wire into an input, a wire to itself and a port the node lacks', () => {

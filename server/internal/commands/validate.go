@@ -10,13 +10,10 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// maxDuty is the largest pwm.set duty.
 const maxDuty = 1000
 
-// ErrInvalid means a command name or its arguments are not valid.
 var ErrInvalid = errors.New("invalid command")
 
-// Args holds every command argument (protocol §4); each command uses a subset.
 type Args struct {
 	P    int             `json:"p"`
 	V    json.RawMessage `json:"v"`
@@ -29,7 +26,6 @@ type Args struct {
 	Ops  []msg.I2COp     `json:"ops"`
 }
 
-// argKeys lists each command's required and optional argument keys.
 var argKeys = map[string]struct{ req, opt []string }{
 	"pin.read":   {req: []string{"p"}},
 	"pin.write":  {req: []string{"p", "v"}},
@@ -42,8 +38,6 @@ var argKeys = map[string]struct{ req, opt []string }{
 	"i2c.xfer":   {req: []string{"a", "ops"}},
 }
 
-// serviceOnly are commands that another service sends, each with checks of
-// its own (CreateOTA, the loop service). The generic API refuses them.
 var serviceOnly = map[string]string{
 	"ota.start":  "OTA rollouts",
 	"loop.param": "the loop service",
@@ -60,14 +54,11 @@ func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
 }
 
-// binary decodes a 0-or-1 argument.
 func binary(raw json.RawMessage) (int, bool) {
 	var v int
 	return v, json.Unmarshal(raw, &v) == nil && (v == 0 || v == 1)
 }
 
-// validate checks the name, the exact argument keys and the value types and
-// ranges. It returns the decoded arguments and the JSON to store.
 func validate(name string, raw json.RawMessage) (Args, json.RawMessage, error) {
 	keys, ok := argKeys[name]
 	if !ok {
@@ -96,8 +87,6 @@ func validate(name string, raw json.RawMessage) (Args, json.RawMessage, error) {
 			return Args{}, nil, invalid("missing argument %q for %s", k, name)
 		}
 	}
-	// Every key is now an exact match, so case-insensitive matching in
-	// json.Unmarshal cannot pick up a differently cased key.
 	var a Args
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return Args{}, nil, invalid("arguments: %v", err)
@@ -129,7 +118,6 @@ func validate(name string, raw json.RawMessage) (Args, json.RawMessage, error) {
 			return Args{}, nil, invalid("config key is empty")
 		}
 	case "i2c.xfer":
-		// The board's own max_xfer, its cap and its bus are checked in Create (16c2).
 		if err := (msg.I2CXfer{A: a.A, Ops: a.Ops}).Check(msg.I2CMaxXfer); err != nil {
 			return Args{}, nil, invalid("%v", err)
 		}

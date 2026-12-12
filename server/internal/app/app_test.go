@@ -9,8 +9,6 @@ import (
 	"github.com/machiot/machiot/server/internal/config"
 )
 
-// TestGraphIsComplete checks every dependency is provided, without running
-// any constructor (so no database is needed).
 func TestGraphIsComplete(t *testing.T) {
 	cfg := config.Config{
 		Server: config.Server{Addr: ":0", PublicURL: "http://localhost:8443", DevMode: true, ShutdownTimeout: time.Second},

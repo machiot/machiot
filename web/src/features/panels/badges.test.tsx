@@ -16,7 +16,7 @@ it('marks a public panel with public controls in the sidebar and the header', as
   const header = (await screen.findByRole('heading', { level: 1, name: 'Greenhouse' })).closest('header')!
   expect(within(header).getByRole('img', { name: 'Public' })).toBeInTheDocument()
   expect(within(header).getByText('Public controls')).toBeInTheDocument()
-  expect(await screen.findByRole('img', { name: 'Public controls' })).toBeInTheDocument() // the sidebar globe
+  expect(await screen.findByRole('img', { name: 'Public controls' })).toBeInTheDocument()
 })
 
 it('shows no badge on a private panel', async () => {

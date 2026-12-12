@@ -16,16 +16,13 @@ const (
 	sourceMsg = "param source needs a device and exactly one of pin or emit"
 )
 
-// lowered is one graph node as a record, plus what the record cannot hold.
 type lowered struct {
 	node   loopfmt.Node
-	name   string  // PARAM, EMIT_EVT, EMIT_TELEM
-	prefix string  // I2C_DISP
-	src    *Source // REMOTE
+	name   string
+	prefix string
+	src    *Source
 }
 
-// lower turns a graph node's named params into its record (docs/loop.md,
-// "Graph"). Inputs stay Unused; Compile wires them. Ranges are Validate's.
 func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 	r := &reader{node: gn.ID, raw: gn.Params, used: map[string]bool{}}
 	nd := loopfmt.Node{Op: info.Code, In: [3]uint8{loopfmt.Unused, loopfmt.Unused, loopfmt.Unused}}
@@ -60,7 +57,7 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 		l.name = r.name(true)
 		nd.P[0], nd.P[1] = r.num("default", true), r.pair("min", "max")
 	case loopfmt.OpEmitEvt, loopfmt.OpEmitTelem:
-		l.name = r.name(false) // the key the device sends it under; a loop saved before names has none: loop.<slot>
+		l.name = r.name(false)
 	case loopfmt.OpRemote:
 		l.src = r.source()
 		nd.P[0] = r.num("fallback", false)
@@ -68,7 +65,7 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 	case loopfmt.OpI2cRd, loopfmt.OpI2cWr:
 		formats := loopfmt.I2CFormats
 		if info.Code == loopfmt.OpI2cWr {
-			formats = []string{"u8", "u16be", "u16le"} // the widths a write clamps to
+			formats = []string{"u8", "u16be", "u16le"}
 		}
 		addr := r.within("addr", true, 0, 0x08, 0x77)
 		reg := r.within("reg", false, 0, 0, 255)
@@ -86,7 +83,6 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 		nd.Flags = []uint8{loopfmt.FlagBacklight, 0}[r.word("backlight", "on", "on", "off")]
 		l.prefix = r.prefix()
 		if drv == loopfmt.I2CDispHD44780 && strings.ContainsAny(l.prefix, `\~`) {
-			// the common A00 character ROM shows them as ¥ and →
 			r.fail("invalid", `param prefix cannot use \ or ~ on an HD44780 LCD`)
 		}
 	}
@@ -95,7 +91,6 @@ func lower(gn GraphNode, info loopfmt.OpInfo) (lowered, Errors) {
 	return l, r.errs
 }
 
-// reader takes named params off one node, recording errors and used keys.
 type reader struct {
 	node string
 	raw  map[string]json.RawMessage
@@ -122,13 +117,12 @@ func (r *reader) num(key string, required bool) int32 {
 		return 0
 	}
 	var v int32
-	if string(raw) == "null" || json.Unmarshal(raw, &v) != nil { // null would decode to 0
+	if string(raw) == "null" || json.Unmarshal(raw, &v) != nil {
 		r.fail("invalid", "param %s must be a 32-bit integer", key)
 	}
 	return v
 }
 
-// pair packs two int16 params, as MAP ranges and PARAM min and max.
 func (r *reader) pair(lo, hi string) int32 {
 	a, b := r.num(lo, true), r.num(hi, true)
 	for _, kv := range []struct {
@@ -142,20 +136,18 @@ func (r *reader) pair(lo, hi string) int32 {
 	return loopfmt.Pack16(int16(a), int16(b))
 }
 
-// within reads an int param that must lie in lo..hi, or def when it is absent.
 func (r *reader) within(key string, required bool, def, lo, hi int32) int32 {
 	if _, ok := r.take(key, required); !ok {
 		return def
 	}
 	n := len(r.errs)
 	v := r.num(key, false)
-	if len(r.errs) == n && (v < lo || v > hi) { // a value num refused is reported once
+	if len(r.errs) == n && (v < lo || v > hi) {
 		r.fail("out_of_range", "param %s must be within %d..%d", key, lo, hi)
 	}
 	return v
 }
 
-// word returns the index in words of an enumerated param, or of def.
 func (r *reader) word(key, def string, words ...string) int {
 	raw, ok := r.take(key, false)
 	if !ok {
@@ -233,7 +225,6 @@ func (r *reader) source() *Source {
 	return &s
 }
 
-// leftover reports keys the type does not take.
 func (r *reader) leftover(typ string) {
 	var extra []string
 	for k := range r.raw {

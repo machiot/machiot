@@ -9,7 +9,7 @@ import (
 
 func TestQueryRawAndBucketed(t *testing.T) {
 	f := setup(t, 256)
-	for i, v := range []float64{1, 3, 10} { // at t0-3m, t0-2m, t0-1m
+	for i, v := range []float64{1, 3, 10} {
 		ts := t0.Add(time.Duration(i-3) * time.Minute)
 		if err := f.s.Ingest(ctx, f.org, f.dev, ts, msg.Telem{R: []msg.Reading{{K: "a", V: v}}}); err != nil {
 			t.Fatal(err)
@@ -26,7 +26,6 @@ func TestQueryRawAndBucketed(t *testing.T) {
 		t.Fatalf("raw = %+v, truncated %v", raw, trunc)
 	}
 
-	// One hour buckets: t0 is 10:00, so all three fall in 09:00-10:00.
 	b, _, err := f.s.Query(ctx, f.org, f.dev, []string{"a"}, from, to, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +42,6 @@ func TestQueryRawAndBucketed(t *testing.T) {
 	if err != nil || len(ks) != 1 || ks[0] != "a" {
 		t.Fatalf("keys = %v, %v", ks, err)
 	}
-	// Another organisation sees nothing, even with the right device ID.
 	other, _, err := f.s.Query(ctx, "org-other", f.dev, []string{"a"}, from, to, 0)
 	if err != nil || len(other[0].Points) != 0 {
 		t.Fatalf("other org: %+v, %v", other, err)

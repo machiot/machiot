@@ -1,6 +1,3 @@
-// Package storetest provides throwaway PostgreSQL databases for tests. One
-// container is started per test binary; each test gets its own database.
-// It needs a running Docker daemon.
 package storetest
 
 import (
@@ -26,8 +23,6 @@ var (
 	seq      atomic.Int64
 )
 
-// start runs the shared container. testcontainers' reaper removes it when the
-// test binary exits.
 func start() {
 	ctx := context.Background()
 	ctr, err := postgres.Run(ctx, "postgres:16-alpine",
@@ -43,7 +38,6 @@ func start() {
 	baseURL, errStart = ctr.ConnectionString(ctx, "sslmode=disable")
 }
 
-// URL returns the connection URL of a fresh, empty database.
 func URL(t *testing.T) string {
 	t.Helper()
 	once.Do(start)
@@ -68,7 +62,6 @@ func URL(t *testing.T) string {
 	return u.String()
 }
 
-// New returns a pool on a fresh, migrated database, closed when the test ends.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	ctx := context.Background()
@@ -83,14 +76,8 @@ func New(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// Pool is the pool type New returns, so tests need not import pgxpool.
 type Pool = *pgxpool.Pool
 
-// TenantTables lists the tables that hold organisation data: orgs and every
-// ordinary or partitioned table in the current schema with an org_id column.
-// Partitions are left out: they are reached only through their parent. It
-// reads the catalog, so a table added by a later migration is included without
-// being named anywhere. Names are sorted in byte order, as Go's sort does.
 func TenantTables(t *testing.T, pool *pgxpool.Pool) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
@@ -109,10 +96,6 @@ func TenantTables(t *testing.T, pool *pgxpool.Pool) []string {
 	return names
 }
 
-// Fingerprint returns, per tenant table, a hash of orgID's rows, read
-// without Row-Level Security. Equal fingerprints taken before and after an
-// attack show that none of the organisation's rows was added, changed or
-// removed.
 func Fingerprint(t *testing.T, pool *pgxpool.Pool, orgID string) map[string]string {
 	t.Helper()
 	fp := map[string]string{}

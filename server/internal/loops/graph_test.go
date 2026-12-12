@@ -21,8 +21,8 @@ func TestParseGraph(t *testing.T) {
 
 func TestParseGraphStrict(t *testing.T) {
 	for _, raw := range []string{
-		`{"nodes":[],"wire":[]}`,                           // unknown top-level key
-		`{"nodes":[{"ID":"a","type":"CONST"}],"wires":[]}`, // keys are case-sensitive
+		`{"nodes":[],"wire":[]}`,
+		`{"nodes":[{"ID":"a","type":"CONST"}],"wires":[]}`,
 		`{"nodes":[],"wires":[{"from":"a","to":"b","port":0,"kind":1}]}`,
 		`{"nodes":[{"id":"a","type":"CONST","colour":"red"}],"wires":[]}`,
 	} {

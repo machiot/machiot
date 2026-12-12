@@ -21,12 +21,10 @@ import (
 )
 
 const (
-	// ProgressID is the progress.Task ID used when downloading an update.
 	ProgressID       = "update"
-	maxDownloadBytes = 256 << 20 // 256 MiB guard for installers/archives
+	maxDownloadBytes = 256 << 20
 )
 
-// State describes the current updater lifecycle state.
 type State string
 
 const (
@@ -39,7 +37,6 @@ const (
 	StateError       State = "error"
 )
 
-// Options configures the update service.
 type Options struct {
 	Enabled        bool
 	Desktop        bool
@@ -53,7 +50,6 @@ type Options struct {
 	Shutdown       func()
 }
 
-// Status is the JSON representation returned by the API and CLI.
 type Status struct {
 	Enabled        bool       `json:"enabled"`
 	Desktop        bool       `json:"desktop"`
@@ -74,7 +70,6 @@ type Status struct {
 	Error          string     `json:"error,omitempty"`
 }
 
-// InstallResult describes the result of launching a downloaded update.
 type InstallResult struct {
 	Launched   bool   `json:"launched"`
 	Restarting bool   `json:"restarting"`
@@ -86,7 +81,6 @@ type prefsFile struct {
 	AutoDownload bool `json:"auto_download"`
 }
 
-// Service manages release checks, installer downloads, and launching updates.
 type Service struct {
 	mu           sync.Mutex
 	opts         Options
@@ -103,7 +97,6 @@ type Service struct {
 	bgCancel     context.CancelFunc
 }
 
-// New creates a Service from opts, loading any saved preferences from opts.Dir.
 func New(opts Options) *Service {
 	if opts.Platform.GOOS == "" {
 		opts.Platform = CurrentPlatform()
@@ -136,16 +129,12 @@ func New(opts Options) *Service {
 	}
 }
 
-// Close cancels background downloads and waits for nothing blocking.
 func (s *Service) Close() {
 	s.bgCancel()
 }
 
-// startDelay lets startup tasks (Postgres/TLS) settle before the first check; tests shorten it.
 var startDelay = 2 * time.Second
 
-// StartLoop starts the initial and periodic GitHub release check when Enabled.
-// The returned channel closes once the loop has stopped (at once when disabled).
 func (s *Service) StartLoop(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	if !s.opts.Enabled {
@@ -154,7 +143,6 @@ func (s *Service) StartLoop(ctx context.Context) <-chan struct{} {
 	}
 	go func() {
 		defer close(done)
-		// Brief delay so startup tasks (Postgres/TLS) settle first.
 		select {
 		case <-time.After(startDelay):
 		case <-ctx.Done():
@@ -176,7 +164,6 @@ func (s *Service) StartLoop(ctx context.Context) <-chan struct{} {
 	return done
 }
 
-// Status returns a snapshot of the current update state.
 func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -232,8 +219,6 @@ func installHint(path string, kind AssetKind, goos string) string {
 	}
 }
 
-// SetAutoDownload updates and persists the auto-download preference.
-// Enabling it when an update is already available starts downloading at once.
 func (s *Service) SetAutoDownload(auto bool) (Status, error) {
 	if s.opts.Dir != "" {
 		if err := os.MkdirAll(s.opts.Dir, 0o755); err != nil {
@@ -254,9 +239,6 @@ func (s *Service) SetAutoDownload(auto bool) (Status, error) {
 	return s.Status(), nil
 }
 
-// Check queries GitHub releases for the latest version.
-// If a newer release is found and AutoDownload is enabled, it starts downloading
-// in the background.
 func (s *Service) Check(ctx context.Context) (Status, error) {
 	s.mu.Lock()
 	if s.checking || s.downloading || s.installing {
@@ -301,7 +283,6 @@ func (s *Service) Check(ctx context.Context) (Status, error) {
 		return st, nil
 	}
 
-	// Check if this release's installer/archive is already cached on disk.
 	if s.opts.Dir != "" {
 		candidate := filepath.Join(s.opts.Dir, rel.Asset.Name)
 		if cachedAssetOK(candidate, rel.Asset) {
@@ -325,10 +306,8 @@ func (s *Service) Check(ctx context.Context) (Status, error) {
 	return s.Status(), nil
 }
 
-// StartDownload triggers an asynchronous download of the currently available release.
 func (s *Service) StartDownload() bool {
 	s.mu.Lock()
-	// A running check may replace s.release; let it finish first.
 	if s.downloading || s.checking || s.installing || s.release == nil {
 		s.mu.Unlock()
 		return false
@@ -353,7 +332,6 @@ func (s *Service) StartDownload() bool {
 	return true
 }
 
-// Download checks for the latest release if needed and downloads it synchronously.
 func (s *Service) Download(ctx context.Context) (Status, error) {
 	s.mu.Lock()
 	rel := s.release
@@ -415,7 +393,6 @@ func (s *Service) downloadRelease(ctx context.Context, rel *Release) (Status, er
 		return st, nil
 	}
 
-	// The installer runs elevated: never accept bytes we cannot verify.
 	expectedSHA, err := s.expectedSHA256(ctx, rel)
 	if err == nil && expectedSHA == "" {
 		err = errors.New("release publishes no checksum for it")
@@ -451,7 +428,7 @@ func (s *Service) downloadRelease(ctx context.Context, rel *Release) (Status, er
 		s.setDownloadError(err)
 		return s.Status(), err
 	}
-	defer os.Remove(tmp.Name()) // no-op once renamed
+	defer os.Remove(tmp.Name())
 
 	progress.Start(ProgressID, fmt.Sprintf("Downloading Machiot v%s", rel.Version), res.ContentLength)
 	h := sha256.New()
@@ -550,8 +527,6 @@ func cachedAssetOK(path string, a Asset) bool {
 	return true
 }
 
-// Install launches the downloaded installer and, on Windows, triggers a graceful
-// shutdown so the installer can replace machiotd.exe.
 func (s *Service) Install() (InstallResult, error) {
 	s.mu.Lock()
 	if s.downloaded == "" || s.release == nil {
@@ -569,8 +544,6 @@ func (s *Service) Install() (InstallResult, error) {
 	if err != nil {
 		return InstallResult{}, err
 	}
-	// launched is only true for the Windows setup and the macOS .pkg; both
-	// replace machiotd on disk, so stop the old one either way.
 	restarting := launched && s.opts.Shutdown != nil
 	if restarting {
 		s.mu.Lock()

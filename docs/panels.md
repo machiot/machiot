@@ -112,7 +112,7 @@ A public panel has a globe badge in the sidebar and header. One with controls se
 
 ### Limits behind a proxy
 
-The limits below are kept in memory by each server process: a restart clears them, and each replica counts on its own. The client IP is the TCP peer address, and `X-Forwarded-For` is not trusted (see [security](security.md#abuse-limits)). Behind a reverse proxy every visitor therefore shares the proxy's IP. One person's 10 wrong passwords lock **everyone** out of that link for 15 minutes, and the per-IP limits below apply to all visitors together. Lockouts end by themselves after 15 minutes.
+The limits below are kept in memory by each server process: a restart clears them, and each replica counts on its own. The client IP is the TCP peer address unless `server.trusted_proxies` lists that peer (see [security](security.md#abuse-limits)). Behind a reverse proxy, set it to the proxy's address: otherwise every visitor shares the proxy's IP, one person's 10 wrong passwords lock **everyone** out of that link for 15 minutes, and the per-IP limits below apply to all visitors together. Lockouts end by themselves after 15 minutes.
 
 ## API
 

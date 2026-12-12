@@ -14,7 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// upload posts a raw image; do() cannot set X-Signature.
 func upload(t *testing.T, f *fixture, bearer, query, sig, image string) (int, map[string]any) {
 	t.Helper()
 	req, _ := http.NewRequest("POST", f.srv.URL+"/api/v1/firmware?"+query, strings.NewReader(image))
@@ -79,7 +78,7 @@ func TestFirmwareRoutes(t *testing.T) {
 func TestFirmwareDisabledWithoutKey(t *testing.T) {
 	f := testAPI(t)
 	d := f.deps
-	d.Firmware = ota.New(nil, nil, "") // no ota.public_key_file: Upload answers ErrDisabled before it touches the pool
+	d.Firmware = ota.New(nil, nil, "")
 	r := chi.NewRouter()
 	for _, rt := range Routes(d) {
 		r.Method(rt.Method, rt.Pattern, rt.Handler)
@@ -89,7 +88,6 @@ func TestFirmwareDisabledWithoutKey(t *testing.T) {
 	f.srv = srv
 	admin := f.token(t, users.Admin, users.ScopeOTAWrite)
 
-	// No X-Signature: the disabled check comes before the signature is decoded.
 	req, _ := http.NewRequest("POST", srv.URL+"/api/v1/firmware?board=esp32-devkit&version=1.0.0", strings.NewReader("x"))
 	req.Header.Set("Authorization", admin)
 	res, err := http.DefaultClient.Do(req)

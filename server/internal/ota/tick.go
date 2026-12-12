@@ -17,20 +17,16 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// TickEvery is how often queued jobs are started and stuck ones failed.
 const TickEvery = 5 * time.Second
 
-// StartArgs are ota.start's arguments (protocol §4).
 type StartArgs struct {
 	URL    string `json:"url"`
 	Ver    string `json:"ver"`
 	Size   int64  `json:"size"`
-	SHA256 string `json:"sha256"` // hex
-	Sig    string `json:"sig"`    // base64 ASN.1 DER
+	SHA256 string `json:"sha256"`
+	Sig    string `json:"sig"`
 }
 
-// lockSQL serialises Tick and Cancel: Cancel takes it before it changes a
-// job, so a cancelled job is never started by a Tick that raced it.
 const lockSQL = `SELECT pg_advisory_xact_lock(hashtext('ota_rollouts'))`
 
 const (
@@ -47,8 +43,6 @@ const (
 	failRevoked = `UPDATE ota_jobs j SET status = 'failed', reason = 'device revoked', finished_at = now()
 		FROM devices d WHERE j.status = 'queued' AND d.id = j.device_id AND d.status <> 'active'
 		RETURNING ` + jobCols
-	// startable lists queued jobs on online devices, oldest first, up to
-	// $1 minus the jobs already sent, per organisation.
 	startable = `WITH busy AS (
 		    SELECT org_id, count(*) AS n FROM ota_jobs WHERE status = 'sent' GROUP BY org_id),
 		cand AS (
@@ -62,11 +56,7 @@ const (
 		ORDER BY c.id`
 )
 
-// Tick advances every organisation's rollouts.
-//
 // ponytail: one transaction under one global advisory lock, so several
-// machiotd instances do not start the same job twice. Fine for thousands of
-// jobs a tick; split per organisation if a tick grows slow.
 func (r *Rollouts) Tick(ctx context.Context) error {
 	var changed []Job
 	err := store.System(ctx, r.pool, func(tx pgx.Tx) error {
@@ -126,7 +116,7 @@ func (r *Rollouts) start(ctx context.Context, tx pgx.Tx) ([]Job, error) {
 		}
 		c, err := r.cmds.CreateOTA(ctx, tx, n.org, n.device, args, "rollout:"+n.rollout)
 		if errors.Is(err, commands.ErrNotFound) {
-			continue // revoked since the query; the next tick fails the job
+			continue
 		}
 		if err != nil {
 			return nil, err
@@ -137,8 +127,6 @@ func (r *Rollouts) start(ctx context.Context, tx pgx.Tx) ([]Job, error) {
 			return nil, err
 		}
 		if len(js) == 0 {
-			// Unreachable under lockSQL. Failing the tick rolls back the
-			// command too, so no ota.start is sent for a job that moved on.
 			return nil, fmt.Errorf("job %s left the queue during the tick", n.job)
 		}
 		out = append(out, js...)
@@ -146,8 +134,6 @@ func (r *Rollouts) start(ctx context.Context, tx pgx.Tx) ([]Job, error) {
 	return out, nil
 }
 
-// finishRollouts marks running rollouts with no queued or sent job done;
-// rolloutID "" checks all of them.
 func finishRollouts(ctx context.Context, tx pgx.Tx, rolloutID string) error {
 	_, err := tx.Exec(ctx, `UPDATE ota_rollouts r SET status = 'done', finished_at = now()
 		WHERE r.status = 'running' AND ($1 = '' OR r.id = $1)
@@ -155,18 +141,7 @@ func finishRollouts(ctx context.Context, tx pgx.Tx, rolloutID string) error {
 	return err
 }
 
-// Hello records the outcome of d's update from its hello. A nil r does
-// nothing, for gateway tests without rollouts.
-//
-// The verdict counts only if the device booted after the job was sent
-// (now - up > started_at), so a reconnect that reports the reset of an
-// earlier update leaves the job sent. A failed job whose ota.start expired
-// is settled the same way when the device runs the target version.
-//
 // ponytail: rolled_back needs the ota.start ack committed before the next
-// hello (the device acks on the old connection, then reboots). The sim's
-// 200 ms reboot delay covers it; a real device that reboots faster loses
-// the verdict and the job times out as failed.
 func (r *Rollouts) Hello(ctx context.Context, d devices.Device, h msg.Hello) error {
 	if r == nil {
 		return nil
@@ -196,7 +171,6 @@ func (r *Rollouts) Hello(ctx context.Context, d devices.Device, h msg.Hello) err
 	return nil
 }
 
-// Run ticks every interval until ctx ends.
 func (r *Rollouts) Run(ctx context.Context, every time.Duration, log *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()

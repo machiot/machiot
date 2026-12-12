@@ -2,8 +2,6 @@ import { ChevronsUpDownIcon } from "lucide-react";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
-// COSS has no native select; this one wears the COSS Input frame and keeps <select>
-// (keyboard, mobile pickers and user.selectOptions in tests all just work).
 export function NativeSelect({
   className,
   ...props

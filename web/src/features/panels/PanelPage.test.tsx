@@ -16,7 +16,6 @@ it('lists panels in the sidebar and shows the live widget', async () => {
 })
 
 it('follows the panel devices on the live socket', async () => {
-  // Only telemetry targets need following; a pin target (the default fixture) does not.
   const w = { ...panel.doc.widgets[0], targets: [{ device: 'd1', telemetry: 'sys.net.rssi' }] }
   server('operator', { ...panel, doc: { widgets: [w] } })
   renderApp('/panels/p1')
@@ -39,7 +38,6 @@ it('the sidebar sorts by position and /panels/p10 does not light up /panels/p1',
   renderApp('/panels/p10')
   const links = (await screen.findAllByRole('link', { name: /^P p/ })).map((a) => a.textContent)
   expect(links).toEqual(['P p1', 'P p10'])
-  // p1 sorts first, so a bare startsWith match would pick it for /panels/p10.
   expect(screen.getByRole('link', { name: 'P p10' }).closest('[data-active]')).toHaveAttribute('data-active', 'true')
   expect(screen.getByRole('link', { name: 'P p1' }).closest('[data-active]')).toHaveAttribute('data-active', 'false')
 })

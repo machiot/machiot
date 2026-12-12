@@ -10,13 +10,11 @@ function server(role: Role) {
   return mockApi({
     'GET /api/v1/auth/me': () => json(200, { ...session, user: { ...session.user, role } }),
     'GET /api/v1/devices/d1': () => json(200, device),
-    // The server's view never changes here: a rejected write was rolled back (Task 1).
     'GET /api/v1/devices/d1/pins': () =>
       json(200, { pins: [pin(2, { mode: 'output', value: 0, reported_mode: 'output', reported_value: 0 })] }),
     'POST /api/v1/devices/d1/commands': () => json(201, command()),
   })
 }
-// clone(): mockApi keeps clones and each body can be read once, so re-reading must not consume it.
 const posts = (calls: Request[]) => Promise.all(calls.filter((r) => r.method === 'POST').map((r) => r.clone().json()))
 
 it('an operator toggles an output; a rejection rolls back and shows the reason', async () => {

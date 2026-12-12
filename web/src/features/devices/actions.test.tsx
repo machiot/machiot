@@ -24,13 +24,12 @@ it('reboots and revokes the selected devices after confirming', async () => {
     'POST /api/v1/devices/d1/commands': () => json(201, command({ name: 'reboot' })),
     'POST /api/v1/devices/d2/commands': () => json(201, command({ id: 'c2', device_id: 'd2', name: 'reboot' })),
     'DELETE /api/v1/devices/d1': () => json(204, null),
-    // DELETE d2 has no mock, so it answers 404.
   })
   renderApp('/devices')
   const user = userEvent.setup()
 
   await user.click(await screen.findByLabelText('Select all shown'))
-  expect(screen.getByText('2 selected')).toBeInTheDocument() // "Old" is revoked
+  expect(screen.getByText('2 selected')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Reboot' }))
   await answer(user, 'Reboot 2 devices?')
   expect(await screen.findByText('Reboot: done for 2.')).toBeInTheDocument()

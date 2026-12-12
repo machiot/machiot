@@ -6,7 +6,6 @@
 
 #include "iot_assert.h"
 #include "iot_mqtt.h"
-#include "iot_pool.h"
 #include "iot_ulid.h"
 
 using namespace ArduinoJson;
@@ -16,13 +15,6 @@ namespace iot {
 namespace {
 
 constexpr size_t kMaxField = 32;
-
-// ArduinoJson 7 pages are about 4 KB: a near-limit response takes about 5.5 KB, so the default 12 KB leaves margin.
-// Both documents share it: each is freed before its function returns, and the calls never overlap.
-FixedPool<kProvisionPoolBytes>& provisionPool() {
-    static FixedPool<kProvisionPoolBytes> pool;  // static: keeps the buffer off the task stack
-    return pool;
-}
 
 bool isBase64Url(const char* s, size_t maxLen) {
     IOT_ASSERT(s != nullptr);
@@ -40,7 +32,7 @@ bool isBase64Url(const char* s, size_t maxLen) {
 }
 
 struct TransportInfo {
-    const char* key;  // in the provisioning response's "endpoints" object
+    const char* key;
     Scheme secure;
     Scheme plain;
 };
@@ -72,7 +64,7 @@ bool copyText(JsonVariantConst v, char* out, size_t cap) {
     return true;
 }
 
-}  // namespace
+}
 
 Result checkCredentials(const Credentials& c, Transport t) {
     const TransportInfo& k = transportInfo(t);
@@ -93,7 +85,9 @@ Result encodeProvisionRequest(const char* token, const char* board, const char* 
     if (out == nullptr || token == nullptr || !isBase64Url(token, kMaxSecret) || !fieldOk(board) || !fieldOk(fw)) {
         return Result::Invalid;
     }
-    JsonDocument doc(&provisionPool());
+    // Heap, not a fixed pool: provisioning runs before Runtime::begin() and ends in a restart (coding standard
+    // rule 3), and a static pool would hold its RAM for the device's whole life.
+    JsonDocument doc;
     doc["token"] = token;
     doc["board"] = board;
     doc["fw"] = fw;
@@ -110,7 +104,7 @@ Result parseProvisionResponse(const char* data, size_t len, Credentials& out, Tr
     if (data == nullptr || len > kMaxProvisionResponse) {
         return Result::Invalid;
     }
-    JsonDocument doc(&provisionPool());
+    JsonDocument doc;  // heap; see encodeProvisionRequest
     if (deserializeJson(doc, data, len, DeserializationOption::NestingLimit(3)) != DeserializationError::Ok) {
         return Result::Invalid;
     }
@@ -151,7 +145,7 @@ namespace {
 bool isBase64Char(char c) {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '/';
 }
-}  // namespace
+}
 
 Result caPemFromBase64(const char* b64, char* out, size_t cap) {
     IOT_ASSERT(out != nullptr && cap > 0);
@@ -166,14 +160,13 @@ Result caPemFromBase64(const char* b64, char* out, size_t cap) {
         return Result::Invalid;
     }
     for (size_t i = 0; i < n; ++i) {
-        // '=' pads only the last one or two characters.
         const bool pad = b64[i] == '=' && i + 2 >= n && (i + 1 == n || b64[i + 1] == '=');
         if (!isBase64Char(b64[i]) && !pad) {
             return Result::Invalid;
         }
     }
     const size_t lines = (n + 63) / 64;
-    const size_t need = sizeof kBegin - 1 + n + lines + sizeof kEnd;  // sizeof kEnd counts the NUL
+    const size_t need = sizeof kBegin - 1 + n + lines + sizeof kEnd;
     if (need > cap) {
         return Result::NoSpace;
     }
@@ -186,9 +179,9 @@ Result caPemFromBase64(const char* b64, char* out, size_t cap) {
         w += k;
         *w++ = '\n';
     }
-    memcpy(w, kEnd, sizeof kEnd);  // with the NUL
+    memcpy(w, kEnd, sizeof kEnd);
     IOT_ASSERT(static_cast<size_t>(w - out) + sizeof kEnd == need);
     return Result::Ok;
 }
 
-}  // namespace iot
+}

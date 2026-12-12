@@ -38,7 +38,6 @@ void checkAck(const iot::Ack& a, AckStatus s, AckReason r) {
     TEST_ASSERT_TRUE(a.reason == r);
 }
 
-// sample_inputs every 10 ms, the loop task every 50 ms, as the scheduler runs them.
 void runFor(Rig& r, uint32_t& now, uint32_t ms) {
     for (uint32_t end = now + ms; now < end; now += 10U) {
         r.sampler.scan(now);
@@ -59,7 +58,7 @@ void testBootRunsUnlessStopped() {
     iot::PinState s{};
     TEST_ASSERT_TRUE(pinUsed(r, 2, s) && s.mode == iot::PinMode::Output && s.fs == 1);
     TEST_ASSERT_TRUE(pinUsed(r, 4, s) && s.mode == iot::PinMode::Input);
-    TEST_ASSERT_EQUAL_UINT32(0, r.store.saves);  // boot reads, never writes
+    TEST_ASSERT_EQUAL_UINT32(0, r.store.saves);
     Rig stopped;
     stopped.store.data = {'L', 'S', 1};
     stopped.rt.boot();
@@ -80,11 +79,11 @@ void testStopAndRun() {
     TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);
     checkAck(r.rt.stop(), AckStatus::Ok, AckReason::None);
     TEST_ASSERT_TRUE(r.store.data == std::vector<uint8_t>({'L', 'S', 1}));
-    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);  // fail-safe
+    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);
     runFor(r, now, 200);
-    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);  // no scans while stopped
+    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);
     checkAck(r.rt.stop(), AckStatus::Ok, AckReason::None);
-    TEST_ASSERT_EQUAL_UINT32(1, r.store.saves);  // already stopped: nothing written
+    TEST_ASSERT_EQUAL_UINT32(1, r.store.saves);
     checkAck(r.rt.run(), AckStatus::Ok, AckReason::None);
     TEST_ASSERT_TRUE(r.store.data == std::vector<uint8_t>({'L', 'S', 0}));
     TEST_ASSERT_TRUE(r.rt.running());
@@ -109,7 +108,7 @@ void testDesiredRunKeepsARunningLoop() {
     Rig r;
     r.rt.boot();
     TEST_ASSERT_TRUE(r.rt.setParam(0, 55) == iot::loop::Reason::Ok);
-    TEST_ASSERT_TRUE(r.rt.setDesired(true));  // already running: no restart, so 55 stays
+    TEST_ASSERT_TRUE(r.rt.setDesired(true));
     uint32_t now = 0;
     runFor(r, now, 100);
     iot::LoopReading rd[4] = {};
@@ -118,7 +117,7 @@ void testDesiredRunKeepsARunningLoop() {
     TEST_ASSERT_TRUE(r.rt.setDesired(false));
     TEST_ASSERT_FALSE(r.rt.running());
     TEST_ASSERT_EQUAL_UINT8(0, r.rt.telemetry(rd, 4));
-    TEST_ASSERT_TRUE(r.rt.setDesired(true));  // from stop: restarts at the defaults
+    TEST_ASSERT_TRUE(r.rt.setDesired(true));
     runFor(r, now, 100);
     TEST_ASSERT_EQUAL_UINT8(1, r.rt.telemetry(rd, 4));
     TEST_ASSERT_EQUAL_INT32(40, rd[0].v);
@@ -126,21 +125,20 @@ void testDesiredRunKeepsARunningLoop() {
     TEST_ASSERT_FALSE(r.rt.setDesired(false));
 }
 
-// loop.run on a running loop acks ok and writes nothing; it still restarts the loop.
 void testRepeatRunSkipsTheFlashWrite() {
     Rig r;
     r.rt.boot();
     checkAck(r.rt.run(), AckStatus::Ok, AckReason::None);
     TEST_ASSERT_TRUE(r.rt.running());
     TEST_ASSERT_EQUAL_UINT32(0, r.store.saves);
-    r.store.fail = true;  // a write would fail; the ack must not depend on one
+    r.store.fail = true;
     checkAck(r.rt.run(), AckStatus::Ok, AckReason::None);
     TEST_ASSERT_EQUAL_UINT32(0, r.store.saves);
     r.store.fail = false;
     checkAck(r.rt.stop(), AckStatus::Ok, AckReason::None);
     TEST_ASSERT_EQUAL_UINT32(1, r.store.saves);
     checkAck(r.rt.run(), AckStatus::Ok, AckReason::None);
-    TEST_ASSERT_EQUAL_UINT32(2, r.store.saves);  // from stop: the flag is written once
+    TEST_ASSERT_EQUAL_UINT32(2, r.store.saves);
     checkAck(r.rt.run(), AckStatus::Ok, AckReason::None);
     TEST_ASSERT_EQUAL_UINT32(2, r.store.saves);
 }
@@ -150,31 +148,30 @@ void testParamAndIn() {
     r.rt.boot();
     checkAck(r.rt.param(r.args(R"({"i":0,"v":101})")), AckStatus::Rejected, AckReason::OutOfRange);
     checkAck(r.rt.param(r.args(R"({"i":0,"v":7})")), AckStatus::Ok, AckReason::None);
-    checkAck(r.rt.param(r.args(R"({"i":1,"v":7})")), AckStatus::Rejected, AckReason::OutOfRange);  // one PARAM
+    checkAck(r.rt.param(r.args(R"({"i":1,"v":7})")), AckStatus::Rejected, AckReason::OutOfRange);
     checkAck(r.rt.param(r.args(R"({"i":"x","v":7})")), AckStatus::Rejected, AckReason::Invalid);
     checkAck(r.rt.in(r.args(R"({"i":0,"v":3,"ok":1})")), AckStatus::Ok, AckReason::None);
     checkAck(r.rt.in(r.args(R"({"i":1,"v":3,"ok":1})")), AckStatus::Rejected, AckReason::OutOfRange);
     checkAck(r.rt.in(r.args(R"({"i":0,"v":3,"ok":2})")), AckStatus::Rejected, AckReason::Invalid);
 }
 
-// gen.cpp's PARAM is node 2, 40 in 0..100 (p1 6553600). Its tune is global: the test puts it back.
 void testTune() {
     Rig r;
     r.rt.boot();
     checkAck(r.rt.param(r.args(R"({"i":0,"v":70})")), AckStatus::Ok, AckReason::None);
     checkAck(r.rt.tune(r.args(R"({"id":"00000000","t":[[2,20,3276800]]})")), AckStatus::Rejected, AckReason::Invalid);
     checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,20,3276800],[1,3,1]]})")), AckStatus::Rejected,
-             AckReason::OutOfRange);  // a DOUT's pin needs a build; nothing applied
+             AckReason::OutOfRange);
     checkAck(r.rt.param(r.args(R"({"i":0,"v":90})")), AckStatus::Ok, AckReason::None);
     checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,99,3276800]]})")), AckStatus::Rejected,
-             AckReason::OutOfRange);  // default outside 0..50
+             AckReason::OutOfRange);
     checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,20,3276800]]})")), AckStatus::Ok, AckReason::None);
-    checkAck(r.rt.param(r.args(R"({"i":0,"v":60})")), AckStatus::Rejected, AckReason::OutOfRange);  // now 0..50
+    checkAck(r.rt.param(r.args(R"({"i":0,"v":60})")), AckStatus::Rejected, AckReason::OutOfRange);
     uint32_t now = 0;
     runFor(r, now, 100);
     iot::LoopReading out[1];
     TEST_ASSERT_EQUAL_UINT8(1, r.rt.telemetry(out, 1));
-    TEST_ASSERT_EQUAL_INT32(20, out[0].v);  // 90 fell outside the new range: the new default
+    TEST_ASSERT_EQUAL_INT32(20, out[0].v);
     checkAck(r.rt.tune(r.args(R"({"id":"13697789","t":[[2,40,6553600]]})")), AckStatus::Ok, AckReason::None);
 }
 
@@ -186,14 +183,14 @@ void testForcePressesALoopInput() {
     TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);
     checkAck(r.rt.force(r.args(R"({"p":4,"v":1})")), AckStatus::Ok, AckReason::None);
     runFor(r, now, 200);
-    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);  // as if the button on pin 4 were pressed
+    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);
     checkAck(r.rt.force(r.args(R"({"p":4})")), AckStatus::Ok, AckReason::None);
     runFor(r, now, 200);
-    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);  // released: the pin reads the hardware again
+    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);
     checkAck(r.rt.force(r.args(R"({"p":4,"v":2})")), AckStatus::Rejected, AckReason::OutOfRange);
-    checkAck(r.rt.force(r.args(R"({"p":2,"v":1})")), AckStatus::Rejected, AckReason::OutOfRange);  // an output
+    checkAck(r.rt.force(r.args(R"({"p":2,"v":1})")), AckStatus::Rejected, AckReason::OutOfRange);
     checkAck(r.rt.force(r.args(R"({"p":4,"v":1})")), AckStatus::Ok, AckReason::None);
-    r.rt.unlink();  // link loss lets go
+    r.rt.unlink();
     runFor(r, now, 200);
     TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);
     checkAck(r.rt.stop(), AckStatus::Ok, AckReason::None);
@@ -206,7 +203,7 @@ void testEmits() {
     uint32_t now = 0;
     runFor(r, now, 100);
     iot::LoopEvent e{};
-    TEST_ASSERT_TRUE(r.rt.pop(e));  // the first scan emits the initial value
+    TEST_ASSERT_TRUE(r.rt.pop(e));
     TEST_ASSERT_TRUE(e.kind == iot::LoopEventKind::Emit && e.node == 4 && e.v == 0);
     TEST_ASSERT_FALSE(r.rt.pop(e));
     r.hw.level[4] = 1;
@@ -240,11 +237,11 @@ void testBudgetFault() {
     r.rt.setTaskIndex(s, static_cast<uint8_t>(s.size() - 1U));
     s.freeze();
     r.rt.boot();
-    s.tick(50);         // runs in 0 us
-    sys.usStep = 6000;  // every micros() call moves 6 ms: the next run overruns
+    s.tick(50);
+    sys.usStep = 6000;
     s.tick(100);
     sys.usStep = 0;
-    s.tick(150);  // the task sees the overrun count move
+    s.tick(150);
     TEST_ASSERT_EQUAL_STRING("fault", r.rt.state());
     TEST_ASSERT_EQUAL_STRING("budget", r.rt.reason());
     iot::LoopEvent e{};
@@ -253,10 +250,10 @@ void testBudgetFault() {
     TEST_ASSERT_TRUE(e.kind == iot::LoopEventKind::Fault);
     TEST_ASSERT_EQUAL_STRING("budget", e.r);
     iot::PinState p{};
-    TEST_ASSERT_TRUE(r.dev.pin(2, p) && p.value == 1);  // fail-safe
-    TEST_ASSERT_TRUE(r.rt.setDesired(true));            // desired run does not clear a fault
+    TEST_ASSERT_TRUE(r.dev.pin(2, p) && p.value == 1);
+    TEST_ASSERT_TRUE(r.rt.setDesired(true));
     TEST_ASSERT_EQUAL_STRING("fault", r.rt.state());
-    checkAck(r.rt.run(), AckStatus::Ok, AckReason::None);  // loop.run does
+    checkAck(r.rt.run(), AckStatus::Ok, AckReason::None);
     TEST_ASSERT_TRUE(r.rt.running());
 }
 
@@ -287,7 +284,6 @@ void testPinModeOf() {
     TEST_ASSERT_FALSE(iot::loop::pinModeOf(Node{200, 0, {kUnused, kUnused, kUnused}, {2, 0}}, m));
 }
 
-// While the loop runs it owns the pins: pin.write, pin.mode and pwm.set ack busy. Stopped, they work again.
 void testPinWritesWaitWhileLoopRuns() {
     Rig r;
     r.rt.boot();
@@ -296,7 +292,7 @@ void testPinWritesWaitWhileLoopRuns() {
     checkAck(r.dev.pinMode(r.args(R"({"p":2,"m":"input"})")), AckStatus::Rejected, AckReason::Busy);
     checkAck(r.dev.pwmSet(r.args(R"({"p":2,"duty":10})")), AckStatus::Rejected, AckReason::Busy);
     iot::PinState s{};
-    TEST_ASSERT_TRUE(pinUsed(r, 2, s) && s.mode == iot::PinMode::Output);  // the loop's pin, untouched
+    TEST_ASSERT_TRUE(pinUsed(r, 2, s) && s.mode == iot::PinMode::Output);
     checkAck(r.rt.stop(), AckStatus::Ok, AckReason::None);
     checkAck(r.dev.pinWrite(r.args(R"({"p":2,"v":0})")), AckStatus::Ok, AckReason::None);
 }
@@ -316,7 +312,7 @@ void testLoopWithoutI2cLeavesTheBusAlone() {
     TEST_ASSERT_EQUAL_STRING("", i2c.log.c_str());
 }
 
-}  // namespace
+}
 
 void runLoopRtTests() {
     RUN_TEST(testBootRunsUnlessStopped);

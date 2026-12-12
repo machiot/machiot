@@ -2,7 +2,6 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { deviceQuery } from '@/api/devices'
 import { useOrgId } from '@/app/session'
 
-/** ChartsPage frames Grafana's IoT pins dashboard (served by machiotd under /grafana/) for one device. */
 export function ChartsPage({ id }: { id: string }) {
   const { data: d } = useSuspenseQuery(deviceQuery(useOrgId(), id))
   const dash = `/grafana/d/iot-pins/iot-pins?var-device=${encodeURIComponent(id)}`

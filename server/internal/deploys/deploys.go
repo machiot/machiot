@@ -24,7 +24,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Stages, in order. Done and Failed are final.
 const (
 	Queued    = "queued"
 	Building  = "building"
@@ -35,14 +34,10 @@ const (
 	Failed    = "failed"
 )
 
-// VerifyWindow is how long a flashed device has to say hello on the new image.
 const VerifyWindow = 2 * time.Minute
 
-// DeployTimeout bounds a whole deploy from its creation: a hung build, a device that never comes
-// online to flash, or a fwbuild that keeps failing all end here. It frees the device's deploys_active slot.
 const DeployTimeout = 60 * time.Minute
 
-// TickEvery is how often Run moves deploys on; Start also wakes it.
 const TickEvery = 2 * time.Second
 
 var (
@@ -53,7 +48,6 @@ var (
 	ErrNoLoop     = errors.New("deploys: the device has no saved loop")
 )
 
-// Deploy is one build-and-flash of a device.
 type Deploy struct {
 	ID        string    `json:"id"`
 	DeviceID  string    `json:"device_id"`
@@ -87,21 +81,17 @@ type Service struct {
 	pool  *pgxpool.Pool
 	fw    *ota.Service
 	ro    *ota.Rollouts
-	fb    *fwbuild.Client // nil: deploys are off
-	base  string          // machiotd's version; images are <base>+<hash>
+	fb    *fwbuild.Client
+	base  string
 	kick  chan struct{}
-	Live  *live.Hub  // set by the app; nil publishes nothing
-	Audit *audit.Log // nil records nothing
+	Live  *live.Hub
+	Audit *audit.Log
 }
 
 func New(pool *pgxpool.Pool, fw *ota.Service, ro *ota.Rollouts, fb *fwbuild.Client, base string) *Service {
 	return &Service{pool: pool, fw: fw, ro: ro, fb: fb, base: base, kick: make(chan struct{}, 1)}
 }
 
-// Factory builds board's standard recipe (the Firmware tab's default) as a full flash image for the
-// USB flasher. It accepts the build key, so a device flashed from it takes deploys. It blocks until
-// fwbuild is done; the first build downloads the toolchains and takes several minutes. The image is
-// cached as dir/built-<version>-<board>.factory.bin, so a new machiotd or build key builds it again.
 func (s *Service) Factory(ctx context.Context, board, dir string) (path, version string, err error) {
 	if s.fb == nil {
 		return "", "", ErrOff
@@ -152,8 +142,6 @@ func (s *Service) Factory(ctx context.Context, board, dir string) (path, version
 	}
 }
 
-// Start validates r against the device, compiles its stored loop when loop is set, and queues a
-// deploy. The runner does the rest.
 func (s *Service) Start(ctx context.Context, orgID, deviceID string, r Recipe, loop bool, by string) (Deploy, error) {
 	if s.fb == nil {
 		return Deploy{}, ErrOff
@@ -185,7 +173,7 @@ func (s *Service) Start(ctx context.Context, orgID, deviceID string, r Recipe, l
 				return ErrNoLoop
 			}
 			if err != nil {
-				return err // a graph that no longer compiles returns loops.Errors
+				return err
 			}
 			if err := checkEmits(r, c); err != nil {
 				return err
@@ -230,7 +218,6 @@ func (s *Service) Start(ctx context.Context, orgID, deviceID string, r Recipe, l
 	return d, nil
 }
 
-// Latest is the device's newest deploy.
 func (s *Service) Latest(ctx context.Context, orgID, deviceID string) (Deploy, error) {
 	var d Deploy
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -244,7 +231,6 @@ func (s *Service) Latest(ctx context.Context, orgID, deviceID string) (Deploy, e
 	return d, err
 }
 
-// Run ticks every `every`, and at once after a Start.
 func (s *Service) Run(ctx context.Context, every time.Duration, log *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -261,11 +247,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration, log *slog.Logger
 	}
 }
 
-// Tick moves every unfinished deploy one stage on where it can. fwbuild and the image store are
-// called outside any transaction; each stage change is its own short one.
-//
 // ponytail: one machiotd instance. Two would both step a deploy (a duplicate build, a second
-// rollout refused by ota_jobs_active). Take an advisory lock per deploy if machiotd scales out.
 func (s *Service) Tick(ctx context.Context) error {
 	var list []Deploy
 	err := store.System(ctx, s.pool, func(tx pgx.Tx) error {
@@ -288,7 +270,7 @@ func (s *Service) Tick(ctx context.Context) error {
 			err = s.step(ctx, d)
 		}
 		if err != nil {
-			errs = append(errs, fmt.Errorf("deploy %s: %w", d.ID, err)) // retried next tick
+			errs = append(errs, fmt.Errorf("deploy %s: %w", d.ID, err))
 		}
 	}
 	return errors.Join(errs...)
@@ -299,7 +281,7 @@ func (s *Service) step(ctx context.Context, d Deploy) error {
 	case Queued:
 		fw, err := s.fw.ByVersion(ctx, d.orgID, d.Recipe.Board, d.Version)
 		if err == nil {
-			return s.flash(ctx, d, fw.ID) // cached: skip building and signing
+			return s.flash(ctx, d, fw.ID)
 		}
 		if !errors.Is(err, ota.ErrNotFound) {
 			return err
@@ -345,7 +327,7 @@ func (s *Service) step(ctx context.Context, d Deploy) error {
 			return err
 		}
 		fw, err := s.fw.StoreBuilt(ctx, d.orgID, d.Recipe.Board, d.Version, mustJSON(d.Recipe), img)
-		if errors.Is(err, ota.ErrExists) { // another deploy stored the same version first
+		if errors.Is(err, ota.ErrExists) {
 			fw, err = s.fw.ByVersion(ctx, d.orgID, d.Recipe.Board, d.Version)
 		}
 		if errors.Is(err, ota.ErrTooLarge) || errors.Is(err, ota.ErrEmpty) {
@@ -370,7 +352,7 @@ func (s *Service) step(ctx context.Context, d Deploy) error {
 		case "rolled_back", "failed", "cancelled":
 			return s.fail(ctx, d, "failed, still running the previous image: "+reason)
 		default:
-			return nil // queued or sent
+			return nil
 		}
 	case Verifying:
 		var ok bool
@@ -400,8 +382,6 @@ func (s *Service) step(ctx context.Context, d Deploy) error {
 	return s.save(ctx, d)
 }
 
-// flash starts the single-device rollout. A device that already runs the image
-// (or has another update in progress) goes straight to verifying, which settles it either way.
 func (s *Service) flash(ctx context.Context, d Deploy, firmwareID string) error {
 	d.firmwareID = firmwareID
 	ro, err := s.ro.Create(ctx, d.orgID, firmwareID, []string{d.DeviceID}, d.CreatedBy)
@@ -423,8 +403,6 @@ func (s *Service) fail(ctx context.Context, d Deploy, why string) error {
 	return s.save(ctx, d)
 }
 
-// timeout fails a deploy older than DeployTimeout. A flashing deploy's rollout is cancelled first
-// (queued jobs only; a job already sent finishes on the device), as ota's Cancel does.
 func (s *Service) timeout(ctx context.Context, d Deploy) error {
 	if d.Stage == Flashing && d.rolloutID != "" {
 		if _, err := s.ro.Cancel(ctx, d.orgID, d.rolloutID, "deploy timeout"); err != nil {
@@ -434,7 +412,6 @@ func (s *Service) timeout(ctx context.Context, d Deploy) error {
 	return s.fail(ctx, d, "timeout")
 }
 
-// save writes d's moving parts and publishes a stage change.
 func (s *Service) save(ctx context.Context, d Deploy) error {
 	var was string
 	err := store.InOrg(ctx, s.pool, d.orgID, func(tx pgx.Tx) error {
@@ -460,7 +437,6 @@ func (s *Service) publish(d Deploy) {
 		Data: live.Deploy{ID: d.ID, Stage: d.Stage, Version: d.Version, Error: d.Error}})
 }
 
-// lost: fwbuild keeps builds in memory, so a 404 means it restarted.
 func lost(err error) bool {
 	var he *fwbuild.HTTPError
 	return errors.As(err, &he) && he.Status == http.StatusNotFound
@@ -469,7 +445,7 @@ func lost(err error) bool {
 func mustJSON(r Recipe) json.RawMessage {
 	b, err := json.Marshal(r)
 	if err != nil {
-		panic(err) // a Recipe always marshals
+		panic(err)
 	}
 	return b
 }

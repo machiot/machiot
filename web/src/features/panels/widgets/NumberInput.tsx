@@ -5,7 +5,6 @@ import { useBounds, useLabels, useReported } from '../useTargetData'
 import { WidgetFrame } from '../WidgetFrame'
 import type { WidgetProps } from './types'
 
-/** NumberInput is the slider's twin: one typed value to all targets, sent on Enter or blur. */
 export function NumberInput({ widget, editing }: WidgetProps) {
   const c = useControl(widget, editing)
   const [min, max] = useBounds(widget.targets)

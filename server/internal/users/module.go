@@ -13,7 +13,6 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// Module provides the user service and the /api/v1/auth routes.
 var Module = fx.Module("users",
 	fx.Provide(
 		func(pool *pgxpool.Pool, cfg config.Config, ev *audit.Log) *Service {
@@ -46,13 +45,12 @@ var Module = fx.Module("users",
 	),
 )
 
-// grafanaRoute proxies /grafana/* to grafana.url for signed-in users; off (404) when it is empty.
 func grafanaRoute(s *Service, cfg config.Config) httpserver.Route {
 	h := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		httpserver.WriteError(w, http.StatusNotFound, "not_found", "grafana is not configured")
 	}))
 	if target, err := url.Parse(cfg.Grafana.URL); err == nil && cfg.Grafana.URL != "" {
-		h = GrafanaHandler(s, target) // config.Validate already checked the URL
+		h = GrafanaHandler(s, target)
 	}
 	return httpserver.Route{Pattern: "/grafana/*", Handler: h}
 }
@@ -73,8 +71,6 @@ func meRoute(s *Service) httpserver.Route {
 		Handler: s.Require(Viewer, MeHandler())}
 }
 
-// Token routes are cookie-only (Require, not Allow): a leaked token cannot
-// mint, list or revoke tokens.
 func tokensRoute(s *Service) httpserver.Route {
 	return httpserver.Route{Method: http.MethodGet, Pattern: "/api/v1/tokens",
 		Handler: s.Require(Viewer, Ready(TokensHandler(s)))}
@@ -90,8 +86,6 @@ func revokeTokenRoute(s *Service) httpserver.Route {
 		Handler: s.Require(Viewer, Ready(RevokeTokenHandler(s)))}
 }
 
-// The 2FA routes are cookie-only (Require, never 4b2's Allow), so an API
-// token can never change a user's second factor.
 func totpSetupRoute(s *Service) httpserver.Route {
 	return httpserver.Route{Method: http.MethodPost, Pattern: "/api/v1/auth/2fa/setup",
 		Handler: s.Require(Viewer, SetupTOTPHandler(s))}
@@ -107,7 +101,6 @@ func totpDisableRoute(s *Service) httpserver.Route {
 		Handler: s.Require(Viewer, s.limitAPI(DisableTOTPHandler(s)))}
 }
 
-// The event log is cookie-only: no token scope covers it.
 func eventsRoute(s *Service, l *audit.Log) httpserver.Route {
 	return httpserver.Route{Method: http.MethodGet, Pattern: "/api/v1/security-events",
 		Handler: s.Require(Admin, Ready(EventsHandler(l)))}

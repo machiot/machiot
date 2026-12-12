@@ -2,9 +2,6 @@ package loopfmt
 
 import "fmt"
 
-// Tunable is which params of op a running loop takes from loop.tune (docs/loop.md, Tuning): bit 0 p0, bit 1 p1.
-// The rest (pins, pulls, fail-safe levels, PWM frequency, triggers, I2C targets and display setup) set up hardware when the
-// loop starts, so changing them needs a build.
 func Tunable(op Op) uint8 {
 	switch op {
 	case OpConst, OpTon, OpTof, OpTp, OpCtu, OpTTick, OpRemote:
@@ -12,15 +9,13 @@ func Tunable(op Op) uint8 {
 	case OpClamp, OpMap, OpHyst, OpParam:
 		return 3
 	case OpI2cRd:
-		return 2 // the read period; the target needs a build
+		return 2
 	}
 	return 0
 }
 
-// Tune is one loop.tune entry: node n's p0 and p1.
 type Tune [3]int32
 
-// Tunes lists every tunable node's params in node order: what loop.tune sends.
 func Tunes(nodes []Node) []Tune {
 	out := []Tune{}
 	for i, nd := range nodes {
@@ -31,7 +26,6 @@ func Tunes(nodes []Node) []Tune {
 	return out
 }
 
-// Blank is nodes with every tunable param 0: the shape the loop id covers, so a tune keeps it.
 func Blank(nodes []Node) []Node {
 	out := make([]Node, len(nodes))
 	for i, nd := range nodes {
@@ -46,8 +40,6 @@ func Blank(nodes []Node) []Node {
 	return out
 }
 
-// CheckTune is whether t may change nodes: a tunable node, its other params unchanged, and the
-// params Validate would accept. The firmware's loop::checkTune makes the same checks.
 func CheckTune(nodes []Node, t Tune) error {
 	n := int(t[0])
 	if n < 0 || n >= len(nodes) {

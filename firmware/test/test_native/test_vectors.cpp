@@ -26,11 +26,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kRunnable = 79;  // every file in spec/vectors; update when it grows
+constexpr int kRunnable = 79;
 
 iot::Codec codec;
 
-// "" when every key of the object v is in allowed, else the first unknown one.
 std::string unknownKey(JsonVariantConst v, std::initializer_list<const char*> allowed, const std::string& where) {
     for (JsonPairConst kv : v.as<JsonObjectConst>()) {
         bool known = false;
@@ -44,7 +43,6 @@ std::string unknownKey(JsonVariantConst v, std::initializer_list<const char*> al
     return "";
 }
 
-// Protocol §9 file rules. "" or the first problem.
 std::string checkShape(JsonObjectConst v) {
     std::string why = unknownKey(v, {"name", "board", "given", "now", "pad_bytes", "steps", "ticks", "expect"}, "");
     if (why.empty()) why = unknownKey(v["given"], {"pins", "ota_active", "i2c", "loop"}, "given.");
@@ -74,7 +72,6 @@ std::string checkShape(JsonObjectConst v) {
     return "";
 }
 
-// The step as compact JSON, with the pad_bytes "_pad" string added.
 std::string stepText(JsonVariantConst step, uint32_t pad) {
     JsonDocument doc;
     doc.set(step);
@@ -86,7 +83,6 @@ std::string stepText(JsonVariantConst step, uint32_t pad) {
     return out;
 }
 
-// given.pins and given.ota_active, applied directly (protocol §9: no command checks).
 std::string applyGiven(JsonObjectConst given, iot::Device& dev, testsupport::FakePins& hw) {
     dev.setOtaActive(given["ota_active"] | false);
     for (JsonObjectConst p : given["pins"].as<JsonArrayConst>()) {
@@ -104,7 +100,6 @@ std::string applyGiven(JsonObjectConst given, iot::Device& dev, testsupport::Fak
     return "";
 }
 
-// given.i2c: the chips go into the fake bus, then the bus starts directly (protocol §9: no profile check).
 std::string applyGivenI2c(JsonVariantConst i2c, iot::Device& dev, testsupport::FakeI2c& bus) {
     if (i2c.isNull()) return "";
     for (JsonPairConst c : i2c["chips"].as<JsonObjectConst>()) {
@@ -125,7 +120,6 @@ std::string applyGivenI2c(JsonVariantConst i2c, iot::Device& dev, testsupport::F
     return "";
 }
 
-// Encodes ack as the device would, decodes it back and compares b with want.
 std::string checkAck(const iot::Ack& ack, const std::string& ref, JsonObjectConst want) {
     const iot::OutHeader h{"01JC6Z7Q8M2W3X4Y5Z6A7B8CZZ", 1731052801, 1};
     char buf[512];
@@ -145,11 +139,9 @@ std::string checkAck(const iot::Ack& ack, const std::string& ref, JsonObjectCons
     serializeJson(out.body, gotText);
     serializeJson(expected, wantText);
     // ponytail: compares compact text, so keys must follow encodeAck's order (ref,s,r,d). Every d in the
-    // vectors has one key ("v", "found", "r" or "op"); a multi-key d would need a parsed compare.
     return gotText == wantText ? "" : "ack " + gotText + ", want " + wantText;
 }
 
-// The device's configured pins against expect.pins, else given.pins, else [].
 std::string checkPins(const iot::Device& dev, JsonObjectConst v) {
     JsonDocument got;
     got.to<JsonArray>();
@@ -176,7 +168,6 @@ std::string checkPins(const iot::Device& dev, JsonObjectConst v) {
     return gotText == wantText ? "" : "pins " + gotText + ", want " + wantText;
 }
 
-// expect.loop against the runtime's hello(): "" when absent or equal. The id is the build's, not checked.
 std::string checkLoop(const iot::LoopHello& h, JsonVariantConst want) {
     if (want.isNull()) return "";
     const char* state = want["state"] | "";
@@ -186,7 +177,6 @@ std::string checkLoop(const iot::LoopHello& h, JsonVariantConst want) {
     return std::string("loop ") + h.state + " " + gotR + ", want " + state + " " + r;
 }
 
-// The bus as compact text, as state reports it (protocol §3.3): sda, scl, hz, then err and jobs_err if set.
 std::string busText(const iot::I2cBus& b) {
     std::string s = R"({"sda":)" + std::to_string(b.sda) + R"(,"scl":)" + std::to_string(b.scl) + R"(,"hz":)" +
                     std::to_string(b.hz);
@@ -195,7 +185,6 @@ std::string busText(const iot::I2cBus& b) {
     return s + "}";
 }
 
-// A flush: the body of the i2c message it encodes to, as compact text.
 bool recordBody(void* ctx, const iot::I2cSample* s, uint8_t n) {
     static char buf[iot::kMaxEnvelopeBytes];
     std::vector<std::string>& sent = *static_cast<std::vector<std::string>*>(ctx);
@@ -213,16 +202,13 @@ bool recordBody(void* ctx, const iot::I2cSample* s, uint8_t n) {
     return true;
 }
 
-// expect.i2c: a hello step applies its desired.i2c as the runtime does; other steps are dispatched. Then
-// each tick runs every due job (as the server reference does; the runtime runs one per loop) and flushes
-// an old batch. A d op waits on a fake clock that moves 100 us a call.
 std::string runJobs(JsonObjectConst v, uint32_t pad, iot::Device& dev, iot::Dispatcher& d) {
     iot::Envelope env{};
     for (JsonVariantConst step : v["steps"].as<JsonArrayConst>()) {
         const std::string text = stepText(step, pad);
         if (codec.decode(text.data(), text.size(), env) != iot::DecodeStatus::Ok) return "step does not decode: " + text;
         if (env.type == iot::MsgType::Hello) {
-            (void)dev.applyDesiredI2c(env.body["desired"]["i2c"]);  // the result is in the bus, checked below
+            (void)dev.applyDesiredI2c(env.body["desired"]["i2c"]);
         } else {
             (void)d.dispatch(env, v["now"].as<int64_t>());
         }
@@ -261,7 +247,7 @@ std::string runVector(JsonObjectConst v) {
     const JsonArrayConst steps = v["steps"];
     const uint32_t pad = v["pad_bytes"] | 0U;
     iot::Envelope env{};
-    if (v["expect"]["decode"].is<const char*>()) {  // only the first step; nothing executes
+    if (v["expect"]["decode"].is<const char*>()) {
         const std::string text = stepText(steps[0], pad);
         const std::string got = iot::toString(codec.decode(text.data(), text.size(), env));
         return got == v["expect"]["decode"].as<const char*>() ? "" : "decode gave " + got;
@@ -274,16 +260,15 @@ std::string runVector(JsonObjectConst v) {
     iot::Sampler sampler(dev);
     testsupport::FakeLoopStore store;
     iot::LoopRuntime rt(dev, sampler, store.hal());
-    // The bus first, as Runtime::applyDesired does: a given pin on a bus pin then fails loudly.
     std::string given = applyGivenI2c(v["given"]["i2c"], dev, bus);
     if (given.empty()) given = applyGiven(v["given"], dev, hw);
     if (!given.empty()) return given;
     const char* gl = v["given"]["loop"] | "";
-    if (gl[0] != '\0') {  // the device loop (spec/loop/device-loop.json), run from given.pins' state
+    if (gl[0] != '\0') {
         if (rt.run().status != iot::AckStatus::Ok) return "given.loop did not run";
         if (strcmp(gl, "stop") == 0 && rt.stop().status != iot::AckStatus::Ok) return "given.loop did not stop";
     }
-    iot::Dispatcher d;  // a fresh dedupe ring for every vector
+    iot::Dispatcher d;
     if (dev.registerCommands(d) != iot::Result::Ok) return "commands did not register";
     if (rt.registerCommands(d) != iot::Result::Ok) return "loop commands did not register";
     d.freeze();
@@ -347,8 +332,8 @@ void testRunnerRejectsBadVectors() {
         R"({"name":"x","steps":[],"expect":{"decode":"ok"}})",
         R"({"name":"x","pad_bytes":-1,"steps":[{}],"expect":{"decode":"ok"}})",
         R"({"name":"x","board":"b","now":1,"given":{"i2c":{"sda":21,"chip":{}}},"steps":[{}],"expect":{"ack":{"s":"ok"}}})",
-        R"({"name":"x","board":"b","now":1,"given":{"loop":"maybe"},"steps":[{}],"expect":{"ack":{"s":"ok"}}})",  // given.loop not run/stop
-        R"({"name":"x","board":"b","now":1,"given":{},"steps":[{}],"expect":{"ack":{"s":"ok"},"loop":{"id":"x"}}})",  // unknown expect.loop key
+        R"({"name":"x","board":"b","now":1,"given":{"loop":"maybe"},"steps":[{}],"expect":{"ack":{"s":"ok"}}})",
+        R"({"name":"x","board":"b","now":1,"given":{},"steps":[{}],"expect":{"ack":{"s":"ok"},"loop":{"id":"x"}}})",
         R"({"name":"x","board":"b","now":1,"steps":[{}],"expect":{"ack":{"s":"ok"},"i2c":{}}})",
         R"({"name":"x","board":"b","now":1,"ticks":5,"steps":[{}],"expect":{"i2c":{}}})",
     };
@@ -365,7 +350,7 @@ void testRunnerRejectsBadVectors() {
     TEST_ASSERT_EQUAL_STRING("", checkShape(good.as<JsonObjectConst>()).c_str());
 }
 
-}  // namespace
+}
 
 void runVectorTests() {
     RUN_TEST(testVectors);

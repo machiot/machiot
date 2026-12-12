@@ -12,7 +12,6 @@ import (
 	"strings"
 )
 
-// Creds is a provisioned device identity.
 type Creds struct {
 	DeviceID  string            `json:"device_id"`
 	Secret    string            `json:"secret"`
@@ -20,8 +19,6 @@ type Creds struct {
 	Endpoints map[string]string `json:"endpoints"`
 }
 
-// Provision exchanges a one-time token for a device identity at
-// POST {server}/v1/device/provision (protocol §8).
 func Provision(ctx context.Context, server, token, board, fw string) (Creds, error) {
 	body, _ := json.Marshal(map[string]string{"token": token, "board": board, "fw": fw})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/v1/device/provision", bytes.NewReader(body))
@@ -48,8 +45,6 @@ func Provision(ctx context.Context, server, token, board, fw string) (Creds, err
 	return c, nil
 }
 
-// LoadCreds reads credentials saved by SaveCreds. A missing file is an error
-// wrapping fs.ErrNotExist.
 func LoadCreds(path string) (Creds, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -62,8 +57,6 @@ func LoadCreds(path string) (Creds, error) {
 	return c, nil
 }
 
-// SaveCreds writes c to path, readable only by the owner (on Windows the mode
-// is not enforced; keep the file out of shared folders).
 func SaveCreds(path string, c Creds) error {
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {

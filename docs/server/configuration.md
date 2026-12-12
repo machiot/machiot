@@ -43,6 +43,7 @@ Configuration is loaded once at startup into a typed `Config` struct and provide
 | `server.tls.key_file` | — | TLS private key (PEM). Required unless `dev_mode`; set both TLS files or neither |
 | `server.tls.device_ca_file` | — | A private CA (PEM) that the dashboard's USB flasher gives devices, for a certificate the firmware's built-in CA does not cover. `--desktop` sets it |
 | `server.local_addr` | — | Extra plaintext listener for a browser on this machine; loopback only (`127.0.0.1:8444`). The USB flasher needs a secure origin, and `http://localhost` is one. `--desktop` sets it |
+| `server.trusted_proxies` | — | Reverse proxies (IPs or CIDRs, comma-separated in `MACHIOT_SERVER_TRUSTED_PROXIES`) whose `X-Forwarded-For` names the client for rate limits and lockouts. Empty: the TCP peer is the client |
 | `server.dev_mode` | `false` | Allow plaintext and relaxed cookies. Never use in production; the dashboard shows a warning banner |
 | `server.shutdown_timeout` | `30s` | Time to drain connections on shutdown |
 

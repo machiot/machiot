@@ -29,7 +29,6 @@ bool hostChar(char c) {
 
 bool digit(char c) { return c >= '0' && c <= '9'; }
 
-// Parses ":port" at p, if present. Advances p past it.
 bool parsePort(const char*& p, uint16_t& port) {
     IOT_ASSERT(p != nullptr);
     if (*p != ':') {
@@ -73,7 +72,7 @@ bool validType(const char* t) {
     return n > 0 && n <= kMaxTypeLen && t[n] == '\0';
 }
 
-}  // namespace
+}
 
 Result parseUrl(const char* url, Url& out) {
     IOT_ASSERT(url != nullptr);
@@ -82,7 +81,6 @@ Result parseUrl(const char* url, Url& out) {
     }
     const SchemeInfo* s = nullptr;
     for (const SchemeInfo& k : kSchemes) {
-        // cppcheck-suppress useStlAlgorithm // bounded 2-entry table, find_if would need a lambda
         if (strncmp(url, k.prefix, k.len) == 0) {
             s = &k;
             break;
@@ -169,7 +167,7 @@ Result downTopic(const char* deviceId, char (&out)[kMaxTopic + 1]) {
     }
     size_t n = 0;
     const bool ok = append(out, n, "d/") && append(out, n, deviceId) && append(out, n, "/down");
-    IOT_ASSERT(ok);  // 2 + 26 + 5 always fits
+    IOT_ASSERT(ok);
     return ok ? Result::Ok : Result::NoSpace;
 }
 
@@ -179,7 +177,6 @@ bool uplinkType(const char* data, size_t len, char (&out)[8]) {
     constexpr size_t kKeyLen = sizeof kKey - 1;
     out[0] = '\0';
     const size_t end = len < kTypeWindow ? len : kTypeWindow;
-    // cppcheck-suppress knownConditionTrueFalse // false positive: len 64 gives end 64 and i 0 passes
     for (size_t i = 0; i + kKeyLen < end; ++i) {
         if (memcmp(data + i, kKey, kKeyLen) != 0) {
             continue;
@@ -238,4 +235,4 @@ void Inbox::pop() {
     --count_;
 }
 
-}  // namespace iot
+}

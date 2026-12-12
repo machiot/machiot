@@ -5,7 +5,6 @@ import { device, json, mockApi, session } from '@/test/mockApi'
 import { renderApp } from '@/test/render'
 import { liveURL } from './useLive'
 
-/** signedIn mocks a session; set valid to false to end it. */
 function signedIn(state = { valid: true }) {
   mockApi({
     'GET /api/v1/auth/me': () => (state.valid ? json(200, session) : json(401, { code: 'unauthenticated', message: 'sign in' })),

@@ -13,7 +13,6 @@ import { bitmap, H, path, W } from './preview'
 
 type Props = { deviceId: string; addr: number; driver: Display; on: boolean; canWrite: boolean }
 
-// The LCD backlight and glass size are remembered per viewer: the device reports neither.
 const lightKey = (deviceId: string, addr: number) => `machiotd.lcd-backlight.${deviceId}.${addr}`
 const sizeKey = (deviceId: string, addr: number) => `machiotd.lcd-size.${deviceId}.${addr}`
 function load(key: string): string | null {
@@ -27,12 +26,10 @@ function save(key: string, v: string) {
   try {
     localStorage.setItem(key, v)
   } catch {
-    /* per-viewer convenience only */
   }
 }
 const fit = (ls: string[], s: { lines: number; chars: number }) => Array.from({ length: s.lines }, (_, i) => (ls[i] ?? '').slice(0, s.chars))
 
-/** DisplayCard writes lines to the display at addr; an SSD1306 is previewed in its own font. */
 export function DisplayCard({ deviceId, addr, driver, on, canWrite }: Props) {
   const lcd = driver === 'hd44780'
   const [variant, setVariant] = useState<LcdSize>(() => {
@@ -59,7 +56,6 @@ export function DisplayCard({ deviceId, addr, driver, on, canWrite }: Props) {
   const toggleLight = (v: boolean) => {
     setLight(v)
     save(lightKey(deviceId, addr), v ? 'on' : 'off')
-    // EN stays low, so the LCD ignores this write; only P3, the backlight, changes.
     raw.mutate({ name: 'i2c.xfer', args: { a: addr, ops: [{ w: v ? '08' : '00' }] } }, { onSuccess: (c) => setLast(c.id) })
   }
   const busy = !on || send.isPending || raw.isPending || out?.status === 'pending'
@@ -89,7 +85,6 @@ export function DisplayCard({ deviceId, addr, driver, on, canWrite }: Props) {
           </svg>
         ) : (
           <>
-            {/* A look at the LCD, not a pixel preview: it dims with the backlight. */}
             <div
               aria-hidden
               className={cn(

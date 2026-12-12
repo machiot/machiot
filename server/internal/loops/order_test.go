@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// flat renders errors as node|reason|msg for comparison.
 func flat(es Errors) []string {
 	out := []string{}
 	for _, e := range es {
@@ -75,7 +74,6 @@ func TestTooManyNodes(t *testing.T) {
 }
 
 func TestOrder(t *testing.T) {
-	// d ← c ← a, c ← b; b listed last. Ties go in graph order.
 	seq, es := shape(t, `{"nodes":[{"id":"d","type":"NOT"},{"id":"c","type":"AND"},{"id":"a","type":"CONST"},{"id":"b","type":"CONST"}],
 		"wires":[{"from":"c","to":"d","port":0},{"from":"a","to":"c","port":0},{"from":"b","to":"c","port":1}]}`)
 	if len(es) > 0 {
@@ -84,7 +82,6 @@ func TestOrder(t *testing.T) {
 	if want := []int{2, 3, 1, 0}; !slices.Equal(seq, want) {
 		t.Fatalf("order = %v, want %v", seq, want)
 	}
-	// An optional input (AND in2) may stay unwired.
 	if _, es := shape(t, `{"nodes":[{"id":"a","type":"CONST"},{"id":"c","type":"AND"}],"wires":[{"from":"a","to":"c","port":0},{"from":"a","to":"c","port":1},{"from":"a","to":"c","port":2}]}`); len(es) > 0 {
 		t.Fatal(es)
 	}

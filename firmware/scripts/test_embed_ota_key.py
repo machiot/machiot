@@ -10,7 +10,7 @@ class EmbedOtaKeyTest(unittest.TestCase):
         self.assertEqual(k.ec_point(pem(k.SPKI_P256 + POINT)), POINT)
     def test_rejects_other_keys(self):
         other = bytearray(k.SPKI_P256 + POINT)
-        other[20] ^= 1  # another curve OID
+        other[20] ^= 1
         for bad in (pem(bytes(other)), pem(k.SPKI_P256 + POINT[:-1]), "not a key"):
             with self.assertRaises(ValueError):
                 k.ec_point(bad)
@@ -39,10 +39,10 @@ class EmbedOtaKeyTest(unittest.TestCase):
     def test_build_key_path(self):
         import os, tempfile
         with tempfile.TemporaryDirectory() as d:
-            self.assertIsNone(k.build_key_path(d, {}))  # no certs/ota.build.pub.pem
+            self.assertIsNone(k.build_key_path(d, {}))
             os.makedirs(os.path.join(d, "certs"))
             f = os.path.join(d, "certs", "ota.build.pub.pem")
             open(f, "w").close()
             self.assertEqual(k.build_key_path(d, {}), f)
-            self.assertIsNone(k.build_key_path(d, {"IOT_OTA_BUILD_PUBKEY": ""}))  # explicitly none
+            self.assertIsNone(k.build_key_path(d, {"IOT_OTA_BUILD_PUBKEY": ""}))
             self.assertEqual(k.build_key_path(d, {"IOT_OTA_BUILD_PUBKEY": "/x.pem"}), "/x.pem")

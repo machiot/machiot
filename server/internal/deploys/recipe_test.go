@@ -62,8 +62,6 @@ func TestVersion(t *testing.T) {
 	if a == b || a == c || c == d {
 		t.Fatalf("hash ignores an input: %s %s %s %s", a, b, c, d)
 	}
-	// The build key counts even when the recipe does not accept it: a rotated key
-	// must not reuse a cached image signed by the old one.
 	if k, _ := Version("1.2.0", r, "", []byte("key one")); k == a {
 		t.Fatal("a build key that is not accepted left the version unchanged")
 	}

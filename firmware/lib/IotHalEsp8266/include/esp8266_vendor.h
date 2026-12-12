@@ -1,5 +1,4 @@
 #pragma once
-// The only include point for the ESP8266 core and vendor libraries (see esp32_vendor.h).
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wshadow"

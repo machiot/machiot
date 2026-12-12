@@ -57,7 +57,6 @@ func (f *fixture) open(t *testing.T) []Alert {
 	return as
 }
 
-// report is a stats message as Check then IngestStats see it in the gateway.
 func (f *fixture) report(t *testing.T, st msg.Stats) {
 	t.Helper()
 	if err := f.s.Check(ctx, f.dev, st); err != nil {
@@ -73,7 +72,6 @@ func TestCheckRaisesOncePerOpenAlert(t *testing.T) {
 	f.s.Events = live.NewHub()
 	events, stop := f.s.Events.Subscribe(f.dev.OrgID)
 	defer stop()
-	// esp32-devkit has 327680 bytes: 10% is 32768.
 	hot := msg.Stats{Tasks: []msg.TaskStats{{N: "sample_inputs", Ovr: OverrunThreshold}}, Mem: &msg.MemStats{Min: 32767}}
 	f.report(t, hot)
 	f.report(t, hot)
@@ -101,7 +99,7 @@ func TestCheckRaisesOncePerOpenAlert(t *testing.T) {
 	if again, err := f.s.Ack(ctx, f.dev.OrgID, overrun.ID, "user-2"); err != nil || again.AckedBy != "user-1" {
 		t.Fatalf("second ack = %+v, %v; want unchanged", again, err)
 	}
-	f.report(t, hot) // acknowledged, so the next overrun raises a new alert
+	f.report(t, hot)
 	if n := len(f.open(t)); n != 2 {
 		t.Fatalf("open after ack and new overrun = %d, want 2", n)
 	}
@@ -133,7 +131,7 @@ func TestCheckConsidersAtMostMaxStatsTasks(t *testing.T) {
 	for i := range telemetry.MaxStatsTasks {
 		tasks = append(tasks, msg.TaskStats{N: fmt.Sprintf("t%d", i)})
 	}
-	tasks = append(tasks, msg.TaskStats{N: "late", Ovr: OverrunThreshold}) // the 17th task
+	tasks = append(tasks, msg.TaskStats{N: "late", Ovr: OverrunThreshold})
 	f.report(t, msg.Stats{Tasks: tasks})
 	if as := f.open(t); len(as) != 0 {
 		t.Fatalf("open = %+v, want none beyond %d tasks", as, telemetry.MaxStatsTasks)
@@ -142,11 +140,11 @@ func TestCheckConsidersAtMostMaxStatsTasks(t *testing.T) {
 
 func TestCheckCounterIncreases(t *testing.T) {
 	f := setup(t)
-	f.report(t, msg.Stats{Health: &msg.HealthStats{WDN: 2, ASR: 0}}) // first report: nothing to compare with
+	f.report(t, msg.Stats{Health: &msg.HealthStats{WDN: 2, ASR: 0}})
 	if n := len(f.open(t)); n != 0 {
 		t.Fatalf("first report raised %d", n)
 	}
-	time.Sleep(1100 * time.Millisecond) // ts is stored to the second
+	time.Sleep(1100 * time.Millisecond)
 	f.report(t, msg.Stats{Health: &msg.HealthStats{WDN: 3, ASR: 0}})
 	as := f.open(t)
 	if len(as) != 1 || as[0].Kind != KindWatchdog || as[0].Value != 3 {

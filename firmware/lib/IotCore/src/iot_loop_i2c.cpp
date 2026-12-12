@@ -23,14 +23,14 @@ void LoopI2c::start() {
         } else {
             continue;
         }
-        IOT_ASSERT(count_ < loop::kMaxI2c);  // loopfmt.Validate allows kMaxI2c
+        IOT_ASSERT(count_ < loop::kMaxI2c);
         if (count_ < loop::kMaxI2c) {
             slot_[count_++] = Slot{i, kind, false, false, false, 0, 0, false};
         }
     }
     const BoardProfile& p = device_.profile();
     if (count_ > 0U && !device_.i2cBus().running() && p.i2cPinCount > 0U) {
-        (void)device_.setI2c(p.i2cPins[0].sda, p.i2cPins[0].scl, 100000U);  // failed: every read is not ok
+        (void)device_.setI2c(p.i2cPins[0].sda, p.i2cPins[0].scl, 100000U);
     }
 }
 
@@ -44,14 +44,9 @@ void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
         anyRead = anyRead || slot_[k].kind == Kind::Read;
         anyWrite = anyWrite || (slot_[k].kind == Kind::Write && slot_[k].pending);
     }
-    // Writes take turns and leave one transaction for the reads, so nacking writes starve neither the reads
-    // nor the writes after them.
     // ponytail: a nacked write retries every scan until it acks or a newer value replaces it; add backoff if
-    // a missing chip slows the reads
     uint8_t writes = (anyRead && budget > 0U) ? static_cast<uint8_t>(budget - 1U) : budget;
     in.i2cNack = 0U;
-    // A raw write takes up to ~3.3 ms at 100 kHz: it leaves one short read in kLoopBudgetUs and no writes, and
-    // skips a scan after one it sent while I2C_WR writes wait, so a busy display starves neither.
     const bool sendRaw = rawPending_ && budget > 0U && !(rawLast_ && anyWrite);
     rawLast_ = sendRaw;
     if (sendRaw) {
@@ -62,7 +57,7 @@ void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
             busError = true;
         } else {
             if (r == I2cResult::Nack) {
-                in.i2cNack = raw_.addr;  // the display is gone: drop the packet, the loop starts it over
+                in.i2cNack = raw_.addr;
             }
             rawPending_ = false;
             raw_.len = 0U;
@@ -111,7 +106,7 @@ void LoopI2c::service(uint32_t nowMs, loop::Inputs& in) {
         const Slot& s = slot_[k];
         if (s.kind == Kind::Read) {
             in.value[s.node] = s.v;
-            in.ok[s.node] = up && s.ok && (!busError || s.got);  // a BusError scan leaves unread slots not current
+            in.ok[s.node] = up && s.ok && (!busError || s.got);
         }
     }
 }
@@ -152,4 +147,4 @@ I2cResult LoopI2c::write(const Slot& s) {
     return device_.loopI2c(loop::i2cAddr(nd), b, n, nullptr, 0U);
 }
 
-}  // namespace iot
+}

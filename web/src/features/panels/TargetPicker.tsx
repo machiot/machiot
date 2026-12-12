@@ -13,14 +13,12 @@ import { sourceOf, type SourceKind, type WidgetType } from './doc'
 import { isLoopInput, pinProblem } from './useTargetStatus'
 import { specs } from './widgets/registry'
 
-/** TargetPicker edits one target: device, then a source the widget type accepts. Unusable pins are greyed with the reason. */
 export function TargetPicker({ type, value, onChange, onRemove }: {
   type: WidgetType; value: PanelTarget; onChange: (t: PanelTarget) => void; onRemove: () => void
 }) {
   const orgId = useOrgId()
   const devices = useQuery(devicesQuery(orgId)).data ?? []
   const kinds = specs[type].sources
-  // A fresh source ({telemetry: ''}) has no kind yet, so the choice is remembered here until a value is set.
   const [picked, setPicked] = useState<SourceKind>()
   const kind = sourceOf(value) ?? picked ?? kinds[0]
   const pins = useQuery({ ...pinsQuery(orgId, value.device), enabled: !!value.device && kind === 'pin' }).data ?? []
@@ -35,7 +33,6 @@ export function TargetPicker({ type, value, onChange, onRemove }: {
   return (
     <fieldset className="grid grid-cols-[1fr_1fr_auto] gap-2" aria-label="Target">
       <NativeSelect aria-label="Device" value={value.device} onChange={(e) => {
-        // The old device's pin, key or name means nothing on the new one; keep only the source kind.
         setPicked(kind)
         onChange({ device: e.target.value, value: value.value, ...(kind === 'pin' && value.pwm ? { pwm: true } : {}), ...(sourceOf(value) === 'presence' || sourceOf(value) === 'loop' ? { [kind]: true } : {}) })
       }}>

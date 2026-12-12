@@ -47,7 +47,7 @@ def load_env(path):
 
 def settings(dotenv, environ):
     """(token, server, key) with the environment taking precedence over .env."""
-    cfg = dict(dotenv, **{k: v for k, v in environ.items() if v})  # an empty export does not hide .env
+    cfg = dict(dotenv, **{k: v for k, v in environ.items() if v})
     return (cfg.get("MACHIOT_TOKEN", ""), cfg.get("MACHIOT_SERVER") or cfg.get("MACHIOT_PUBLIC_URL", ""),
             cfg.get("IOT_OTA_KEY", ""))
 
@@ -120,7 +120,6 @@ def main(argv=None):
     if not a.no_build:
         env = dict(os.environ, PLATFORMIO_BUILD_FLAGS=build_flags(version, server,
                                                                   os.environ.get("PLATFORMIO_BUILD_FLAGS", "")))
-        # The build embeds the matching public key; machiotsign keygen writes it beside the private key.
         pub = key.with_name(key.name.replace(".pem", ".pub.pem"))
         if "IOT_OTA_PUBKEY" not in env and not (FW / "certs" / "ota.pub.pem").is_file() and pub.is_file():
             env["IOT_OTA_PUBKEY"] = str(pub)

@@ -17,14 +17,12 @@ import { Progress } from '@/components/ui/progress'
 import { time } from '@/lib/format'
 import { canFlash, flashAndSetup } from './usbFlash'
 
-/** AddDevicePage is the wizard: board → one-time token and QR code → connection steps. */
 export function AddDevicePage() {
   const session = useSession()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [board, setBoard] = useState(boards[0]?.id ?? '')
   const [name, setName] = useState('')
-  // The token stays in this mutation's result, in memory, and leaves with the page.
   const create = useMutation({ mutationFn: createProvisioningToken })
   const setup = useQuery({ queryKey: ['device-setup'], queryFn: getDeviceSetup, enabled: hasRole(session, 'admin') })
 
@@ -47,7 +45,6 @@ export function AddDevicePage() {
   }
   const t = create.data
   const b = boardOf(board)
-  // server.public_url: in desktop mode this page is on localhost, which a board cannot reach.
   const server = setup.data?.server_url || location.origin
 
   return (
@@ -101,7 +98,6 @@ export function AddDevicePage() {
                   Copy
                 </Button>
               </div>
-              {/* Dark on white in both themes, so phones can scan it. */}
               <div
                 role="img"
                 aria-label="QR code of the token"
@@ -151,7 +147,6 @@ export function AddDevicePage() {
   )
 }
 
-/** firmwareWhenReady gets the board's image, waiting while desktop mode still installs its builder. */
 async function firmwareWhenReady(board: string) {
   for (;;) {
     try {
@@ -163,9 +158,8 @@ async function firmwareWhenReady(board: string) {
   }
 }
 
-const OTHER = '<other network, not in this list: type its name>' // select value; longer than any SSID (32 bytes), so it never collides
+const OTHER = '<other network, not in this list: type its name>'
 
-/** UsbSetup flashes the board over Web Serial and registers it in one go: token, firmware, Wi-Fi, server. */
 function UsbSetup({ board, name }: { board: Board; name: string }) {
   const session = useSession()
   const qc = useQueryClient()
@@ -175,16 +169,13 @@ function UsbSetup({ board, name }: { board: Board; name: string }) {
   const [status, setStatus] = useState<{ message: string; percent?: number }>()
   const wifi = useQuery({ queryKey: ['wifi-networks'], queryFn: listWifiNetworks, enabled: canFlash })
   const networks = wifi.data ?? []
-  const [other, setOther] = useState(false) // picked "Other network…" in the scanned list
-  // Also type when the name isn't listed (typed before the scan came back, or gone from a rescan),
-  // so the select never shows a network other than the one that gets flashed.
+  const [other, setOther] = useState(false)
   const typing = other || networks.length === 0 || (ssid !== '' && !networks.includes(ssid))
   const [fetching, setFetching] = useState(false)
-  // Desktop mode: what the server is downloading or building for this firmware, as bars.
   const tasks = useQuery({ ...desktopTasksQuery(fetching ? 1000 : false), enabled: fetching })
   const run = useMutation({
     mutationFn: async () => {
-      const port = await navigator.serial.requestPort() // first: the browser allows it only right after the click
+      const port = await navigator.serial.requestPort()
       setStatus({ message: 'Getting the firmware (the first time builds or downloads it, which can take several minutes)…' })
       setFetching(true)
       const [tok, setup, fw] = await Promise.all([
@@ -267,7 +258,6 @@ function UsbSetup({ board, name }: { board: Board; name: string }) {
               <Input
                 id="usb-pass"
                 type="password"
-                // Not a login: keep the browser's password manager from filling a saved site password here.
                 autoComplete="new-password"
                 data-1p-ignore
                 data-lpignore="true"

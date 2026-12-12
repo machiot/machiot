@@ -11,13 +11,11 @@ export const usersRoute = createRoute({
   path: '/users',
   loader: async ({ context: { queryClient } }) => {
     const s = (await queryClient.ensureQueryData(meQuery))!
-    // Non-admins get a 403 here; the page tells them instead.
     if (hasRole(s, 'admin')) await queryClient.ensureQueryData(usersQuery(s.user.org_id))
   },
   component: UsersPage,
 })
 
-// Every role may hold tokens; a token never does more than its user's role allows.
 export const tokensRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: '/tokens',

@@ -10,7 +10,7 @@ namespace iot {
 namespace {
 const char* const kModeNames[kPinModeCount] = {"input", "input_pullup", "input_pulldown", "output", "adc", "pwm"};
 constexpr size_t kProfileCount = sizeof kAllProfiles / sizeof kAllProfiles[0];
-}  // namespace
+}
 
 bool parsePinMode(const char* s, PinMode& out) {
     IOT_ASSERT(kModeNames[kPinModeCount - 1] != nullptr);
@@ -77,4 +77,4 @@ const BoardProfile* findProfile(const char* id) {
     return nullptr;
 }
 
-}  // namespace iot
+}

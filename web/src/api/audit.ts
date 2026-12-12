@@ -6,18 +6,15 @@ export type SecurityEvent = components['schemas']['Event']
 
 export const securityKey = (orgId: string) => ['security', orgId] as const
 
-/** securityQuery pages back through the log with 4b4's ?before cursor, 50 events a page. */
 export const securityQuery = (orgId: string) =>
   infiniteQueryOptions({
     queryKey: securityKey(orgId),
     queryFn: async ({ pageParam }) =>
       unwrap(await api.GET('/api/v1/security-events', { params: { query: pageParam ? { before: pageParam } : {} } })),
     initialPageParam: '',
-    // The server sends next = '' on the last page.
     getNextPageParam: (page) => page.next || undefined,
   })
 
-/** eventLabels names every audit kind (4b4, 4c3, 6c, 6d). Add new kinds here and in docs/security.md. */
 export const eventLabels: Record<string, string> = {
   login_succeeded: 'Signed in',
   login_failed: 'Sign-in failed',

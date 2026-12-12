@@ -1,6 +1,3 @@
-// Package openapi serves the OpenAPI document of the /api/v1 routes.
-// A new /api/v1 route adds its operation to openapi.json in the same
-// commit; TestOpenAPIMatchesRoutes in package app enforces it.
 package openapi
 
 import (
@@ -23,5 +20,4 @@ func route() httpserver.Route {
 		})}
 }
 
-// Module contributes GET /api/v1/openapi.json.
 var Module = fx.Module("openapi", fx.Provide(httpserver.AsRoute(route)))

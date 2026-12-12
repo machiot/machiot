@@ -16,7 +16,7 @@ JsonDocument args(const char* json) {
     TEST_ASSERT_TRUE(deserializeJson(doc, json) == DeserializationError::Ok);
     return doc;
 }
-#define A(json) args(json).as<JsonObjectConst>()  // test code only
+#define A(json) args(json).as<JsonObjectConst>()
 
 struct Fixture {
     testsupport::FakePins hw;
@@ -35,25 +35,25 @@ void testPinModeRules() {
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":34,"m":"output"})")) == Ack::rejected(AckReason::InputOnly));
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":34,"m":"pwm"})")) == Ack::rejected(AckReason::InputOnly));
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":34,"m":"input_pullup"})")) == Ack::rejected(AckReason::Unsupported));
-    TEST_ASSERT_EQUAL_UINT32(0, f.hw.calls);  // rejections touch nothing
+    TEST_ASSERT_EQUAL_UINT32(0, f.hw.calls);
     iot::PinState s{};
     TEST_ASSERT_FALSE(f.dev.pin(2, s));
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":2,"m":"output","fs":1})")) == Ack::ok());
     TEST_ASSERT_TRUE(f.dev.pin(2, s));
     TEST_ASSERT_TRUE(s.mode == iot::PinMode::Output && s.value == 1 && s.hasFs && s.fs == 1);
     TEST_ASSERT_EQUAL_INT32(1, f.hw.level[2]);
-    f.hw.level[2] = 0;  // the pin is low once it is an input
+    f.hw.level[2] = 0;
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":2,"m":"input"})")) == Ack::ok());
     TEST_ASSERT_TRUE(f.dev.pin(2, s) && !s.hasFs && s.value == 0);
 }
 
 void testPinWrite() {
     Fixture f;
-    TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":2,"v":1})")) == Ack::rejected(AckReason::Invalid));  // not configured
+    TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":2,"v":1})")) == Ack::rejected(AckReason::Invalid));
     TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":34,"v":1})")) == Ack::rejected(AckReason::InputOnly));
     TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":1,"v":1})")) == Ack::rejected(AckReason::ReservedPin));
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":4,"m":"input"})")) == Ack::ok());
-    TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":4,"v":1})")) == Ack::rejected(AckReason::Invalid));  // not output
+    TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":4,"v":1})")) == Ack::rejected(AckReason::Invalid));
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":2,"m":"output"})")) == Ack::ok());
     TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":2,"v":2})")) == Ack::rejected(AckReason::Invalid));
     TEST_ASSERT_TRUE(f.dev.pinWrite(A(R"({"p":2,"v":true})")) == Ack::rejected(AckReason::Invalid));
@@ -62,8 +62,6 @@ void testPinWrite() {
 }
 
 void testOutputLevelSetBeforeMode() {
-    // The esp32 HAL drives a new output to its last written level, so the wanted level must be
-    // written first or a stale level glitches an active-low relay.
     Fixture f;
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":2,"m":"output","fs":1})")) == Ack::ok());
     TEST_ASSERT_EQUAL_INT32(1, f.hw.levelAtMode[2]);
@@ -71,7 +69,7 @@ void testOutputLevelSetBeforeMode() {
 
 void testPinRead() {
     Fixture f;
-    TEST_ASSERT_TRUE(f.dev.pinRead(A(R"({"p":34})")) == Ack::rejected(AckReason::Invalid));  // not configured
+    TEST_ASSERT_TRUE(f.dev.pinRead(A(R"({"p":34})")) == Ack::rejected(AckReason::Invalid));
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":34,"m":"adc"})")) == Ack::ok());
     f.hw.level[34] = 2048;
     TEST_ASSERT_TRUE(f.dev.pinRead(A(R"({"p":34})")) == Ack::okValue(2048));
@@ -79,7 +77,7 @@ void testPinRead() {
 
 void testPwmSet() {
     Fixture f;
-    TEST_ASSERT_TRUE(f.dev.pwmSet(A(R"({"p":2,"duty":500})")) == Ack::rejected(AckReason::Invalid));  // not pwm
+    TEST_ASSERT_TRUE(f.dev.pwmSet(A(R"({"p":2,"duty":500})")) == Ack::rejected(AckReason::Invalid));
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":2,"m":"pwm"})")) == Ack::ok());
     TEST_ASSERT_TRUE(f.dev.pwmSet(A(R"({"p":2})")) == Ack::rejected(AckReason::Invalid));
     TEST_ASSERT_TRUE(f.dev.pwmSet(A(R"({"p":2,"duty":1001})")) == Ack::rejected(AckReason::OutOfRange));
@@ -91,7 +89,6 @@ void testPwmSet() {
     TEST_ASSERT_EQUAL_UINT32(1000, f.hw.freq[2]);
 }
 
-// esp32-devkit with only the gpio capability: no taskman, no ota.
 iot::BoardProfile gpioOnly() {
     iot::BoardProfile p = *iot::findProfile("esp32-devkit");
     p.caps = iot::kCapGpio;
@@ -117,7 +114,7 @@ void testConfigSetIntKeys() {
     for (const char* json : outOfRange) {
         TEST_ASSERT_TRUE_MESSAGE(f.dev.configSet(A(json)) == Ack::rejected(AckReason::OutOfRange), json);
     }
-    TEST_ASSERT_EQUAL_INT32(20, f.dev.config().debounceMs);  // rejections change nothing
+    TEST_ASSERT_EQUAL_INT32(20, f.dev.config().debounceMs);
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"inputs.debounce","v":0})")) == Ack::okValue(0));
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"events.max_rate","v":50})")) == Ack::okValue(50));
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"taskman.overrun_alert","v":1})")) == Ack::okValue(1));
@@ -166,10 +163,10 @@ void testConfigSetPinAndTaskKeys() {
     Fixture f;
     const iot::BoardProfile& prof = f.dev.profile();
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"adc.threshold.34","v":4095})")) == Ack::okValue(4095));
-    TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"adc.threshold.034","v":7})")) == Ack::okValue(7));  // like Atoi
+    TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"adc.threshold.034","v":7})")) == Ack::okValue(7));
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"adc.threshold.+34","v":8})")) == Ack::okValue(8));
     TEST_ASSERT_EQUAL_INT32(8, f.dev.config().adcThreshold[prof.pinIndex(34)]);
-    TEST_ASSERT_EQUAL_INT32(-1, f.dev.config().adcThreshold[prof.pinIndex(32)]);  // unset
+    TEST_ASSERT_EQUAL_INT32(-1, f.dev.config().adcThreshold[prof.pinIndex(32)]);
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"adc.threshold.34","v":4096})")) == Ack::rejected(AckReason::OutOfRange));
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"adc.threshold.34","v":-1})")) == Ack::rejected(AckReason::OutOfRange));
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"adc.threshold.34","v":"7"})")) == Ack::rejected(AckReason::Invalid));
@@ -178,8 +175,8 @@ void testConfigSetPinAndTaskKeys() {
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"task.sample_inputs.period","v":"50"})")) ==
                      Ack::rejected(AckReason::Invalid));
     const char* const unsupported[] = {
-        R"({"k":"adc.threshold.26","v":1})",  // no adc mode
-        R"({"k":"adc.threshold.6","v":1})",   // reserved
+        R"({"k":"adc.threshold.26","v":1})",
+        R"({"k":"adc.threshold.6","v":1})",
         R"({"k":"adc.threshold.x","v":1})",
         R"({"k":"adc.threshold.","v":1})",
         R"({"k":"adc.threshold.-34","v":1})",
@@ -198,14 +195,12 @@ void testConfigSetPinAndTaskKeys() {
     uint32_t per = 0;
     TEST_ASSERT_TRUE(f.dev.scheduler().period("sample_inputs", per));
     TEST_ASSERT_EQUAL_UINT32(50, per);
-    // A profile task that was never registered: acked like commands.go, nothing to keep.
     TEST_ASSERT_TRUE(f.dev.configSet(A(R"({"k":"task.telemetry.period","v":60000})")) == Ack::okValue(60000));
 }
 
 const char* const kOta = R"({"url":"https://example.com/fw.bin","ver":"1.1.0","size":123456,)"
                          R"("sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","sig":"MEUCIQ"})";
 
-// kOta with one field set to a raw JSON value, or removed when raw is null.
 JsonDocument otaWith(const char* field, const char* raw) {
     JsonDocument doc = args(kOta);
     doc.remove(field);
@@ -231,8 +226,8 @@ void testOtaStart() {
         {"size", "-1"},
         {"size", R"("1")"},
         {"size", "1.5"},
-        {"sha256", R"("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde")"},   // 63
-        {"sha256", R"("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg")"},  // not hex
+        {"sha256", R"("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde")"},
+        {"sha256", R"("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg")"},
         {"sig", "null"},
     };
     for (const Case& c : invalid) {
@@ -245,23 +240,23 @@ void testOtaStart() {
     TEST_ASSERT_TRUE(f.dev.otaStart(A(kOta)) == Ack::ok());
     TEST_ASSERT_TRUE(f.dev.otaActive());
     TEST_ASSERT_TRUE(f.dev.otaStart(A(kOta)) == Ack::rejected(AckReason::Busy));
-    TEST_ASSERT_TRUE(f.dev.otaStart(A(R"({})")) == Ack::rejected(AckReason::Invalid));  // invalid before busy
+    TEST_ASSERT_TRUE(f.dev.otaStart(A(R"({})")) == Ack::rejected(AckReason::Invalid));
     f.dev.setOtaActive(false);
     const char* upper = R"("0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF")";
     TEST_ASSERT_TRUE(f.dev.otaStart(otaWith("sha256", upper).as<JsonObjectConst>()) == Ack::ok());
     f.dev.setOtaActive(false);
-    TEST_ASSERT_TRUE(f.dev.otaStart(otaWith("extra", "1").as<JsonObjectConst>()) == Ack::ok());  // ignored
+    TEST_ASSERT_TRUE(f.dev.otaStart(otaWith("extra", "1").as<JsonObjectConst>()) == Ack::ok());
 
     const iot::BoardProfile bare = gpioOnly();
     testsupport::FakePins pins;
     iot::Device plain(bare, pins.hal());
-    TEST_ASSERT_TRUE(plain.otaStart(A(R"({})")) == Ack::rejected(AckReason::Unsupported));  // before the arguments
+    TEST_ASSERT_TRUE(plain.otaStart(A(R"({})")) == Ack::rejected(AckReason::Unsupported));
 }
 
 void testRebootRequest() {
     Fixture f;
     TEST_ASSERT_FALSE(f.dev.rebootRequested());
-    TEST_ASSERT_TRUE(f.dev.reboot(A(R"({"delay":5})")) == Ack::ok());  // arguments are ignored
+    TEST_ASSERT_TRUE(f.dev.reboot(A(R"({"delay":5})")) == Ack::ok());
     TEST_ASSERT_TRUE(f.dev.rebootRequested());
 }
 
@@ -279,18 +274,16 @@ void testFailSafe() {
     TEST_ASSERT_EQUAL_INT32(1, f.hw.level[2]);
     TEST_ASSERT_TRUE(f.dev.pin(4, s) && s.value == 0);
     TEST_ASSERT_EQUAL_INT32(0, f.hw.level[4]);
-    TEST_ASSERT_EQUAL_INT32(1, f.hw.level[5]);  // inputs untouched
+    TEST_ASSERT_EQUAL_INT32(1, f.hw.level[5]);
     TEST_ASSERT_TRUE(f.dev.setPin(99, s) == iot::Result::Invalid);
 
-    // setPin rejections: unknown pin, reserved pin, unused state, mode the pin lacks.
-    // None may call the HAL.
     const uint32_t before = f.hw.calls;
     const iot::PinState out{true, iot::PinMode::Output, 0, false, 0};
     iot::PinState unused = out;
     unused.used = false;
-    TEST_ASSERT_TRUE(f.dev.setPin(1, out) == iot::Result::Invalid);      // reserved
-    TEST_ASSERT_TRUE(f.dev.setPin(2, unused) == iot::Result::Invalid);  // !used
-    TEST_ASSERT_TRUE(f.dev.setPin(34, out) == iot::Result::Invalid);    // input-only pin lacks output
+    TEST_ASSERT_TRUE(f.dev.setPin(1, out) == iot::Result::Invalid);
+    TEST_ASSERT_TRUE(f.dev.setPin(2, unused) == iot::Result::Invalid);
+    TEST_ASSERT_TRUE(f.dev.setPin(34, out) == iot::Result::Invalid);
     TEST_ASSERT_EQUAL_UINT32(before, f.hw.calls);
     TEST_ASSERT_TRUE(f.dev.setPin(2, out) == iot::Result::Ok);
 }
@@ -308,9 +301,9 @@ void testDesiredEntryPoints() {
     TEST_ASSERT_EQUAL_INT32(250, f.hw.level[2]);
     TEST_ASSERT_TRUE(f.dev.applyDesiredPin(e(2)) == Ack::ok());
     TEST_ASSERT_TRUE(f.dev.applyDesiredPin(e(3)) == Ack::rejected(AckReason::ReservedPin));
-    TEST_ASSERT_TRUE(f.dev.applyDesiredPin(e(4)) == Ack::rejected(AckReason::Invalid));  // v must be 0 or 1
+    TEST_ASSERT_TRUE(f.dev.applyDesiredPin(e(4)) == Ack::rejected(AckReason::Invalid));
     iot::PinState s{};
-    TEST_ASSERT_TRUE(f.dev.pin(5, s));  // the mode step stands, at its fail-safe level
+    TEST_ASSERT_TRUE(f.dev.pin(5, s));
     TEST_ASSERT_TRUE(s.mode == iot::PinMode::Output);
     TEST_ASSERT_EQUAL_INT32(0, s.value);
     TEST_ASSERT_FALSE(f.dev.pin(6, s));
@@ -323,7 +316,7 @@ void testDesiredEntryPoints() {
     TEST_ASSERT_TRUE(f.dev.setConfig(JsonString("nope"), v["n"]) == Ack::rejected(AckReason::Unsupported));
 }
 
-}  // namespace
+}
 
 void testSamplerEntryPoints() {
     Fixture f;
@@ -344,11 +337,11 @@ void testSamplerEntryPoints() {
     TEST_ASSERT_TRUE(f.dev.sampleInput(static_cast<uint8_t>(adc), raw, m));
     TEST_ASSERT_EQUAL_INT32(2100, raw);
     TEST_ASSERT_TRUE(m == iot::PinMode::Adc);
-    TEST_ASSERT_FALSE(f.dev.sampleInput(static_cast<uint8_t>(out), raw, m));            // outputs are not sampled
-    TEST_ASSERT_FALSE(f.dev.sampleInput(static_cast<uint8_t>(p.pinIndex(2)), raw, m));  // unused
+    TEST_ASSERT_FALSE(f.dev.sampleInput(static_cast<uint8_t>(out), raw, m));
+    TEST_ASSERT_FALSE(f.dev.sampleInput(static_cast<uint8_t>(p.pinIndex(2)), raw, m));
     TEST_ASSERT_FALSE(f.dev.sampleInput(p.pinCount, raw, m));
     f.dev.storeInput(static_cast<uint8_t>(in), 1);
-    f.dev.storeInput(static_cast<uint8_t>(out), 1);  // ignored
+    f.dev.storeInput(static_cast<uint8_t>(out), 1);
     iot::PinState s{};
     TEST_ASSERT_TRUE(f.dev.pin(4, s));
     TEST_ASSERT_EQUAL_INT32(1, s.value);
@@ -362,11 +355,11 @@ void testReapplyKeepsInputLevel() {
     f.hw.level[34] = 2100;
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":4,"m":"input_pullup"})")).status == iot::AckStatus::Ok);
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":34,"m":"adc"})")).status == iot::AckStatus::Ok);
-    TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":4,"m":"input_pullup"})")).status == iot::AckStatus::Ok);  // same mode again
+    TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":4,"m":"input_pullup"})")).status == iot::AckStatus::Ok);
     TEST_ASSERT_TRUE(f.dev.pinMode(A(R"({"p":34,"m":"adc"})")).status == iot::AckStatus::Ok);
     iot::PinState s{};
     TEST_ASSERT_TRUE(f.dev.pin(4, s));
-    TEST_ASSERT_EQUAL_INT32(1, s.value);  // the level read, not 0
+    TEST_ASSERT_EQUAL_INT32(1, s.value);
     TEST_ASSERT_TRUE(f.dev.pin(34, s));
     TEST_ASSERT_EQUAL_INT32(2100, s.value);
 }
@@ -375,7 +368,7 @@ void testLoopOut() {
     Fixture f;
     TEST_ASSERT_TRUE(f.dev.setPin(2, iot::PinState{true, iot::PinMode::Output, 0, true, 0}) == iot::Result::Ok);
     TEST_ASSERT_TRUE(f.dev.setPin(5, iot::PinState{true, iot::PinMode::Pwm, 0, false, 0}) == iot::Result::Ok);
-    f.dev.loopOut(2, 7, 0);  // any non-zero level is 1
+    f.dev.loopOut(2, 7, 0);
     TEST_ASSERT_EQUAL_INT32(1, f.hw.level[2]);
     iot::PinState s{};
     TEST_ASSERT_TRUE(f.dev.pin(2, s) && s.value == 1);
@@ -383,7 +376,7 @@ void testLoopOut() {
     TEST_ASSERT_EQUAL_INT32(250, f.hw.level[5]);
     TEST_ASSERT_EQUAL_UINT32(2000, f.hw.freq[5]);
     TEST_ASSERT_TRUE(f.dev.pin(5, s) && s.value == 250);
-    f.dev.loopOut(4, 1, 0);  // not configured: ignored
+    f.dev.loopOut(4, 1, 0);
     TEST_ASSERT_EQUAL_INT32(0, f.hw.level[4]);
 }
 

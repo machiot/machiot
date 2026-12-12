@@ -13,7 +13,6 @@ import (
 	"github.com/machiot/machiot/server/internal/ota"
 )
 
-// Module provides the deploy service and runs its ticker.
 var Module = fx.Module("deploys", fx.Provide(newService), fx.Invoke(run))
 
 func newService(cfg config.Config, pool *pgxpool.Pool, fw *ota.Service, ro *ota.Rollouts, fb *fwbuild.Client, events *audit.Log) *Service {

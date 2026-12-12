@@ -12,10 +12,6 @@ import (
 	"github.com/machiot/machiot/server/internal/sim"
 )
 
-// TestSSD1306OnMachiotsim drives machiotsim's SSD1306 at 0x3C on a's esp32-devkit.
-// The first text has the init write, and its ok ack marks the display
-// inited. The next text has no init. A bus change (a resync, so a new hello)
-// clears inited, and the text after it has the init write again.
 func TestSSD1306OnMachiotsim(t *testing.T) {
 	ia := startIsolation(t)
 	chaosSim(t, ia, sim.Chaos{})
@@ -28,8 +24,6 @@ func TestSSD1306OnMachiotsim(t *testing.T) {
 		}
 		return []byte(b)
 	}
-	// busOn sets the bus and waits until the device, back from its resync,
-	// reports it.
 	busOn := func(hz int) {
 		t.Helper()
 		call("PUT", base, fmt.Sprintf(`{"sda":21,"scl":22,"hz":%d}`, hz), http.StatusOK)
@@ -61,8 +55,6 @@ func TestSSD1306OnMachiotsim(t *testing.T) {
 		t.Fatalf("no display at 60 in %+v", l)
 		return false
 	}
-	// text draws one line, waits for its single command to ack ok, and says
-	// whether the command started with the init write.
 	text := func(line string) bool {
 		t.Helper()
 		var out struct {
@@ -96,8 +88,7 @@ func TestSSD1306OnMachiotsim(t *testing.T) {
 		t.Fatal("second text has the init write, but the display is inited")
 	}
 
-	busOn(100000) // the resync closes the session; the reconnect's hello clears inited
-	// The hello's writes can land after busOn returns, so wait for the clear.
+	busOn(100000)
 	until(t, "inited cleared", func() bool { return !inited() })
 	if !text("back") {
 		t.Fatal("text after the reconnect has no init write")

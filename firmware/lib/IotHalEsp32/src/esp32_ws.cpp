@@ -12,14 +12,14 @@ namespace esp32 {
 namespace {
 constexpr uint32_t kPingMs = 15000;
 constexpr uint32_t kPongMs = 10000;
-constexpr uint8_t kMissedPongs = 2;          // protocol §7.2
-constexpr uint32_t kStableMs = 60000U;       // an upgrade this long is healthy: only then is the backoff reset
+constexpr uint8_t kMissedPongs = 2;
+constexpr uint32_t kStableMs = 60000U;
 
 Ws& self(void* ctx) {
     IOT_ASSERT(ctx != nullptr);
     return *static_cast<Ws*>(ctx);
 }
-}  // namespace
+}
 
 Ws::Ws() : client_(this) {}
 
@@ -29,7 +29,7 @@ Result Ws::begin(const Credentials& c, const char* caPem, Deliver deliver, void*
     if (caPem == nullptr || deliver == nullptr || checkCredentials(c) != Result::Ok) {
         return Result::Invalid;
     }
-    memcpy(urlText_, c.url, sizeof urlText_);  // url_.path points into urlText_, not into c (main.cpp wipes c)
+    memcpy(urlText_, c.url, sizeof urlText_);
     char header[15 + kMaxAuth + 1];
     const int n = snprintf(header, sizeof header, "Authorization: Device %s:%s", c.deviceId, c.secret);
     if (parseUrl(urlText_, url_) != Result::Ok || n < 0 || static_cast<size_t>(n) >= sizeof header) {
@@ -46,7 +46,7 @@ Result Ws::begin(const Credentials& c, const char* caPem, Deliver deliver, void*
         // ponytail: resolved once; a server that moves needs a reboot here, unlike MQTT and HTTP
         client_.begin(resolveLocal(url_, ip) ? ip : url_.host, url_.port, path, "");
     }
-    client_.setExtraHeaders(header);  // the library copies it; it replaces the default "Origin: file://"
+    client_.setExtraHeaders(header);
     memset(header, 0, sizeof header);
     client_.setReconnectInterval(kBackoffMinMs);
     client_.enableHeartbeat(kPingMs, kPongMs, kMissedPongs);
@@ -58,10 +58,7 @@ void Ws::poll(uint32_t nowMs, uint8_t jitter) {
     jitter_ = jitter;
     if (up_ || WiFi.status() == WL_CONNECTED) {
         // ponytail: the library builds its own WiFiClientSecure per connect and has no handshake timeout;
-        // a server that stalls TLS blocks here up to 120 s and the 30 s watchdog restarts the board.
-        // Replace the client (D-003) if this shows up in the field. A failed TCP or TLS connect fires no
-        // event, so it retries at the last interval without growing the back-off.
-        client_.loop();  // reconnects when due
+        client_.loop();
     }
     if (up_ && !stable_ && nowMs - upAtMs_ >= kStableMs) {
         backoff_.reset();
@@ -75,7 +72,6 @@ void Ws::poll(uint32_t nowMs, uint8_t jitter) {
     }
 }
 
-// Runs inside client_.loop(), so it only copies. Failed upgrades and drops both come here.
 void Ws::OwnedClient::runCbEvent(WStype_t type, uint8_t* payload, size_t length) {
     IOT_ASSERT(owner != nullptr);
     Ws& w = *owner;
@@ -97,7 +93,6 @@ void Ws::OwnedClient::runCbEvent(WStype_t type, uint8_t* payload, size_t length)
         setReconnectInterval(w.backoff_.next(w.jitter_));
         break;
     case WStype_TEXT:
-        // Network input is checked, never asserted on: a full inbox or over-size frame counts a drop.
         if (payload != nullptr) {
             (void)w.inbox_.push(reinterpret_cast<const char*>(payload), length);
         }
@@ -124,5 +119,5 @@ bool Ws::linkSend(void* ctx, const char* data, size_t len) {
     return w.client_.sendTXT(data, len);
 }
 
-}  // namespace esp32
-}  // namespace iot
+}
+}

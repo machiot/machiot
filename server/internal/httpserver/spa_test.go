@@ -19,7 +19,7 @@ func TestSPA(t *testing.T) {
 	for _, tc := range []struct {
 		method, path string
 		status       int
-		want         string // body prefix
+		want         string
 		cache        string
 	}{
 		{"GET", "/", 200, "<!doctype html>", "no-cache"},

@@ -46,7 +46,7 @@ it('unlocks with the password and shows the server message on a wrong one', asyn
   expect(await screen.findByRole('region', { name: 'Pump' })).toBeInTheDocument()
   expect(screen.queryByLabelText('Some widgets need the password')).not.toBeInTheDocument()
   expect(calls.filter((r) => r.method === 'POST')).toHaveLength(2)
-  await waitFor(() => expect(sockets).toHaveLength(2)) // reconnected with the cookie
+  await waitFor(() => expect(sockets).toHaveLength(2))
 })
 
 it('sends a switch through the act endpoint', async () => {

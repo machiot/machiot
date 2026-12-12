@@ -69,7 +69,6 @@ func TestCompileLinks(t *testing.T) {
 	if want := []Emit{{Node: "ev", Slot: 3, Name: "door"}, {Node: "tm", Slot: 4, Name: "level", Telem: true}}; !reflect.DeepEqual(c.Emits, want) {
 		t.Errorf("Emits = %+v", c.Emits)
 	}
-	// the device sends each emit under its name, not loop.<slot>
 	if s := string(c.Source); !strings.Contains(s, `"door",`) || !strings.Contains(s, `"level",`) || !strings.Contains(s, "kNodes, kNames, gP}") {
 		t.Errorf("names missing from the source:\n%s", s)
 	}
@@ -78,7 +77,7 @@ func TestCompileLinks(t *testing.T) {
 func TestCompileErrors(t *testing.T) {
 	cases := []struct {
 		name, graph string
-		want        []string // node|reason
+		want        []string
 	}{
 		{"shape first", `{"nodes":[{"id":"a","type":"NOT"}],"wires":[]}`, []string{"a|invalid"}},
 		{"bad param", `{"nodes":[{"id":"a","type":"DIN","params":{}}],"wires":[]}`, []string{"a|invalid"}},

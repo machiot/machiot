@@ -1,8 +1,4 @@
 -- +goose Up
--- FORCE makes the table owner obey RLS too. The owner keeps full access
--- only through system_access, i.e. inside store.System, which sets
--- app.system. InOrg runs as iotd_rls, which system_access does not name.
--- Superusers and BYPASSRLS roles still ignore RLS (docs/server/deployment.md).
 -- +goose StatementBegin
 DO $$
 DECLARE t text;

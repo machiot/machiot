@@ -22,7 +22,6 @@ func getUpdates(d Deps) http.Handler {
 			return
 		}
 		st := d.Updater.Status()
-		// install is loopback-only, so don't offer the button to a LAN browser.
 		st.CanInstall = st.CanInstall && httpserver.Local(r, d.Cfg.Server.LocalAddr)
 		httpserver.WriteJSON(w, http.StatusOK, st)
 	})
@@ -77,8 +76,6 @@ func downloadUpdate(d Deps) http.Handler {
 			return
 		}
 		st := d.Updater.Status()
-		// The last check may have found only the running version (or failed after
-		// that), so require a strictly newer release before downloading anything.
 		if !updater.IsNewer(st.CurrentVersion, st.LatestVersion) {
 			httpserver.WriteError(w, http.StatusConflict, "no_update", "no newer release is available")
 			return
@@ -111,8 +108,6 @@ func installUpdate(d Deps) http.Handler {
 	})
 }
 
-// updatesOn reports whether updates.enabled is on. When off, the updater is
-// read-only: nothing may contact GitHub or write to updates.dir.
 func updatesOn(d Deps) bool {
 	return d.Updater != nil && d.Updater.Status().Enabled
 }

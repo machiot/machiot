@@ -4,7 +4,6 @@ as $BUILD_DIR/generated/iot_ota_key.h. No key is committed."""
 import base64
 import os
 import pathlib
-# DER SubjectPublicKeyInfo prefix for id-ecPublicKey with prime256v1, up to the BIT STRING contents.
 SPKI_P256 = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200")
 def der(pem):
     lines = [line.strip() for line in pem.strip().splitlines()]
@@ -47,7 +46,7 @@ def build_key_path(project_dir, environ):
         p = os.path.join(project_dir, "certs", "ota.build.pub.pem")
         return p if os.path.isfile(p) else None
     return v or None
-def write_if_changed(path, text):  # unchanged headers keep their timestamp, so nothing rebuilds
+def write_if_changed(path, text):
     p, data = pathlib.Path(path), text.encode()
     if not p.is_file() or p.read_bytes() != data:
         p.parent.mkdir(parents=True, exist_ok=True)

@@ -10,9 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store/storetest"
 )
 
-// TestReaderBoundToOneOrg proves iotd_reader (Grafana's datasource) sees only
-// the organisation iotd_bind_reader bound it to, even after it sets
-// app.org_id itself, and cannot rebind itself.
 func TestReaderBoundToOneOrg(t *testing.T) {
 	ctx := context.Background()
 	pool := storetest.New(t)

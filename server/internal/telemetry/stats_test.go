@@ -39,14 +39,14 @@ func TestIngestStats(t *testing.T) {
 	if got["sys.task.sample_inputs.max"] != 410 || got["sys.loop.cpu"] != 23 || got["sys.mem.min"] != 28012 || got["sys.health.wdn"] != 1 || got["sys.net.rssi"] != -61 {
 		t.Fatalf("stored %v", got)
 	}
-	if len(got) != 6+4+3+5+3 { // one task, loop, mem without stack, net with rssi, health without reset
+	if len(got) != 6+4+3+5+3 {
 		t.Fatalf("stored %d keys: %v", len(got), slices.Sorted(maps.Keys(got)))
 	}
 	if e := <-ch; e.Type != live.TypeStats || e.Data.(live.Telemetry).Values["sys.mem.free"] != 31840 {
 		t.Fatalf("event %+v", e)
 	}
 
-	if err := f.s.IngestStats(ctx, f.org, f.dev, t0, msg.Stats{}); err != nil { // nothing to store
+	if err := f.s.IngestStats(ctx, f.org, f.dev, t0, msg.Stats{}); err != nil {
 		t.Fatal(err)
 	}
 	var none *Service
@@ -55,8 +55,6 @@ func TestIngestStats(t *testing.T) {
 	}
 }
 
-// The watchdog and assertion alerts read sys.health.wdn and sys.health.asr, so
-// they must be stored even when the device is at its key cap.
 func TestIngestStatsHealthKeysBypassCap(t *testing.T) {
 	f := setup(t, 2)
 	if err := f.s.Ingest(ctx, f.org, f.dev, t0, msg.Telem{R: []msg.Reading{{K: "a", V: 1}, {K: "b", V: 1}}}); err != nil {

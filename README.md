@@ -20,6 +20,8 @@
 
 > **Status:** pre-1.0 (v0.x). The web extension registry may change before 1.0, and the Go extension API is not published yet. See the [roadmap](docs/roadmap.md).
 
+Draw what a board should do as a node graph. Machiot compiles it into the firmware and deploys it over Wi-Fi, and the board keeps running it with the network down. One self-hosted server watches and controls the whole fleet.
+
 ## What you get
 
 - **Server and dashboard.** One Go binary, `machiotd`, with an embedded React dashboard. It needs only PostgreSQL.
@@ -45,7 +47,7 @@ flowchart LR
 
 ## Get started
 
-**New to this?** Follow [Getting started](docs/getting-started.md): install Machiot on your computer, flash an ESP32 over USB from the browser and switch an LED from the dashboard. About 15 minutes, no programming and no terminal.
+If you're new to this, follow [Getting started](docs/getting-started.md) to install Machiot on your computer, flash an ESP32 over USB from the browser and switch an LED from the dashboard. About 15 minutes, no programming and no terminal.
 
 Other ways to run it:
 
@@ -67,6 +69,19 @@ Other ways to run it:
 | ![Loop editor: a digital input wired to a digital output](docs/img/loop.png) | ![Add device: flash a board over USB and set its Wi-Fi in one go](docs/img/add-device.png) |
 | **Loop.** Draw what the board does on its own, or start from an example, then deploy it over Wi-Fi. | **Add device.** Flash a board from the browser and set its Wi-Fi. |
 
+## Compared with other tools
+
+Where another tool may suit you better:
+
+| If you want | Use | Where Machiot differs |
+|---|---|---|
+| Sensors and switches inside Home Assistant, with a huge library of supported parts | **ESPHome** | Machiot has its own server and dashboard and doesn't need Home Assistant. Logic is drawn as a graph instead of written in YAML, and the fleet tools (signed OTA jobs with rollback, roles, audit log) are built in. ESPHome supports far more chips and sensors. |
+| One hub for commercial smart-home devices | **Home Assistant** | Machiot doesn't integrate commercial devices. It's for ESP32 and ESP8266 boards you flash yourself. |
+| Flow logic that ties many services together | **Node-RED** | Node-RED flows run on the server, so they stop when the server or the network does. Machiot compiles the graph into the board's firmware, and it keeps running offline. Node-RED connects to far more services. |
+| A hosted service with phone apps | **Blynk** | Machiot is self-hosted and open source, and your data stays on your server. There is no phone app yet, only the web dashboard and shareable panels. |
+
+Machiot is pre-1.0 and supports two board families today. See the [roadmap](docs/roadmap.md).
+
 ## Supported hardware
 
 | Board | Firmware envs |
@@ -75,6 +90,33 @@ Other ways to run it:
 | ESP8266 NodeMCU | `esp8266-minimal`, `esp8266-standard`, `esp8266-loop` and variants |
 
 There are ten envs in all; [`firmware/platformio.ini`](firmware/platformio.ini) lists them. To add a board, see [Porting a board](docs/firmware/porting-a-board.md).
+
+## Benchmarks
+
+Measured on a real ESP32 DevKit over 2.4 GHz home Wi-Fi against `machiotd --desktop`. The test sent a `ping` command twice a second for 10 minutes per transport and timed each one from the REST call to the board's ack. ESP8266 numbers are still to come.
+
+| Transport | p50 | p95 | p99 | Lost |
+|---|---|---|---|---|
+| MQTT | 48 ms | 481 ms | 1.016 s | 0 of 1200 |
+| WebSocket | 28 ms | 286 ms | 624 ms | 0 of 1200 |
+| HTTP polling (2 s poll) | 1.261 s | 4.244 s | 8.295 s | 0 of 1200 |
+
+The ESP32 boots and reaches the server in 10.7 s (median of 3), and is back online 6.2 s after the server restarts. Setup, board CPU and memory, and the raw reports are in [Benchmarks](docs/benchmarks.md).
+
+With the server stopped for 5 minutes, a loop on the ESP32 kept running. Its seconds counter missed none of 326 counts, and every 50 ms scan finished on time. The board was back online 3.4 s after the server returned. A button wired to an output on the board reacts within about 80 ms (10 ms sampling, 20 ms debounce and a 50 ms scan; calculated, not timed on the board), with or without the network. Events raised during an outage are not kept: the board holds the first 8 and drops the rest.
+
+Firmware size and memory, for the standard MQTT build and the range across all five builds per board:
+
+| Board | Flash used | Static RAM | Image | Free heap when connected |
+|---|---|---|---|---|
+| ESP32 DevKit | 56.3% (54.5 to 56.6%) | 34.2% (33.5 to 35.5%) | 1.11 MB (1.08 to 1.12 MB) | 118 KB (117 to 127 KB over the four builds run) |
+| ESP8266 NodeMCU | 52.7% (51.3 to 53.5%) | 80.4% (79.0 to 83.2%) | 554 KB (540 to 563 KB) | not yet measured |
+
+Per-build sizes and heap figures are in [Benchmarks](docs/benchmarks.md#firmware-size).
+
+## How it's built
+
+Machiot is written with AI coding assistants, and the maintainer reviews every change against the [engineering standards](docs/engineering-standards.md). Every pull request runs unit tests, integration tests against a real PostgreSQL, firmware builds with flash and RAM size gates, and a 30-device load test. A nightly job runs 10,000 simulated devices for 10 minutes. Each firmware release candidate is tested on real boards against a [hardware checklist](docs/testing.md), and release images are signed. See [Testing](docs/testing.md).
 
 ## Repository layout
 
@@ -104,7 +146,7 @@ There are ten envs in all; [`firmware/platformio.ini`](firmware/platformio.ini) 
 | [I²C](docs/i2c.md) | Wiring, the I²C tab, adding a chip driver |
 | [Firmware coding standard](docs/firmware/coding-standard.md) · [Size and performance](docs/firmware/size-and-performance.md) · [Task manager](docs/firmware/task-manager.md) · [Porting a board](docs/firmware/porting-a-board.md) · [Deviations](docs/firmware/deviations.md) | Firmware |
 | [Adding a transport](docs/extending/adding-a-transport.md) | Extending |
-| [Running from source](docs/development.md) · [Testing](docs/testing.md) | Development and test strategy |
+| [Running from source](docs/development.md) · [Testing](docs/testing.md) · [Benchmarks](docs/benchmarks.md) · [Engineering standards](docs/engineering-standards.md) | Development, test strategy and review rules |
 | [Decision records](docs/adr/) | Why things are the way they are |
 
 ## Editions

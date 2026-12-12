@@ -107,7 +107,7 @@ When it's done, the board restarts, joins your Wi-Fi and the dashboard opens its
 
 ## 4. Turn on an LED
 
-Most ESP32 boards have a small LED on **GPIO2**. Let's switch it on from the dashboard.
+Most ESP32 boards have a small LED on **GPIO2**, which you can switch from the dashboard.
 
 1. On the board's page, open the **Pins** tab. The picture on the left is your board, pin by pin.
 2. Find the **GPIO2** card. Under **Set mode…**, choose **output**.
@@ -131,7 +131,7 @@ So far the dashboard does the work. A **loop** is a small program the board runs
 
 ![Loop: a digital input wired to a digital output](img/loop.png)
 
-Deploy builds new firmware with your loop in it and sends it to the board over Wi-Fi. No cable needed. Now the LED follows the button, on the board itself.
+Deploy builds new firmware with your loop in it and sends it to the board over Wi-Fi, so the board can stay unplugged from the computer. The LED now follows the button, and the board does this by itself.
 
 ## What next
 

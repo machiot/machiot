@@ -4,18 +4,16 @@ CREATE TABLE users (
     id            text PRIMARY KEY,
     org_id        text NOT NULL REFERENCES orgs (id),
     email         text NOT NULL,
-    password_hash text NOT NULL, -- argon2id PHC string
+    password_hash text NOT NULL,
     role          text NOT NULL CHECK (role IN ('owner', 'admin', 'operator', 'viewer')),
     created_at    timestamptz NOT NULL DEFAULT now()
 );
--- Login is by email before the organisation is known, so emails are unique
--- across the server, ignoring case.
 CREATE UNIQUE INDEX users_email ON users (lower(email));
 CREATE UNIQUE INDEX users_one_owner ON users (org_id) WHERE role = 'owner';
 CREATE INDEX users_org ON users (org_id);
 
 CREATE TABLE sessions (
-    token_hash bytea PRIMARY KEY, -- SHA-256 of the cookie value
+    token_hash bytea PRIMARY KEY,
     user_id    text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     org_id     text NOT NULL REFERENCES orgs (id),
     csrf_token text NOT NULL,

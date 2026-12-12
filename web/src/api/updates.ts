@@ -7,7 +7,6 @@ export type UpdateInstallResult = components['schemas']['UpdateInstallResult']
 
 export const updatesKey = ['updates'] as const
 
-/** updatesQuery reads server update status for admins; returns null when unavailable (404/403). */
 export const updatesQuery = (enabled = true) =>
   queryOptions({
     queryKey: updatesKey,
@@ -19,7 +18,6 @@ export const updatesQuery = (enabled = true) =>
     retry: false,
     refetchInterval: (q) => {
       const s = q.state.data?.state
-      // Slow poll otherwise: the server checks and auto-downloads on its own.
       return s === 'downloading' || s === 'checking' ? 1000 : 60_000
     },
   })

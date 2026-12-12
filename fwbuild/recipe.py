@@ -12,12 +12,10 @@ TRANSPORTS = ("mqtt", "ws", "http")
 FEATURES = ("pins", "telem", "taskman", "i2c")
 KEYS = {"board", "transport", "features", "log", "accept_build_key"}
 PEM_RE = re.compile(r"^-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]+-----END PUBLIC KEY-----\n?$")
-MAX_VER = 31  # kMaxVer in firmware/lib/IotCore/include/iot_config.h
-VERSION_RE = re.compile(r"([0-9A-Za-z.-]+)\+[0-9a-f]{8}")  # used with fullmatch: "$" accepts a trailing newline
-# loopfmt/codegen.go emits one call of this form per EMIT_TELEM node.
+MAX_VER = 31
+VERSION_RE = re.compile(r"([0-9A-Za-z.-]+)\+[0-9a-f]{8}")
 TELEM_EMIT = "op::telem("
 
-# factory: the image is the full flash for offset 0 (the USB flasher), not the OTA app.
 Request = collections.namedtuple("Request", "section flags version loop_cpp build_key factory", defaults=(None, False))
 
 
@@ -79,7 +77,6 @@ def request(body, ini_text, base):
     if loop_cpp is not None and (not isinstance(loop_cpp, str) or not loop_cpp):
         raise RecipeError("loop_cpp must be C++ source or null")
     section = validate(body.get("recipe"), ini_text, loop_cpp is not None)
-    # With telem off the device drops EMIT_TELEM nodes silently; refuse the build instead.
     if loop_cpp is not None and "telem" not in body["recipe"]["features"] and TELEM_EMIT in loop_cpp:
         raise RecipeError("the loop has telemetry emits (EMIT_TELEM): telem must be in features")
     v = body.get("version")

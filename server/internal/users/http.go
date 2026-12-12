@@ -12,23 +12,17 @@ import (
 )
 
 const (
-	// CookieName is the session cookie.
 	CookieName = "machiotd_session"
-	// CSRFHeader carries the session's CSRF token on state-changing requests.
 	CSRFHeader = "X-CSRF-Token"
 )
 
 type ctxKey struct{}
 
-// FromContext returns the session Require stored in ctx.
 func FromContext(ctx context.Context) (Session, bool) {
 	s, ok := ctx.Value(ctxKey{}).(Session)
 	return s, ok
 }
 
-// Require serves next only for a valid session whose user has at least role
-// min. Methods other than GET, HEAD and OPTIONS also need the session's CSRF
-// token in the X-CSRF-Token header.
 func (s *Service) Require(min Role, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(CookieName)
@@ -65,7 +59,7 @@ func (s *Service) Require(min Role, next http.Handler) http.Handler {
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
-	TOTP     string `json:"totp"` // required once 2FA is on
+	TOTP     string `json:"totp"`
 }
 
 func sessionCookie(value string, maxAge int, secure bool) *http.Cookie {
@@ -73,9 +67,6 @@ func sessionCookie(value string, maxAge int, secure bool) *http.Cookie {
 		HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
 }
 
-// LoginHandler serves POST /api/v1/auth/login: {email, password} in, the
-// session cookie and {user, csrf_token, expires_at} out. secure is false
-// only in dev_mode.
 func LoginHandler(s *Service, secure bool, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req loginRequest
@@ -106,8 +97,6 @@ func LoginHandler(s *Service, secure bool, log *slog.Logger) http.Handler {
 	})
 }
 
-// LogoutHandler serves POST /api/v1/auth/logout behind Require: it ends the
-// session and clears the cookie.
 func LogoutHandler(s *Service, secure bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess, _ := FromContext(r.Context())
@@ -120,8 +109,6 @@ func LogoutHandler(s *Service, secure bool) http.Handler {
 	})
 }
 
-// MeHandler serves GET /api/v1/auth/me behind Require: the same body as login,
-// so a reloaded dashboard gets its CSRF token back.
 func MeHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess, _ := FromContext(r.Context())

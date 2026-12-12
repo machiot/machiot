@@ -7,7 +7,6 @@ import { show, type Row } from './PinsPage'
 
 export type Kind = 'power' | 'reserved' | 'unset' | 'high' | 'low' | 'input' | 'pwm' | 'adc'
 
-/** kind picks a header pin's colour from what the device reported (or was last asked for). */
 export function kind(h: HeaderPin, row: Row | undefined): Kind {
   if (h.p === undefined) return 'power'
   if (!row || row.reserved) return 'reserved'
@@ -36,17 +35,16 @@ const legend: [Kind, string][] = [
 
 const W = 240
 const PITCH = 22
-const TOP = 84 // room for the module above the first pin
+const TOP = 84
 
 function remembered(deviceId: string, ids: string[]): string {
   try {
     const v = localStorage.getItem(`machiotd.layout.${deviceId}`)
     if (v && ids.includes(v)) return v
-  } catch { /* storage blocked: use the default */ }
+  } catch {  }
   return ids[0]
 }
 
-/** BoardDiagram draws the board's headers coloured by pin state; a click on a GPIO selects its card. */
 export function BoardDiagram({ variants, rows, board, deviceId, selected, onSelect }: {
   variants: Layout[]; rows: Row[]; board: Board | undefined; deviceId: string; selected?: number; onSelect: (p: number) => void
 }) {
@@ -58,7 +56,7 @@ export function BoardDiagram({ variants, rows, board, deviceId, selected, onSele
 
   const choose = (v: string) => {
     setId(v)
-    try { localStorage.setItem(`machiotd.layout.${deviceId}`, v) } catch { /* per-viewer convenience only */ }
+    try { localStorage.setItem(`machiotd.layout.${deviceId}`, v) } catch {  }
   }
 
   const pin = (h: HeaderPin, i: number, side: 'left' | 'right') => {

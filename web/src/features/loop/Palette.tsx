@@ -5,7 +5,6 @@ import { cn } from '@/lib/utils'
 import { accent } from './OpNode'
 import { groups, ops } from './ops'
 
-/** Palette lists the node types by group, filtered by the search box; a click adds one to the canvas. */
 export function Palette({ onAdd }: { onAdd: (type: string) => void }) {
   const [q, setQ] = useState('')
   const match = (s: string) => s.toLowerCase().includes(q.trim().toLowerCase())

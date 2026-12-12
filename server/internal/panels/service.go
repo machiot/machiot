@@ -26,7 +26,6 @@ var (
 	ErrBadOrder = errors.New("order must list every panel exactly once")
 )
 
-// ConflictError is a save against a version that is no longer current.
 type ConflictError struct{ Current int }
 
 func (e *ConflictError) Error() string {
@@ -57,7 +56,6 @@ type Summary struct {
 	PublicControls bool   `json:"public_controls"`
 }
 
-// Input is a save: the version the editor loaded, or Force to overwrite whatever is there.
 type Input struct {
 	Name    string
 	Icon    string
@@ -66,17 +64,15 @@ type Input struct {
 	Force   bool
 }
 
-// Event is the live `panel` event's data.
 type Event struct {
 	ID string `json:"id"`
-	Op string `json:"op"` // upsert, delete or order
+	Op string `json:"op"`
 }
 
 type Service struct {
-	pool  *pgxpool.Pool
-	Audit *audit.Log // set by the app; nil in tests
-	Live  *live.Hub  // set by the app; nil in tests
-	// PublicSharing is panels.public_sharing: off, view or full. "" counts as off.
+	pool          *pgxpool.Pool
+	Audit         *audit.Log
+	Live          *live.Hub
 	PublicSharing string
 }
 
@@ -156,8 +152,6 @@ func (s *Service) Get(ctx context.Context, orgID, id string) (Panel, error) {
 	return p, nil
 }
 
-// effective is what the badges show: a link the cap switches off, or controls it cuts to
-// view only, are not public.
 func (s *Service) effective(public, controls bool) (bool, bool) {
 	return public && s.cap() != CapOff, controls && s.cap() == CapFull
 }
@@ -184,8 +178,6 @@ func (s *Service) Create(ctx context.Context, orgID, actor, name, icon string) (
 	return p, nil
 }
 
-// Save replaces the panel's name, icon and doc. Targets must be devices of the
-// organisation, or devices the stored doc already names (since deleted ones stay, unusable).
 func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (Panel, error) {
 	name, err := clean(in.Name, in.Icon)
 	if err != nil {
@@ -221,8 +213,6 @@ func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (
 		if len(errs) > 0 {
 			return errs
 		}
-		// Public controls were confirmed by an admin for the targets they listed. Any operator may save the doc,
-		// so a save that changes what the controls do hides them again until an admin re-confirms.
 		if controlsOf(cur.Doc) != controlsOf(in.Doc) {
 			tag, err := tx.Exec(ctx, `UPDATE panels SET share_controls = 'hidden' WHERE id = $1 AND org_id = $2 AND share_controls <> 'hidden'`, id, orgID)
 			if err != nil {
@@ -251,8 +241,6 @@ func (s *Service) Save(ctx context.Context, orgID, actor, id string, in Input) (
 	return p, nil
 }
 
-// controlsOf is what d's control widgets do: type, targets and options by widget id, but not title or place.
-// Options go through any so jsonb's key order does not count as a change.
 func controlsOf(d Doc) string {
 	type control struct {
 		ID, Type string
@@ -266,7 +254,9 @@ func controlsOf(d Doc) string {
 		}
 		c := control{ID: w.ID, Type: w.Type, Targets: w.Targets}
 		if len(w.Options) > 0 {
-			_ = json.Unmarshal(w.Options, &c.Options)
+			if json.Unmarshal(w.Options, &c.Options) != nil {
+				c.Options = string(w.Options)
+			}
 		}
 		cs = append(cs, c)
 	}
@@ -275,7 +265,6 @@ func controlsOf(d Doc) string {
 	return string(b)
 }
 
-// checkDevices names every widget whose target is neither an org device nor already on the panel.
 func (s *Service) checkDevices(ctx context.Context, tx pgx.Tx, d Doc, kept []string) (Errors, error) {
 	want := Devices(d)
 	if len(want) == 0 {
@@ -321,7 +310,6 @@ func (s *Service) Delete(ctx context.Context, orgID, id string) error {
 	return nil
 }
 
-// Order sets sidebar positions; ids must be every panel of the organisation once.
 func (s *Service) Order(ctx context.Context, orgID string, ids []string) error {
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id FROM panels WHERE org_id = $1 FOR UPDATE`, orgID)

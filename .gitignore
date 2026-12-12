@@ -31,3 +31,6 @@ docs/superpowers/
 .superpowers/
 .claude/
 coverage.out
+
+# graphify knowledge graph output
+graphify-out/

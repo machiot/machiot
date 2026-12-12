@@ -11,7 +11,6 @@ import (
 	"github.com/machiot/machiot/server/internal/loops"
 )
 
-// deployError answers a deploys error.
 func deployError(w http.ResponseWriter, d Deps, err error) {
 	var ie *deploys.InvalidError
 	var es loops.Errors
@@ -36,7 +35,6 @@ func deployError(w http.ResponseWriter, d Deps, err error) {
 	}
 }
 
-// startDeploy builds the recipe (and the stored loop when loop is true) and flashes it.
 func startDeploy(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

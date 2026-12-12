@@ -1,6 +1,3 @@
-// Package updater checks GitHub releases for newer machiotd installers,
-// downloads them (automatically or on request), verifies checksums when
-// available, and launches the platform installer.
 package updater
 
 import (
@@ -8,7 +5,6 @@ import (
 	"strings"
 )
 
-// Semver is a parsed semantic version (major.minor.patch, optional prerelease).
 type Semver struct {
 	Major int
 	Minor int
@@ -16,8 +12,6 @@ type Semver struct {
 	Pre   string
 }
 
-// ParseVersion parses a version such as "1.2.3", "v1.2.3", or "1.2.3-rc.1+abc".
-// Development placeholders ("dev", "") return ok=false.
 func ParseVersion(raw string) (Semver, bool) {
 	s := strings.TrimSpace(strings.TrimPrefix(raw, "v"))
 	if s == "" || s == "dev" {
@@ -40,7 +34,6 @@ func ParseVersion(raw string) (Semver, bool) {
 	return Semver{Major: maj, Minor: min, Patch: pat, Pre: pre}, true
 }
 
-// Compare compares a and b according to semver precedence.
 func (a Semver) Compare(b Semver) int {
 	if a.Major != b.Major {
 		return cmpInt(a.Major, b.Major)
@@ -97,9 +90,6 @@ func comparePre(a, b string) int {
 	return cmpInt(len(pa), len(pb))
 }
 
-// IsNewer reports whether candidate is a newer release than current.
-// Unparseable or "dev" current versions return false so development builds
-// never auto-download releases.
 func IsNewer(current, candidate string) bool {
 	cur, ok := ParseVersion(current)
 	if !ok {

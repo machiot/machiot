@@ -6,9 +6,8 @@
 
 namespace testsupport {
 
-// One scan vector's generated loop (loop_vectors/<stem>.cpp, from loopfmt TestVectorSources).
 struct LoopVector {
-    const char* stem;  // "scan-ton"
+    const char* stem;
     const iot::loop::Meta* meta;
     void (*restart)(iot::loop::Ctx& c);
     void (*run)(const iot::loop::Inputs& in, iot::loop::Ctx& c);
@@ -17,4 +16,4 @@ struct LoopVector {
 extern const LoopVector kLoopVectors[];
 extern const uint8_t kLoopVectorCount;
 
-}  // namespace testsupport
+}

@@ -54,7 +54,6 @@ func TestHello(t *testing.T) {
 	}
 }
 
-// A loop build reports the loop and no pin caps; a direct build reports no loop.
 func TestHelloLoopBuild(t *testing.T) {
 	p, err := profiles.Load("esp32-devkit")
 	if err != nil {
@@ -132,7 +131,7 @@ func TestCommandsAreAcked(t *testing.T) {
 	if p, _ := pin(s.dev.Pins(), 2); p.V != 1 {
 		t.Fatalf("pin 2 = %+v, want 1", p)
 	}
-	if a := ack(write); a.S != msg.StatusOK { // a redelivery gets the same ack
+	if a := ack(write); a.S != msg.StatusOK {
 		t.Fatalf("duplicate ack = %+v", a)
 	}
 	reserved := down(t, "c3", msg.TypeCmd, msg.Cmd{N: "pin.write", A: json.RawMessage(`{"p":1,"v":1}`)})
@@ -192,9 +191,6 @@ func TestProvisionAndCreds(t *testing.T) {
 	}
 }
 
-// TestI2CChips: a board with the i2c cap carries an SSD1306 at 0x3C and a
-// BME280 at 0x76 once its bus is on, and keeps them across the reconnect a
-// bus change forces (16c2, reason resync) and across an OTA reset.
 func TestI2CChips(t *testing.T) {
 	s := testSim(t)
 	n := 0
@@ -232,9 +228,9 @@ func TestI2CChips(t *testing.T) {
 	}
 	busOn("h1")
 	check("first connection")
-	busOn("h2") // the resync reconnect: a new connection, a new hello reply
+	busOn("h2")
 	check("after resync")
-	s.dev = newDevice(s.o) // what an OTA reset does
+	s.dev = newDevice(s.o)
 	busOn("h3")
 	check("after OTA reset")
 

@@ -13,7 +13,7 @@ import (
 func TestValidate(t *testing.T) {
 	cases := []struct {
 		name, args string
-		err        string // substring of the error; "" means valid
+		err        string
 	}{
 		{"ping", "", ""},
 		{"reboot", "{}", ""},
@@ -78,7 +78,6 @@ func TestValidateDefaultsToEmptyObject(t *testing.T) {
 	}
 }
 
-// i2c.* expire after 10 s by default and may not live longer.
 func TestTTL(t *testing.T) {
 	s := NewService(nil, config.Commands{DefaultTTL: time.Hour, MaxTTL: 24 * time.Hour})
 	cases := []struct {

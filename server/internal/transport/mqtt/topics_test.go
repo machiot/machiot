@@ -45,10 +45,10 @@ func TestAllowed(t *testing.T) {
 		{"d/dev-a/up/ack", true, true},
 		{"d/dev-a/up/lwt", true, true},
 		{"d/dev-b/up/state", true, false},
-		{"d/dev-a/down", true, false}, // only the server publishes downlink
+		{"d/dev-a/down", true, false},
 		{"d/dev-a/down", false, true},
 		{"d/dev-b/down", false, false},
-		{"d/dev-a/up/state", false, false}, // devices never read uplink
+		{"d/dev-a/up/state", false, false},
 		{"d/dev-a/#", false, false},
 		{"d/+/down", false, false},
 		{"#", false, false},

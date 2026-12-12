@@ -14,16 +14,11 @@ import (
 	"github.com/machiot/machiot/server/internal/transport"
 )
 
-// Module serves HTTP polling when transport.httppoll.enabled. The stop hook
-// is appended from an Invoke that takes *http.Server, so it comes after the
-// HTTP server's hook and runs before it on stop: waiting long-polls are
-// released (503) before Shutdown waits for in-flight requests.
 var Module = fx.Module("httppoll",
 	fx.Provide(newServer, fx.Annotate(routes, fx.ResultTags(`group:"routes,flatten"`))),
 	fx.Invoke(stopBeforeHTTP),
 )
 
-// newServer returns nil when the transport is disabled.
 func newServer(cfg config.Config, devs *devices.Service, gw transport.Gateway, log *slog.Logger) *Server {
 	h := cfg.Transport.HTTPPoll
 	if !h.Enabled {

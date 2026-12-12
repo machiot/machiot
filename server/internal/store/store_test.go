@@ -84,32 +84,26 @@ func TestMigrationsAreRepeatableAndReversible(t *testing.T) {
 		t.Fatalf("retry columns before down = %d, want 2", n)
 	}
 
-	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops), 00024 (device caps), 00025 (loop i2c), 00026 (panels) and 00027 (loop tune) are newer still.
 	for _, v := range []string{"00027", "00026", "00025", "00024", "00023", "00022", "00021"} {
 		if err := store.MigrateDown(ctx, pool); err != nil {
 			t.Fatalf("down %s: %v", v, err)
 		}
 	}
-	// 00020 (i2c streams) is the newest step: undo it first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00020: %v", err)
 	}
-	// 00019 (loop relay) is next.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00019: %v", err)
 	}
-	// 00018 (loops) is next.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00018: %v", err)
 	}
-	// 00017 (ds3231, at24c32) and 00016 (grafana reader) are the newest steps: undo them first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00017: %v", err)
 	}
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00016: %v", err)
 	}
-	// The newest step down removes 00015 (the ads1115 driver), 00014 (the hd44780 driver), then 00013 (device_i2c_devices).
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00015: %v", err)
 	}
@@ -119,31 +113,24 @@ func TestMigrationsAreRepeatableAndReversible(t *testing.T) {
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00013: %v", err)
 	}
-	// The next step down removes 00012 (device_i2c).
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00012: %v", err)
 	}
-	// The next step down removes 00011 (forced RLS).
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00011: %v", err)
 	}
-	// The next step down removes 00010 and the rollout tables.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00010: %v", err)
 	}
-	// The next step down removes 00009 and the firmware table.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00009: %v", err)
 	}
-	// The next step down removes 00008 and the alerts table.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00008: %v", err)
 	}
-	// The next step down removes 00007 and the telemetry tables.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00007: %v", err)
 	}
-	// The next step down removes 00006 and its security_events table.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00006: %v", err)
 	}
@@ -152,7 +139,6 @@ func TestMigrationsAreRepeatableAndReversible(t *testing.T) {
 		t.Fatalf("security_events should be gone after down 00006: gone=%v err=%v", eventsGone, err)
 	}
 
-	// The next step down removes 00005 and keeps users.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00005: %v", err)
 	}
@@ -166,7 +152,6 @@ func TestMigrationsAreRepeatableAndReversible(t *testing.T) {
 		t.Fatalf("after down 00005: api_tokens gone %v, totp columns gone %v, users kept %v", tokensGone, totpGone, usersKept)
 	}
 
-	// The next step down removes 00004 and keeps the devices tables.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00004: %v", err)
 	}
@@ -179,7 +164,6 @@ func TestMigrationsAreRepeatableAndReversible(t *testing.T) {
 		t.Fatalf("after down 00004: users and sessions gone %v, devices kept %v", usersGone, devicesStill)
 	}
 
-	// One step down removes only 00003.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00003: %v", err)
 	}
@@ -190,7 +174,6 @@ func TestMigrationsAreRepeatableAndReversible(t *testing.T) {
 		t.Fatal("down 00003 removed the commands table")
 	}
 
-	// The next step removes 00002 and leaves 00001.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00002: %v", err)
 	}
@@ -310,7 +293,6 @@ func TestUsersMigration(t *testing.T) {
 		}
 	}
 
-	// Deleting a user deletes their sessions.
 	if err := store.System(ctx, pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "DELETE FROM users WHERE id = 'uA'")
 		return err
@@ -322,32 +304,26 @@ func TestUsersMigration(t *testing.T) {
 		t.Errorf("%d sessions left, want 1", n)
 	}
 
-	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops), 00024 (device caps), 00025 (loop i2c), 00026 (panels) and 00027 (loop tune) are newer still.
 	for _, v := range []string{"00027", "00026", "00025", "00024", "00023", "00022", "00021"} {
 		if err := store.MigrateDown(ctx, pool); err != nil {
 			t.Fatalf("down %s: %v", v, err)
 		}
 	}
-	// 00020 (i2c streams) is the newest step: undo it first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00020: %v", err)
 	}
-	// 00019 (loop relay) is next.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00019: %v", err)
 	}
-	// 00018 (loops) is next.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00018: %v", err)
 	}
-	// 00017 (ds3231, at24c32) and 00016 (grafana reader) are the newest steps: undo them first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00017: %v", err)
 	}
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00016: %v", err)
 	}
-	// 00015 (ads1115), 00014 (hd44780), 00013 (device_i2c_devices), 00012 (device_i2c) and 00011 (forced RLS) are the newest steps: undo them first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00015: %v", err)
 	}
@@ -430,7 +406,6 @@ func TestTOTPAndTokensMigration(t *testing.T) {
 		}
 	}
 
-	// Deleting a user deletes their tokens.
 	system := func(fn func(pgx.Tx) error) error { return store.System(ctx, pool, fn) }
 	if err := system(func(tx pgx.Tx) error { _, err := tx.Exec(ctx, "DELETE FROM users WHERE id = 'uA'"); return err }); err != nil {
 		t.Fatal(err)
@@ -439,32 +414,26 @@ func TestTOTPAndTokensMigration(t *testing.T) {
 		t.Errorf("%d tokens left, want 1", n)
 	}
 
-	// 00021 (built firmware), 00022 (deploys), 00023 (compiled loops), 00024 (device caps), 00025 (loop i2c), 00026 (panels) and 00027 (loop tune) are newer still.
 	for _, v := range []string{"00027", "00026", "00025", "00024", "00023", "00022", "00021"} {
 		if err := store.MigrateDown(ctx, pool); err != nil {
 			t.Fatalf("down %s: %v", v, err)
 		}
 	}
-	// 00020 (i2c streams) is the newest step: undo it first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00020: %v", err)
 	}
-	// 00019 (loop relay) is next.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00019: %v", err)
 	}
-	// 00018 (loops) is next.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00018: %v", err)
 	}
-	// 00017 (ds3231, at24c32) and 00016 (grafana reader) are the newest steps: undo them first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00017: %v", err)
 	}
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00016: %v", err)
 	}
-	// 00015 (ads1115), 00014 (hd44780), 00013 (device_i2c_devices), 00012 (device_i2c) and 00011 (forced RLS) are the newest steps: undo them first.
 	if err := store.MigrateDown(ctx, pool); err != nil {
 		t.Fatalf("down 00015: %v", err)
 	}

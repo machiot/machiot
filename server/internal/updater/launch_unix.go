@@ -10,8 +10,6 @@ import (
 	"strings"
 )
 
-// launchInstaller opens a macOS .pkg with Installer.app, or returns the package
-// install command on Linux (where elevation via sudo is required).
 func launchInstaller(path string, kind AssetKind) (launched bool, hint string, err error) {
 	switch runtime.GOOS {
 	case "darwin":

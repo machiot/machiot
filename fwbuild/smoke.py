@@ -13,7 +13,6 @@ URL = "http://127.0.0.1:8080"
 TOKEN = pathlib.Path(os.environ["FWBUILD_TOKEN_FILE"]).read_text(encoding="utf-8").strip()
 BASE = os.environ["FWBUILD_VERSION"]
 FIRMWARE = pathlib.Path(__file__).resolve().parent.parent / "firmware"
-# A real generated loop, so the ESP8266 case also compiles op library code.
 LOOP_CPP = (FIRMWARE / "test/test_native/loop_vectors/gen.cpp").read_text(encoding="utf-8")
 CASES = [
     ({"board": "esp32-devkit", "transport": "mqtt", "features": ["pins", "telem", "taskman", "i2c"], "log": 1},
@@ -30,7 +29,7 @@ def call(method, path, body=None):
 
 
 def main():
-    for _ in range(60):  # the server may still be starting
+    for _ in range(60):
         try:
             call("GET", "/version")
             break

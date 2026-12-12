@@ -105,7 +105,7 @@ func TestInited(t *testing.T) {
 		}
 		return a.Inited
 	}
-	set(61) // nothing attached at 61: not an error
+	set(61)
 	if inited() {
 		t.Fatal("SetInited(61) marked 60")
 	}

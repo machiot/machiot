@@ -14,10 +14,6 @@ import { PinControl } from './PinControl'
 
 export type Row = { p: number; label: string; reserved?: string; modes?: string[]; state?: Pin }
 
-/**
- * pinRows joins the board profile with the pin state; state for a pin the profile lacks still shows.
- * A pin the server reserves (SDA and SCL while the I2C bus is on) is reserved with its reason.
- */
 export function pinRows(board: Board | undefined, pins: Pin[]): Row[] {
   const byPin = new Map(pins.map((s) => [s.pin, s]))
   const rows: Row[] = (board?.pins ?? []).map((bp) => {
@@ -33,7 +29,7 @@ export function show(mode: string, v: number | null, board: Board | undefined): 
   if (v === null) return '—'
   if (mode === 'adc') return board ? `${v} / ${board.adc.max} (${Math.round((v / board.adc.max) * 100)}%)` : String(v)
   if (mode === 'output' || mode.startsWith('input')) return v ? 'high' : 'low'
-  return String(v) // pwm duty
+  return String(v)
 }
 
 export function PinsPage({ id }: { id: string }) {
@@ -41,8 +37,6 @@ export function PinsPage({ id }: { id: string }) {
   const operator = hasRole(useSession(), 'operator')
   const { data: device } = useSuspenseQuery(deviceQuery(orgId, id))
   const { data: pins } = useSuspenseQuery(pinsQuery(orgId, id))
-  // An image without the pins feature (a loop build, or one that left pins out) reports no gpio cap,
-  // and the server refuses its pin commands with 409 feature_absent: the tab shows the pins read-only.
   const byLoop = !capsOf(device).includes('gpio')
   const canWrite = operator && !byLoop
   const board = boardOf(device.board)
@@ -53,7 +47,6 @@ export function PinsPage({ id }: { id: string }) {
     setSelected(p)
     document.getElementById(`pin-${p}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
   }
-  // Reserved pins rarely change, so they get their own compact section; the rest stay in pin order.
   const usable = rows.filter((r) => !r.reserved)
   const reserved = rows.filter((r) => r.reserved)
   const inUse = usable.filter((r) => r.state?.reported_mode || r.state?.mode).length
@@ -118,7 +111,6 @@ function Heading({ id, title, note }: { id: string; title: string; note: string 
   )
 }
 
-/** Dot is a pin's colour from the board diagram's legend. */
 function Dot({ k }: { k: Kind }) {
   return (
     <svg viewBox="0 0 12 12" className="size-3 shrink-0" aria-hidden>
@@ -135,7 +127,6 @@ function PinCard({ row, board, deviceId, canWrite, selected }: { row: Row; board
     s && s.pending && s.value !== null && s.value !== s.reported_value
       ? `${show(mode, s.reported_value, board)} → ${show(s.mode || mode, s.value, board)}`
       : show(mode, s?.reported_value ?? null, board)
-  // A bar for the analog modes: ADC against the board's range, PWM duty out of 1000.
   const v = s?.reported_value
   const max = mode === 'adc' ? board?.adc.max : mode === 'pwm' ? 1000 : undefined
   const level = v != null && max ? Math.min(100, Math.round((v / max) * 100)) : undefined

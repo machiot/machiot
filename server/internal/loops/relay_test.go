@@ -14,7 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// ins lists dev's loop.in commands oldest first as "i v ok status".
 func ins(t *testing.T, r rig, dev string) []string {
 	t.Helper()
 	list, err := r.cmds.List(ctx, r.org, dev)
@@ -35,7 +34,6 @@ func ins(t *testing.T, r rig, dev string) []string {
 	return out
 }
 
-// sql runs one statement as the system role.
 func sql(t *testing.T, r rig, q string, args ...any) {
 	t.Helper()
 	if err := store.System(ctx, r.pool, func(tx pgx.Tx) error {
@@ -48,7 +46,7 @@ func sql(t *testing.T, r rig, q string, args ...any) {
 
 func TestHelloNoServerLoopStopsDevice(t *testing.T) {
 	r := setup(t)
-	if d, err := r.svc.Hello(ctx, r.org, r.dev, nil); d != nil || err != nil { // a board without the loop capability
+	if d, err := r.svc.Hello(ctx, r.org, r.dev, nil); d != nil || err != nil {
 		t.Fatalf("nil hello: %v %v", d, err)
 	}
 	d, err := r.svc.Hello(ctx, r.org, r.dev, &msg.LoopHello{ID: "deadbeef", State: msg.LoopRun})
@@ -71,7 +69,7 @@ func TestHelloSameIDSendsParams(t *testing.T) {
 	}
 	before := len(queued(t, r))
 	d, err := r.svc.Hello(ctx, r.org, r.dev, &msg.LoopHello{ID: l.SourceID, State: msg.LoopStop})
-	if err != nil || d == nil || !d.Run || len(d.Params) != 1 || d.Params[0] != 1 { // a first save runs
+	if err != nil || d == nil || !d.Run || len(d.Params) != 1 || d.Params[0] != 1 {
 		t.Fatalf("desired %+v, %v", d, err)
 	}
 	if n := len(queued(t, r)); n != before {
@@ -116,9 +114,9 @@ func TestHelloSendsSourceValues(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	hello() // the source never reported pin 4
+	hello()
 	sql(t, r, `INSERT INTO pins (org_id, device_id, pin, reported_value) VALUES ($1, $2, 4, 7)`, r.org, r.src)
-	hello() // known, but the source is offline
+	hello()
 	sql(t, r, `UPDATE devices SET online = true WHERE id = $1`, r.src)
 	hello()
 	want := []string{"0 0 0 pending", "0 0 0 pending", "0 7 1 pending"}
@@ -127,13 +125,11 @@ func TestHelloSendsSourceValues(t *testing.T) {
 	}
 }
 
-// emitter has an EMIT_EVT "ev" fed by DIN 4.
 const emitter = `{"nodes":[
 	{"id":"door","type":"DIN","params":{"pin":4}},
 	{"id":"ev","type":"EMIT_EVT","params":{"name":"door"}}],
 	"wires":[{"from":"door","to":"ev","port":0}]}`
 
-// remoteEmit is a REMOTE on emit "ev" of device %q driving DOUT 2.
 const remoteEmit = `{"nodes":[
 	{"id":"far","type":"REMOTE","params":{"source":{"device":%q,"emit":"ev"}}},
 	{"id":"lamp","type":"DOUT","params":{"pin":2,"fail_safe":0}}],
@@ -159,7 +155,7 @@ func TestRelayEmit(t *testing.T) {
 	if _, err := r.svc.Save(ctx, r.org, r.src, graph(t, emitter), "user:u"); err != nil {
 		t.Fatal(err)
 	}
-	cc, err := r.svc.Check(ctx, r.org, r.src, graph(t, emitter)) // for the slot of "ev"
+	cc, err := r.svc.Check(ctx, r.org, r.src, graph(t, emitter))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +169,6 @@ func TestRelayEmit(t *testing.T) {
 	if got := ins(t, r, r.dev); fmt.Sprint(got) != "[0 5 1 pending]" {
 		t.Fatalf("loop.in %q", got)
 	}
-	// hello sends the stored emitted value to a reconnecting subscriber
 	sql(t, r, `UPDATE devices SET online = true WHERE id = $1`, r.src)
 	if _, err := r.svc.Hello(ctx, r.org, r.dev, &msg.LoopHello{State: msg.LoopStop}); err != nil {
 		t.Fatal(err)
@@ -289,13 +284,12 @@ func TestRefreshResendsSourceValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	sql(t, r, `INSERT INTO pins (org_id, device_id, pin, reported_value) VALUES ($1, $2, 4, 1)`, r.org, r.src)
-	if err := r.svc.RefreshPins(ctx, r.org, r.src); err != nil { // the source's state, no value change
+	if err := r.svc.RefreshPins(ctx, r.org, r.src); err != nil {
 		t.Fatal(err)
 	}
 	if got := ins(t, r, r.dev); fmt.Sprint(got) != "[0 1 1 pending]" {
 		t.Fatalf("after state %q", got)
 	}
-	// an emit source: hello re-sends the stored value
 	r2 := setup(t)
 	if _, err := r2.svc.Save(ctx, r2.org, r2.src, graph(t, emitter), "user:u"); err != nil {
 		t.Fatal(err)
@@ -316,8 +310,6 @@ func TestRefreshResendsSourceValues(t *testing.T) {
 	}
 }
 
-// A subscriber whose build has no loop feature is skipped: the source's value still reaches the
-// others, and its own hello still succeeds.
 func TestRelaySkipsDeviceWithoutLoop(t *testing.T) {
 	r := setup(t)
 	for _, dev := range []string{r.dev, r.third} {
@@ -325,7 +317,7 @@ func TestRelaySkipsDeviceWithoutLoop(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sql(t, r, `UPDATE devices SET caps = '{ota}' WHERE id = $1`, r.dev) // no loop cap
+	sql(t, r, `UPDATE devices SET caps = '{ota}' WHERE id = $1`, r.dev)
 	if err := r.svc.Relay(ctx, r.org, r.src, msg.Event{P: 4, V: 1, K: "change"}); err != nil {
 		t.Fatalf("Relay: %v", err)
 	}
@@ -340,7 +332,6 @@ func TestRelaySkipsDeviceWithoutLoop(t *testing.T) {
 	}
 }
 
-// A save that changes only a tunable param keeps the id and retunes a device running that build.
 func TestSaveTunesARunningBuild(t *testing.T) {
 	r := setup(t)
 	l, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u")
@@ -351,7 +342,7 @@ func TestSaveTunesARunningBuild(t *testing.T) {
 	if l2, err := r.svc.Save(ctx, r.org, r.dev, graph(t, wider), "user:u"); err != nil || l2.SourceID != l.SourceID {
 		t.Fatalf("retuned id %s, want %s: %v", l2.SourceID, l.SourceID, err)
 	}
-	if q := queued(t, r); len(q) != 0 { // no device runs it yet
+	if q := queued(t, r); len(q) != 0 {
 		t.Fatalf("queued %q", q)
 	}
 	d, err := r.svc.Hello(ctx, r.org, r.dev, &msg.LoopHello{ID: l.SourceID, State: msg.LoopRun})
@@ -361,7 +352,7 @@ func TestSaveTunesARunningBuild(t *testing.T) {
 	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u"); err != nil { // unchanged: nothing more
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, withParam), "user:u"); err != nil {
 		t.Fatal(err)
 	}
 	q := queued(t, r)

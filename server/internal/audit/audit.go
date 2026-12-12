@@ -1,4 +1,3 @@
-// Package audit is the security event log (docs/security.md).
 package audit
 
 import (
@@ -15,8 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Event kinds. Detail says more: the reason for login_failed ("password" or
-// "totp"), the name of a created token.
 const (
 	LoginSucceeded       = "login_succeeded"
 	LoginFailed          = "login_failed"
@@ -35,7 +32,7 @@ const (
 	FirmwareUploaded     = "firmware_uploaded"
 	OTARolloutStarted    = "ota_rollout_started"
 	OTARolloutCancelled  = "ota_rollout_cancelled"
-	LoopSaved            = "loop_saved" // Detail: the source id
+	LoopSaved            = "loop_saved"
 	PanelCreated         = "panel_created"
 	PanelSaved           = "panel_saved"
 	PanelDeleted         = "panel_deleted"
@@ -43,11 +40,11 @@ const (
 	PanelSharingSet      = "panel_sharing_set"
 	PanelLinkRegenerated = "panel_link_regenerated"
 	PanelPublicAct       = "panel_public_act"
-	LoopRunSet           = "loop_run_set"   // Detail: run or stop
-	LoopParamSet         = "loop_param_set" // Detail: name=value
-	LoopInputForced      = "loop_input_forced" // Detail: pin=value, or pin=released
+	LoopRunSet           = "loop_run_set"
+	LoopParamSet         = "loop_param_set"
+	LoopInputForced      = "loop_input_forced"
 	LoopDeleted          = "loop_deleted"
-	DeployStarted        = "deploy_started" // Detail: the image version
+	DeployStarted        = "deploy_started"
 	I2CBusSet            = "i2c_bus_set"
 	I2CBusOff            = "i2c_bus_off"
 	I2CDeviceAttached    = "i2c_device_attached"
@@ -55,10 +52,8 @@ const (
 	I2CStreamSet         = "i2c_stream_set"
 )
 
-// MaxPage is the most events List returns at once.
 const MaxPage = 100
 
-// Event is one row of the log. It never holds a secret.
 type Event struct {
 	ID        string    `json:"id"`
 	OrgID     string    `json:"-"`
@@ -70,7 +65,6 @@ type Event struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Log writes and reads security events.
 type Log struct {
 	pool *pgxpool.Pool
 	log  *slog.Logger
@@ -82,21 +76,15 @@ func New(pool *pgxpool.Pool, log *slog.Logger) *Log {
 
 type actorKey struct{}
 
-// WithActor marks ctx as acting for userID; users.Require and users.Allow
-// call it, so services deeper down record who acted without being told.
 func WithActor(ctx context.Context, userID string) context.Context {
 	return context.WithValue(ctx, actorKey{}, userID)
 }
 
-// ActorFrom returns the user ID WithActor stored, or "".
 func ActorFrom(ctx context.Context) string {
 	id, _ := ctx.Value(actorKey{}).(string)
 	return id
 }
 
-// Record stores e. A nil Log records nothing. A failed write is logged, not
-// returned: a broken log must not stop sign-ins. It runs even when the
-// request was cancelled, so an attacker cannot hang up to skip the record.
 func (l *Log) Record(ctx context.Context, e Event) {
 	if l == nil {
 		return
@@ -120,9 +108,6 @@ func (l *Log) Record(ctx context.Context, e Event) {
 	}
 }
 
-// List returns orgID's events newest first: at most limit (1..MaxPage+1, else
-// MaxPage), and only those older than the event ID before when it is set.
-// MaxPage+1 leaves room for the HTTP handler's look-ahead row.
 func (l *Log) List(ctx context.Context, orgID, before string, limit int) ([]Event, error) {
 	if limit < 1 || limit > MaxPage+1 {
 		limit = MaxPage

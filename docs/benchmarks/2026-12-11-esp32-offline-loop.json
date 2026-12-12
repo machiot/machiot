@@ -1,0 +1,152 @@
+{
+ "format": "machiot-loop",
+ "version": 1,
+ "board": "esp32-devkit",
+ "graph": {
+  "nodes": [
+   {
+    "id": "tick",
+    "type": "T_TICK",
+    "label": "Every second",
+    "params": {
+     "ms": 1000
+    },
+    "x": 0,
+    "y": 0
+   },
+   {
+    "id": "pulse",
+    "type": "TP",
+    "label": "Half a second on",
+    "params": {
+     "ms": 500
+    },
+    "x": 1,
+    "y": 0
+   },
+   {
+    "id": "count",
+    "type": "CTU",
+    "label": "Seconds",
+    "params": {
+     "limit": 1000000
+    },
+    "x": 1,
+    "y": 1
+   },
+   {
+    "id": "secs",
+    "type": "EMIT_TELEM",
+    "label": "Loop seconds",
+    "params": {
+     "name": "loop_seconds"
+    },
+    "x": 2,
+    "y": 1
+   },
+   {
+    "id": "beat",
+    "type": "EMIT_EVT",
+    "label": "Beat",
+    "params": {
+     "name": "loop_beat"
+    },
+    "x": 2,
+    "y": 2
+   },
+   {
+    "id": "button",
+    "type": "DIN",
+    "label": "BOOT button",
+    "params": {
+     "pin": 0,
+     "pull": "up"
+    },
+    "x": 0,
+    "y": 3
+   },
+   {
+    "id": "pressed",
+    "type": "NOT",
+    "label": "Pressed",
+    "x": 1,
+    "y": 3
+   },
+   {
+    "id": "press_evt",
+    "type": "EMIT_EVT",
+    "label": "Button",
+    "params": {
+     "name": "button"
+    },
+    "x": 2,
+    "y": 3
+   },
+   {
+    "id": "either",
+    "type": "OR",
+    "label": "Blink or pressed",
+    "x": 2,
+    "y": 0
+   },
+   {
+    "id": "led",
+    "type": "DOUT",
+    "label": "LED",
+    "params": {
+     "pin": 2,
+     "fail_safe": 0
+    },
+    "x": 3,
+    "y": 0
+   }
+  ],
+  "wires": [
+   {
+    "from": "tick",
+    "to": "pulse",
+    "port": 0
+   },
+   {
+    "from": "tick",
+    "to": "count",
+    "port": 0
+   },
+   {
+    "from": "count",
+    "to": "secs",
+    "port": 0
+   },
+   {
+    "from": "count",
+    "to": "beat",
+    "port": 0
+   },
+   {
+    "from": "button",
+    "to": "pressed",
+    "port": 0
+   },
+   {
+    "from": "pressed",
+    "to": "press_evt",
+    "port": 0
+   },
+   {
+    "from": "pulse",
+    "to": "either",
+    "port": 0
+   },
+   {
+    "from": "pressed",
+    "to": "either",
+    "port": 1
+   },
+   {
+    "from": "either",
+    "to": "led",
+    "port": 0
+   }
+  ]
+ }
+}

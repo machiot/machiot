@@ -23,7 +23,6 @@ it('a switch on two devices shows mixed and sets both on', async () => {
   const sw = await screen.findByRole('switch', { name: 'Pump' })
   expect(await screen.findByText('mixed')).toBeInTheDocument()
   await userEvent.click(sw)
-  // One request per device; they go out in parallel, so their order is not fixed.
   await waitFor(async () => expect(await posts(calls)).toHaveLength(2))
   expect(await posts(calls)).toEqual(
     expect.arrayContaining([
@@ -44,7 +43,6 @@ it('a slider sends once, on release', async () => {
   thumb.focus()
   await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}')
   await waitFor(async () => expect((await posts(calls)).length).toBeGreaterThan(0))
-  // Keyboard steps commit each press in Base UI; drag sends once. Assert the last value and no flood beyond the presses.
   const sent = await posts(calls)
   expect(sent.length).toBeLessThanOrEqual(3)
   expect(sent.at(-1)).toEqual(['/api/v1/devices/d1/commands', { name: 'pwm.set', args: { p: 5, duty: 30 } }])

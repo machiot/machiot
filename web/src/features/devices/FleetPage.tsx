@@ -32,7 +32,6 @@ function lastSeen(d: Device) {
 }
 
 // ponytail: filters live in component state and the list is filtered in the browser;
-// move them to search params and the server when a fleet outgrows one reply.
 export function FleetPage() {
   const session = useSession()
   const orgId = session.user.org_id

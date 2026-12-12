@@ -21,12 +21,11 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kScanVectors = 20;  // spec/loop/scan-*.json; update when it grows
+constexpr int kScanVectors = 20;
 
 using iot::loop::Node;
 using iot::loop::Op;
 
-// A node table as build() fills it: the vector's nodes, validated by Go's loopfmt.Validate.
 struct Program {
     iot::loop::Node nodes[iot::loop::kMaxNodes];
     uint8_t count;
@@ -45,7 +44,6 @@ std::string readJson(const fs::path& path, JsonDocument& doc) {
     return err ? std::string("not JSON: ") + err.c_str() : "";
 }
 
-// "" when every key of v is in allowed, else the first unknown one.
 std::string unknownKey(JsonObjectConst v, std::initializer_list<const char*> allowed, const std::string& where) {
     for (JsonPairConst kv : v) {
         bool known = false;
@@ -83,7 +81,6 @@ std::string build(JsonArrayConst nodes, const std::map<std::string, uint8_t>& co
     return "";
 }
 
-// The latched inputs for one scan: levels by pin for DIN/AIN nodes, fired by node, held reads for I2C_RD nodes.
 std::string latch(const Program& prog, const std::map<int32_t, int32_t>& levels,
                   const std::map<int, std::pair<int32_t, bool>>& i2c, JsonObjectConst fired, uint32_t t,
                   iot::loop::Inputs& in) {
@@ -109,7 +106,6 @@ std::string latch(const Program& prog, const std::map<int32_t, int32_t>& levels,
     return "";
 }
 
-// got against want; a missing want means [].
 std::string pairs(const char* what, const JsonDocument& got, JsonVariantConst want) {
     std::string g;
     std::string w = "[]";
@@ -170,7 +166,6 @@ std::string checkExpect(JsonObjectConst e, const Program& prog, const int32_t* s
     return pairs("telem", tm, e["telem"]);
 }
 
-// Applies one scan's commands to a generated loop, in the Go runner's order.
 std::string commandsGen(JsonObjectConst sc, iot::loop::Ctx& c, const iot::loop::Meta& m) {
     for (JsonArrayConst t : sc["tune"].as<JsonArrayConst>()) {
         if (!iot::loop::checkTune(m, t[0].as<int32_t>(), t[1].as<int32_t>(), t[2].as<int32_t>())) {
@@ -202,7 +197,6 @@ const testsupport::LoopVector* findGen(const std::string& stem) {
     return nullptr;
 }
 
-// The EMIT_TELEM values the generated loop stored in c.telem, in node order, against expect.telem.
 std::string checkTelem(JsonObjectConst e, const Program& prog, const iot::loop::Ctx& c) {
     if (e["telem"].isNull()) return "";
     JsonDocument tm;
@@ -217,10 +211,9 @@ std::string checkTelem(JsonObjectConst e, const Program& prog, const iot::loop::
     return pairs("generated telem", tm, e["telem"]);
 }
 
-// The same scans on the vector's generated loop.
 std::string runGen(JsonArrayConst scans, const Program& prog, const testsupport::LoopVector& v) {
     if (v.meta->count != prog.count) return "generated source is stale: go test ./loopfmt -run TestVectorSources -update";
-    static iot::loop::Ctx c;  // off the test stack
+    static iot::loop::Ctx c;
     iot::loop::start(c, *v.meta);
     v.restart(c);
     std::map<int32_t, int32_t> levels;
@@ -254,14 +247,13 @@ std::string runGen(JsonArrayConst scans, const Program& prog, const testsupport:
     return "";
 }
 
-// stem names the vector's generated loop, which runs the scans. Go's Validate checks the vector itself.
 std::string runVector(JsonObjectConst v, const std::map<std::string, uint8_t>& codes, const char* stem) {
     std::string why = unknownKey(v, {"name", "board", "nodes", "scans"}, "");
     if (why.empty() && (!v["name"].is<const char*>() || v["scans"].size() == 0)) why = "needs a name and scans";
     const iot::BoardProfile* prof = iot::findProfile(v["board"] | "");
     if (why.empty() && prof == nullptr) why = "unknown board";
     if (!why.empty()) return why;
-    static Program prog;  // 1 KB; kept off the test stack
+    static Program prog;
     why = build(v["nodes"], codes, prog);
     if (!why.empty()) return why;
     const testsupport::LoopVector* g = findGen(stem);
@@ -300,7 +292,6 @@ void testScanVectors() {
     TEST_ASSERT_EQUAL_INT(kScanVectors, testsupport::kLoopVectorCount);
 }
 
-// Each bad vector is scan-ton's node table with one thing wrong, so it reaches the check that rejects it.
 void testRunnerRejectsBadVectors() {
     std::map<std::string, uint8_t> codes;
     const std::string why = opCodes(codes);
@@ -329,7 +320,6 @@ void testRunnerRejectsBadVectors() {
     TEST_ASSERT_EQUAL_STRING("", runVector(good.as<JsonObjectConst>(), codes, "scan-ton").c_str());
 }
 
-// After restart, T_BOOT fires once more and T_TICK does not fire from the zeroed period (scan-tick-boot).
 void testRestartResetsBoot() {
     const testsupport::LoopVector* g = findGen("scan-tick-boot");
     TEST_ASSERT_NOT_NULL(g);
@@ -338,7 +328,7 @@ void testRestartResetsBoot() {
     iot::loop::start(c, *g->meta);
     g->restart(c);
     iot::loop::Inputs in{};
-    auto scanAt = [&](uint32_t t) {  // slot 0 is T_TICK, slot 1 is T_BOOT
+    auto scanAt = [&](uint32_t t) {
         in.nowMs = t;
         g->run(in, c);
     };
@@ -359,7 +349,7 @@ void testRestartResetsBoot() {
     TEST_ASSERT_EQUAL_INT32(1, c.slot[0]);
 }
 
-}  // namespace
+}
 
 void runLoopScanTests() {
     RUN_TEST(testScanVectors);

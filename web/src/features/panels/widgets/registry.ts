@@ -10,7 +10,6 @@ export type Spec = {
   minSize: [number, number]
 }
 
-/** specs mirrors server/internal/panels/widgets.json; registry.test.ts keeps them equal. */
 export const specs: Record<WidgetType, Spec> = {
   value: { label: 'Value', kind: 'display', sources: ['pin', 'telemetry', 'param'], min: 1, max: 8, size: [3, 2], minSize: [2, 2] },
   led: { label: 'LED', kind: 'display', sources: ['pin', 'presence', 'loop'], min: 1, max: 8, size: [3, 2], minSize: [2, 1] },

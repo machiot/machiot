@@ -8,10 +8,6 @@ import (
 	"time"
 )
 
-// Skipped under -race: mochi's Close calls ClientsWg.Wait while its accept
-// goroutine may still call ClientsWg.Add for the silent socket, a race inside
-// mochi that this test cannot order from outside.
-// A socket that never sends CONNECT is dropped, so it cannot stall Close.
 func TestSilentSocketDoesNotStallClose(t *testing.T) {
 	old := connectTimeout
 	connectTimeout = 200 * time.Millisecond
@@ -22,7 +18,7 @@ func TestSilentSocketDoesNotStallClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	time.Sleep(100 * time.Millisecond) // let mochi accept it
+	time.Sleep(100 * time.Millisecond)
 	done := make(chan struct{})
 	go func() { b.Close(); close(done) }()
 	select {

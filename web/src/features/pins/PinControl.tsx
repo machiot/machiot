@@ -8,7 +8,6 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Slider } from '@/components/ui/slider'
 import type { Row } from './PinsPage'
 
-/** PinControl sends pin commands for one pin and shows how the last one ended. */
 export function PinControl({ deviceId, row }: { deviceId: string; row: Row }) {
   const orgId = useOrgId()
   const send = useSendCommand(deviceId)
@@ -18,12 +17,10 @@ export function PinControl({ deviceId, row }: { deviceId: string; row: Row }) {
   const mode = s?.mode || s?.reported_mode || ''
   const level = s?.value ?? s?.reported_value ?? 0
   const [duty, setDuty] = useState(s?.value ?? 0)
-  // The server's value wins when the pins change (a rollback, or another client's write).
   useEffect(() => setDuty(s?.value ?? 0), [s?.value])
 
   const run = (name: SendBody['name'], args: Record<string, unknown>) =>
     send.mutate({ name, args: { p: row.p, ...args } }, { onSuccess: (c) => setCmdId(c.id) })
-  // Send only a real change: releasing the thumb where it started commits the same value.
   const commitDuty = (v: number) => v !== s?.value && run('pwm.set', { duty: v })
 
   return (

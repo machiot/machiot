@@ -22,7 +22,6 @@ type dispSpec struct {
 
 var hd44780RowAddr = [4]uint8{0x00, 0x40, 0x14, 0x54}
 
-// dispPlan collects all I2C_DISP nodes in p and assigns shared DispBus indices per (driver, addr).
 func dispPlan(p Program) ([]dispSpec, []dispKey, bool, bool) {
 	var specs []dispSpec
 	var buses []dispKey

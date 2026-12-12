@@ -12,10 +12,9 @@ import (
 	"github.com/machiot/machiot/server/internal/store/storetest"
 )
 
-// run executes the CLI with args and returns combined stdout and stderr.
 func run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	root := NewRoot()
+	root := NewRoot(&Desktop{})
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
@@ -24,13 +23,12 @@ func run(t *testing.T, args ...string) (string, error) {
 	return out.String(), err
 }
 
-// devEnv sets the environment for a valid development configuration.
 func devEnv(t *testing.T, dbURL string) {
 	t.Helper()
 	t.Setenv("MACHIOT_SERVER_PUBLIC_URL", "http://localhost:8443")
 	t.Setenv("MACHIOT_SERVER_DEV_MODE", "true")
 	t.Setenv("MACHIOT_DB_URL", dbURL)
-	t.Setenv("MACHIOT_METRICS_ENABLED", "false") // no listener on 127.0.0.1:9090 for parallel test packages
+	t.Setenv("MACHIOT_METRICS_ENABLED", "false")
 }
 
 func TestVersionFlag(t *testing.T) {
@@ -112,7 +110,6 @@ func TestDeviceLifecycle(t *testing.T) {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 
-	// Provision as a device would; the CLI migrated the database already.
 	ctx := context.Background()
 	pool, err := store.Open(ctx, url, 2)
 	if err != nil {

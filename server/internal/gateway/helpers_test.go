@@ -28,7 +28,7 @@ import (
 var (
 	ctx     = context.Background()
 	t0      = time.Unix(1731052800, 0)
-	noLimit = config.Limits{} // DeviceMsgsPerSec 0 = unlimited
+	noLimit = config.Limits{}
 )
 
 type clock struct {
@@ -52,7 +52,6 @@ type fixture struct {
 	dev   devices.Device
 }
 
-// setup provisions one esp32-devkit device in the default organisation.
 func setup(t *testing.T, lim config.Limits) *fixture {
 	t.Helper()
 	pool := storetest.New(t)
@@ -86,7 +85,6 @@ func setup(t *testing.T, lim config.Limits) *fixture {
 	return f
 }
 
-// telemetryRows counts the device's stored telemetry values.
 func (f *fixture) telemetryRows(t *testing.T) int {
 	t.Helper()
 	var n int
@@ -98,7 +96,6 @@ func (f *fixture) telemetryRows(t *testing.T) int {
 	return n
 }
 
-// telemetryValue is the device's latest stored value under key.
 func (f *fixture) telemetryValue(t *testing.T, key string) float64 {
 	t.Helper()
 	var v float64
@@ -135,7 +132,6 @@ func (f *fixture) connect(t *testing.T) *fakeSession {
 	return s
 }
 
-// fakeSession records downlink envelopes. Close does not call Disconnect.
 type fakeSession struct {
 	dev    devices.Device
 	mu     sync.Mutex
@@ -162,7 +158,6 @@ func (s *fakeSession) Close(reason string) error {
 	return nil
 }
 
-// take returns and clears the envelopes sent so far.
 func (s *fakeSession) take() []msg.Envelope {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -187,7 +182,6 @@ func hello(proto int) msg.Hello {
 		Metrics: []string{}, Max: 4096, Reset: "power_on"}
 }
 
-// helloed connects a session, completes the handshake and clears the downlink.
 func (f *fixture) helloed(t *testing.T) *fakeSession {
 	t.Helper()
 	s := f.connect(t)

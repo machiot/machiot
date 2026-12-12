@@ -10,7 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/progress"
 )
 
-// The builder's inputs: the sources fwbuild runs from, and a build key machiotd can load.
 func TestBuilderFiles(t *testing.T) {
 	dir := t.TempDir()
 	if err := extract(dir); err != nil {

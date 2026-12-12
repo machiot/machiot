@@ -1,5 +1,3 @@
-// Package loadtest drives commands at a running server and reports their
-// latency together with the server's CPU and memory (docs/testing.md).
 package loadtest
 
 import (
@@ -19,7 +17,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-// httpClient bounds each REST call so a stalled server cannot hang the run.
 var httpClient = &http.Client{Timeout: 30 * time.Second}
 
 type Options struct {
@@ -39,10 +36,9 @@ type Report struct {
 	P50, P95, P99, Max    time.Duration
 	CPU                   float64
 	RSS                   float64
-	RowsPerSec            float64 // -1 = not measured
+	RowsPerSec            float64
 }
 
-// final is a command status that no longer changes.
 func final(status string) bool {
 	switch status {
 	case "ok", "rejected", "error", "expired":
@@ -56,17 +52,16 @@ type result struct {
 	status string
 }
 
-// tracker joins POST replies with live events; either can come first.
 type tracker struct {
 	mu      sync.Mutex
 	started map[string]time.Time
 	done    map[string]result
 	lat     []time.Duration
 	ok, bad int
-	active  bool // false once the run has stopped counting; later events are ignored
+	active  bool
 }
 
-func (k *tracker) settle(id string) { // mu held
+func (k *tracker) settle(id string) {
 	t0, ok1 := k.started[id]
 	r, ok2 := k.done[id]
 	if !ok1 || !ok2 {
@@ -170,9 +165,6 @@ func send(ctx context.Context, o Options, dev string) (string, error) {
 	return c.ID, nil
 }
 
-// listen follows the live WebSocket until ctx ends, redialling if the
-// server drops a slow subscriber. Results missed while it was away count as
-// Lost.
 func (k *tracker) listen(ctx context.Context, o Options) error {
 	url := "ws" + strings.TrimPrefix(o.Server, "http") + "/api/v1/live"
 	dial := func() (*websocket.Conn, error) {
@@ -217,7 +209,6 @@ func (k *tracker) listen(ctx context.Context, o Options) error {
 	return nil
 }
 
-// setLatencies sets the nearest-rank percentiles of ds (which it sorts).
 func (r *Report) setLatencies(ds []time.Duration) {
 	if len(ds) == 0 {
 		return
@@ -275,7 +266,6 @@ func Scrape(ctx context.Context, url string) (map[string]float64, error) {
 	return m, sc.Err()
 }
 
-// sampler keeps the first and last CPU reading and the peaks.
 type sampler struct {
 	url          string
 	log          *slog.Logger

@@ -27,7 +27,6 @@ func TestCycleWarning(t *testing.T) {
 	}
 }
 
-// onSCL drives DOUT 22, the esp32-devkit SCL, from DIN 4.
 const onSCL = `{"nodes":[
 	{"id":"lamp","type":"DOUT","params":{"pin":22}},
 	{"id":"door","type":"DIN","params":{"pin":4}}],

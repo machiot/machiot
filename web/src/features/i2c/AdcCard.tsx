@@ -19,9 +19,7 @@ import { addrHex } from './chips'
 
 type Props = { deviceId: string; addr: number; on: boolean; canWrite: boolean; streamMs: number | null; range: number }
 
-/** AdcCard reads A0-A3 of the ADS1115 at addr on demand, and starts, stops, tunes and shows its stream. */
 export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props) {
-  // Seeded from the attached row. Turning the stream on saves both; while streaming each change saves at once.
   const [pga, setPga] = useState(range)
   const [period, setPeriod] = useState(streamMs ?? 1000)
   const [read, setRead] = useState({ id: '', pga: 1 })
@@ -31,8 +29,6 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
   const out = useCommandResult(deviceId, read.id)
   const streaming = streamMs !== null
   const keys = streamKeys(addr)
-  // The last 2 minutes of each channel (a 60 s stream has a value on load), then each live sample:
-  // applyEvent appends the telemetry event to this query. No request while not streaming.
   const { data } = useQuery(seriesQuery(useOrgId(), deviceId, streaming ? keys : [], 120))
   const grafana = useSession().grafana
   const r = (out?.status === 'ok' && (out.result as { r?: string[] } | undefined)?.r) || undefined
@@ -45,7 +41,6 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
   const busy = !on || send.isPending || out?.status === 'pending'
   const err = stream.error ?? send.error ?? detach.error
   const failed = err instanceof ApiError && err.code === 'job_limit' ? jobLimit : err?.message
-  // A period set through the API that the list lacks still shows as itself.
   const shownPeriod = streamMs ?? period
   const periods = intervals.includes(shownPeriod) ? intervals : [...intervals, shownPeriod].sort((a, b) => a - b)
   const name = `ADS1115 ${addrHex(addr)}`
@@ -67,7 +62,6 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
         )}
       </CardHeader>
       <CardPanel className="space-y-3 text-sm">
-        {/* Dashed tiles until the first value; the bar is each value against the range it was taken at. */}
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label={vs.some((v) => v !== undefined) ? 'Channels' : undefined}>
           {vs.map((v, ch) => (
             <div key={ch} className={v === undefined ? 'rounded-xl border border-dashed bg-muted/30 p-3' : 'rounded-xl border bg-card p-3'}>
@@ -98,7 +92,7 @@ export function AdcCard({ deviceId, addr, on, canWrite, streamMs, range }: Props
             </Label>
             <NativeSelect
               aria-label="Interval"
-              value={shownPeriod} // while streaming the server's value, so a refused change snaps back
+              value={shownPeriod}
               disabled={stream.isPending}
               onChange={(e) => {
                 const ms = Number(e.target.value)

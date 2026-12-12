@@ -14,7 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/updater"
 )
 
-// fakeReleases serves one v0.2.0 release with a verified asset for every platform.
 func fakeReleases(t *testing.T) {
 	t.Helper()
 	payload := []byte("RELEASE")
@@ -69,14 +68,12 @@ func TestUpdateCheckAndDownload(t *testing.T) {
 		t.Fatalf("downloaded bytes = %q", b)
 	}
 
-	// Now cached: check reports it ready.
 	out, err = run(t, "update", "check", "--dir", dir)
 	if err != nil || !strings.Contains(out, "Update ready at") {
 		t.Fatalf("recheck: %v\n%s", err, out)
 	}
 }
 
-// --data-dir puts downloads under <data dir>/updates; declining the prompt launches nothing.
 func TestUpdateInstallDeclined(t *testing.T) {
 	fakeReleases(t)
 	old := Version
@@ -84,7 +81,7 @@ func TestUpdateInstallDeclined(t *testing.T) {
 	t.Cleanup(func() { Version = old })
 	dataDir := t.TempDir()
 
-	root := NewRoot()
+	root := NewRoot(&Desktop{})
 	var out strings.Builder
 	root.SetOut(&out)
 	root.SetErr(&out)
@@ -99,7 +96,7 @@ func TestUpdateInstallDeclined(t *testing.T) {
 	if got := resolveUpdateDir(root, ""); got != filepath.Join(dataDir, "updates") {
 		t.Fatalf("resolveUpdateDir = %q", got)
 	}
-	if got := resolveUpdateDir(NewRoot(), ""); !strings.HasSuffix(got, filepath.Join("machiot", "updates")) {
+	if got := resolveUpdateDir(NewRoot(&Desktop{}), ""); !strings.HasSuffix(got, filepath.Join("machiot", "updates")) {
 		t.Fatalf("default resolveUpdateDir = %q", got)
 	}
 }

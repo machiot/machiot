@@ -47,7 +47,6 @@ it('reads the EEPROM as rows of hex and ASCII', async () => {
   expect(await within(c).findByLabelText('Memory')).toHaveTextContent('0000 48 49 FF FF FF FF FF FF |HI......|')
 })
 
-// eeprom mocks a page with one AT24C32 whose part n is command c<n>, 512 bytes of the byte n; part nack fails at op 3.
 const eeprom = (nack = -1) => {
   const parts = Object.fromEntries(
     Array.from({ length: 8 }, (_, n) => [
@@ -77,14 +76,12 @@ const eeprom = (nack = -1) => {
 
 const posts = (calls: Request[]) => calls.filter((q) => q.method === 'POST').length
 
-/** startReadAll opens the page and presses Read all; parts up to last (exclusive) finish ok, one at a time. */
 async function startReadAll(calls: Request[], last: number, status = 'ok') {
   const user = userEvent.setup()
   renderApp('/devices/d1/i2c')
   const c = await screen.findByRole('region', { name: 'AT24C32 0x57' })
   await user.click(within(c).getByRole('button', { name: 'Read all 4 KB' }))
   for (let n = 0; n <= last; n++) {
-    // The next part goes only after the one before has finished.
     await waitFor(() => expect(posts(calls)).toBe(n + 1))
     expect(within(c).getByRole('progressbar')).toHaveAttribute('aria-valuenow', String(n))
     act(() => sockets[0].emit({ type: 'command', device_id: 'd1', data: { id: `c${n}`, status: n === last ? status : 'ok', reason: n === last && status !== 'ok' ? 'nack' : '' } }))
@@ -106,7 +103,7 @@ it('stops at a part that fails and says which op', async () => {
   const calls = eeprom(2)
   const c = await startReadAll(calls, 2, 'error')
   await waitFor(() => expect(within(c).getByRole('status')).toHaveTextContent('error: nack at op 3'))
-  await new Promise((r) => setTimeout(r, 300)) // well past the gap: no part 3 follows
+  await new Promise((r) => setTimeout(r, 300))
   expect(posts(calls)).toBe(3)
   expect(within(c).getByRole('button', { name: 'Read all 4 KB' })).toBeEnabled()
 })

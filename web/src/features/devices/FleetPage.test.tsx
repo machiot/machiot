@@ -20,7 +20,7 @@ it('lists, filters and searches the fleet, with live presence', async () => {
   const user = userEvent.setup()
 
   await row('Greenhouse')
-  expect(names()).toEqual(['Greenhouse']) // online only by default
+  expect(names()).toEqual(['Greenhouse'])
   await user.selectOptions(screen.getByLabelText('Status'), 'all')
   expect(within(await row('Garage')).getByText('offline')).toBeInTheDocument()
   expect(within(await row('Garage')).getByText('NodeMCU v3 (ESP8266 ESP-12E)')).toBeInTheDocument()

@@ -1,4 +1,3 @@
-// Package cli implements the machiotd command line.
 package cli
 
 import (
@@ -11,15 +10,9 @@ import (
 	"github.com/machiot/machiot/server/internal/config"
 )
 
-// Version is the server version. Release builds set it at link time:
-//
-//	-ldflags "-X github.com/machiot/machiot/server/internal/cli.Version=1.2.3"
 var Version = "dev"
 
-// NewRoot returns the machiotd root command.
-func NewRoot() *cobra.Command {
-	// Cobra refuses to run when Explorer started it, which is how the Start menu and desktop shortcuts start
-	// Machiot. Opening machiotd.exe itself, with no arguments, starts desktop mode like the shortcut.
+func NewRoot(d *Desktop) *cobra.Command {
 	cobra.MousetrapHelpText = ""
 	if len(os.Args) == 1 && mousetrap.StartedByExplorer() {
 		os.Args = append(os.Args, "--desktop", "serve")
@@ -41,14 +34,16 @@ func NewRoot() *cobra.Command {
 		}
 		dir, _ := flags.GetString("data-dir")
 		noBrowser, _ := cmd.Flags().GetBool("no-browser")
-		return startDesktop(cmd.Context(), dir, cmd.Name() == "serve", cmd.Name() == "serve" && !noBrowser)
+		addr := "127.0.0.1:8444"
+		if _, v, _ := load(cmd); v != nil && v.GetString("server.local_addr") != "" {
+			addr = v.GetString("server.local_addr")
+		}
+		return d.start(cmd.Context(), dir, addr, cmd.Name() == "serve", cmd.Name() == "serve" && !noBrowser)
 	}
-	root.AddCommand(newConfigCmd(), newMigrateCmd(), newServeCmd(), newDeviceCmd(), newCmdCmd(), newUserCmd(), newUpdateCmd())
+	root.AddCommand(newConfigCmd(), newMigrateCmd(), newServeCmd(d), newDeviceCmd(), newCmdCmd(), newUserCmd(), newUpdateCmd())
 	return root
 }
 
-// load reads the configuration for cmd. It returns the Viper instance even
-// when validation fails, so callers can still show what was loaded.
 func load(cmd *cobra.Command) (config.Config, *viper.Viper, error) {
 	v := viper.New()
 	flags := cmd.Root().PersistentFlags()

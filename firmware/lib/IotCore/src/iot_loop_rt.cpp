@@ -38,11 +38,11 @@ bool intArg(ArduinoJson::JsonObjectConst a, const char* k, int64_t lo, int64_t h
     return out >= lo && out <= hi;
 }
 
-}  // namespace
+}
 
 LoopRuntime::LoopRuntime(Device& device, Sampler& sampler, const LoopStore& store)
     : device_(device), sampler_(sampler), store_(store), i2c_(device, kMeta) {
-    device_.setLoopOwner(this);  // pin.write, pin.mode, pwm.set ack busy while running
+    device_.setLoopOwner(this);
     IOT_ASSERT(store.load != nullptr && store.save != nullptr);
     memset(watcher_, -1, sizeof watcher_);
     memset(pinIdx_, -1, sizeof pinIdx_);
@@ -99,14 +99,13 @@ bool LoopRuntime::saveStop(bool stopped) {
 
 void LoopRuntime::boot() {
     if (!loopStopped(store_)) {
-        enter();  // the caller's failSafe() came first
+        enter();
     }
 }
 
 Ack LoopRuntime::run() {
-    // Only a stopped loop has its flag set, so a running or faulted one skips the flash write.
     if (state_ == State::Stop && !saveStop(false)) {
-        return Ack::failed(AckReason::Storage);  // nothing changed
+        return Ack::failed(AckReason::Storage);
     }
     device_.failSafe();
     enter();
@@ -118,7 +117,7 @@ Ack LoopRuntime::stop() {
         return Ack::ok();
     }
     if (!saveStop(true)) {
-        return Ack::failed(AckReason::Storage);  // nothing changed
+        return Ack::failed(AckReason::Storage);
     }
     device_.failSafe();
     sampler_.clearWatchers();
@@ -163,7 +162,6 @@ Ack LoopRuntime::in(ArduinoJson::JsonObjectConst a) {
     return Ack::ok();
 }
 
-// A virtual press: {p, v} reads v in place of loop input pin p; {p} hands it back.
 Ack LoopRuntime::force(ArduinoJson::JsonObjectConst a) {
     int64_t p = 0;
     if (!intArg(a, "p", 0, 255, p) || state_ != State::Run) {
@@ -190,18 +188,16 @@ Ack LoopRuntime::force(ArduinoJson::JsonObjectConst a) {
         sampler_.force(idx, static_cast<int32_t>(v));
         return Ack::okValue(static_cast<int32_t>(v));
     }
-    return Ack::rejected(AckReason::OutOfRange);  // not a pin this loop reads
+    return Ack::rejected(AckReason::OutOfRange);
 }
 
-// {id, t: [[n, p0, p1], ...]}: the built loop id the server tuned, then each node's new params.
-// All are checked before any applies; they hold until reboot or the next loop.tune.
 Ack LoopRuntime::tune(ArduinoJson::JsonObjectConst a) {
     char id[9];
     hex8(kMeta.id, id);
     const char* want = a["id"] | "";
     const ArduinoJson::JsonArrayConst t = a["t"];
     if (strcmp(want, id) != 0 || t.isNull()) {
-        return kInvalid;  // built from another source: tuning it would set the wrong nodes
+        return kInvalid;
     }
     for (ArduinoJson::JsonVariantConst e : t) {
         const ArduinoJson::JsonArrayConst x = e;
@@ -233,7 +229,7 @@ bool LoopRuntime::startPins() {
         const bool dout = nd.op == code(Op::Dout);
         const PinState s{true, m, 0, dout, static_cast<uint8_t>(dout ? nd.p[1] : 0)};
         if (device_.setPin(p, s) != Result::Ok) {
-            ok = false;  // a bus runs on a loop pin
+            ok = false;
             continue;
         }
         const int16_t idx = device_.profile().pinIndex(p);
@@ -252,7 +248,7 @@ bool LoopRuntime::startPins() {
 void LoopRuntime::enter() {
     loop::gen::restart(c_);
     loop::start(c_, kMeta);
-    sampler_.releaseAll();  // a virtual press does not outlive a restart
+    sampler_.releaseAll();
     seenOverruns_ = sched_ != nullptr ? sched_->report(taskIdx_).overruns : 0U;
     state_ = State::Run;
     reason_ = nullptr;
@@ -287,7 +283,7 @@ void LoopRuntime::scan(uint32_t nowMs) {
         in_.value[i] = (pinIdx_[i] >= 0 && sampler_.level(static_cast<uint8_t>(pinIdx_[i]), v)) ? v : 0;
         in_.fired[i] = watcher_[i] >= 0 ? sampler_.take(watcher_[i]) : 0U;
     }
-    i2c_.service(nowMs, in_);  // the bus work: last scan's writes, then due reads into in_
+    i2c_.service(nowMs, in_);
     loop::gen::run(in_, c_);
     const loop::ScanResult& r = c_.out;
     for (uint8_t i = 0; i < r.writeCount; ++i) {
@@ -355,4 +351,4 @@ uint8_t LoopRuntime::telemetry(LoopReading* out, uint8_t cap) const {
     return n;
 }
 
-}  // namespace iot
+}

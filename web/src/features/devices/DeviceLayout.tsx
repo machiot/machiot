@@ -12,9 +12,6 @@ import { Presence } from './Presence'
 import { version } from '@/lib/format'
 import { useConfirm } from '@/hooks/use-confirm'
 
-// A tab with cap shows only when the running image reports it, or its board profile lists it before the
-// first hello. Loop keys on the profile instead: a direct image reports no loop cap, and the
-// tab is where a loop gets deployed to it. Firmware keys on the profile's ota cap. The Charts tab shows only when the server serves Grafana.
 const tabs = [
   { to: '/devices/$id/pins', label: 'Pins' },
   { to: '/devices/$id/i2c', label: 'I2C', cap: 'i2c' },

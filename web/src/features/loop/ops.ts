@@ -1,19 +1,12 @@
-// The editor's view of each opcode (docs/loop.md, Opcodes and Graph). Names and input counts
-// must match spec/loop/opcodes.json; ops.test.ts checks that.
-
-/** A port carries a boolean (0/1) or a number; any takes either; remote takes only a REMOTE node, i2c only an I2C_RD. */
 export type PortType = 'bool' | 'num' | 'any' | 'remote' | 'i2c'
 export type Port = { name: string; type: PortType; optional?: boolean }
-/** Field is one param as docs/loop.md §Graph names it. An enum defaults to its first option. hex is an int the inspector shows and takes in base 16, as I2C addresses are written. */
 export type Field = {
   name: string; kind: 'int' | 'hex' | 'text' | 'enum' | 'pin' | 'source'; required?: boolean; min?: number; max?: number; options?: string[]
 }
 export type Params = Record<string, unknown>
 
-/** groups is the palette, by node group. */
 export const groups = ['Inputs and outputs', 'Logic', 'Compare', 'Math', 'Timers and state', 'Triggers', 'Values', 'I2C', 'Emit'] as const
 export type Group = (typeof groups)[number]
-/** title is the name people read; name stays the opcode the graph stores. hint is one line for the palette and inspector. */
 export type Op = { name: string; title: string; hint: string; group: Group; ins: Port[]; out: PortType; fields: Field[] }
 
 const about: Record<string, [title: string, hint: string]> = {
@@ -118,10 +111,8 @@ export const ops: Op[] = [
 
 export const opByName: Record<string, Op> = Object.fromEntries(ops.map((o) => [o.name, o]))
 
-/** titleOf is the opcode's human name, the opcode itself for one the editor does not know. */
 export const titleOf = (type: string): string => opByName[type]?.title ?? type
 
-/** pinMode is the profile pin mode a node's pin needs (docs/loop.md §Opcodes, "Pin (p0)"). */
 export function pinMode(type: string, params: Params): string {
   if (type === 'AIN' || type === 'T_THRESH') return 'adc'
   if (type === 'DOUT') return 'output'

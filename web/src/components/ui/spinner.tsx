@@ -1,7 +1,6 @@
 import type React from "react";
 import { cn } from "@/lib/utils";
 
-// COSS spinner with lucide's Loader2 path inlined, so the app needs no icon package.
 export function Spinner({
   className,
   ...props

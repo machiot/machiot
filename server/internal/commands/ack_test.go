@@ -91,7 +91,6 @@ func TestAckOnlyFromTheCommandsDevice(t *testing.T) {
 	}
 }
 
-// pinOf returns the stored state of one pin of dev.
 func pinOf(t *testing.T, pool *pgxpool.Pool, org, dev string, p int) pins.Pin {
 	t.Helper()
 	list, err := pins.NewService(pool).List(ctx, org, dev)
@@ -118,14 +117,14 @@ func TestOkAckUpdatesReportedState(t *testing.T) {
 		value         *int
 	}{
 		{"pin.write", `{"p":4,"v":1}`, "", 4, "", new(1)},
-		{"pin.write", `{"p":4,"v":1}`, `{"v":0}`, 4, "", new(0)}, // the device's value wins
+		{"pin.write", `{"p":4,"v":1}`, `{"v":0}`, 4, "", new(0)},
 		{"pin.write", `{"p":7,"v":1}`, `{"v":null}`, 7, "", new(1)},
 		{"pwm.set", `{"p":5,"duty":500}`, "", 5, msg.ModePWM, new(500)},
 		{"pwm.set", `{"p":5,"duty":500}`, `{"v":480}`, 5, msg.ModePWM, new(480)},
 		{"pin.mode", `{"p":6,"m":"input_pullup"}`, "", 6, msg.ModeInputPullup, nil},
 		{"pin.read", `{"p":34}`, `{"v":2048}`, 34, "", new(2048)},
-		{"pin.write", `{"p":8,"v":1}`, `{"v":5}`, 8, "", new(1)},               // out of range: the command's value
-		{"pwm.set", `{"p":9,"duty":500}`, `{"v":99999}`, 9, msg.ModePWM, new(500)}, // out of range: the command's duty
+		{"pin.write", `{"p":8,"v":1}`, `{"v":5}`, 8, "", new(1)},
+		{"pwm.set", `{"p":9,"duty":500}`, `{"v":99999}`, 9, msg.ModePWM, new(500)},
 	} {
 		c := mustCreate(t, s, org, dev, tc.name, tc.args)
 		if _, err := s.Ack(ctx, org, dev, ack(c.ID, msg.StatusOK, "", tc.d)); err != nil {
@@ -185,7 +184,6 @@ func TestOtherAcksLeaveReportedState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// pin.write no longer creates a desired row, so no row at all is also fine.
 	list, err := pins.NewService(pool).List(ctx, org, dev)
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +210,6 @@ func TestRefusedAckRollsBackDesiredState(t *testing.T) {
 		return c
 	}
 
-	// Pin 4 is reported as output 1; a write of 0 is rejected.
 	acked("pin.mode", `{"p":4,"m":"output"}`, msg.StatusOK)
 	acked("pin.write", `{"p":4,"v":1}`, msg.StatusOK)
 	acked("pin.write", `{"p":4,"v":0}`, msg.StatusRejected)
@@ -220,14 +217,12 @@ func TestRefusedAckRollsBackDesiredState(t *testing.T) {
 		t.Fatalf("after a rejected write: desired %q %v, pending %v; want output 1, settled", p.Mode, p.Value, p.Pending())
 	}
 
-	// Pin 5 is reported as pwm with no duty; a failed pwm.set leaves no duty desired.
 	acked("pin.mode", `{"p":5,"m":"pwm"}`, msg.StatusOK)
 	acked("pwm.set", `{"p":5,"duty":500}`, msg.StatusError)
 	if p := pinOf(t, pool, org, dev, 5); p.Mode != msg.ModePWM || p.Value != nil || p.Pending() {
 		t.Fatalf("after a failed pwm.set: desired %q %v, pending %v; want pwm, no value, settled", p.Mode, p.Value, p.Pending())
 	}
 
-	// The refusal of an older command does not undo a newer one.
 	old := mustCreate(t, s, org, dev, "pin.write", `{"p":4,"v":0}`)
 	acked("pin.mode", `{"p":4,"m":"pwm"}`, msg.StatusOK)
 	mustCreate(t, s, org, dev, "pwm.set", `{"p":4,"duty":300}`)
@@ -238,14 +233,12 @@ func TestRefusedAckRollsBackDesiredState(t *testing.T) {
 		t.Fatalf("a newer command was undone: desired %q %v, want pwm 300", p.Mode, p.Value)
 	}
 
-	// Expiry keeps the desired state: the device converges on reconnect.
 	acked("pin.mode", `{"p":7,"m":"output"}`, msg.StatusOK)
 	acked("pin.write", `{"p":7,"v":1}`, msg.StatusExpired)
 	if p := pinOf(t, pool, org, dev, 7); p.Mode != msg.ModeOutput || !sameInt(p.Value, new(1)) || !p.Pending() {
 		t.Fatalf("after expiry: desired %q %v, pending %v; want output 1, still pending", p.Mode, p.Value, p.Pending())
 	}
 
-	// A refused mode change takes its fail-safe value with it.
 	acked("pin.mode", `{"p":6,"m":"input"}`, msg.StatusOK)
 	acked("pin.mode", `{"p":6,"m":"output","fs":1}`, msg.StatusRejected)
 	if p := pinOf(t, pool, org, dev, 6); p.Mode != msg.ModeInput || p.FailSafe != nil {

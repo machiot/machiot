@@ -19,8 +19,6 @@ import (
 
 const authPW = "correct horse battery staple"
 
-// TestAuthRoutes signs in, reads /me, is refused without the CSRF token,
-// and signs out, all through the router that machiotd serve uses.
 func TestAuthRoutes(t *testing.T) {
 	cfg := serveConfig(t)
 	cfg.Auth.SessionTTL = time.Hour
@@ -98,8 +96,6 @@ func TestAuthRoutes(t *testing.T) {
 	}
 }
 
-// TestTokenRoutes creates, lists and revokes a token through the router
-// that machiotd serve uses, and checks that a token cannot reach token routes.
 func TestTokenRoutes(t *testing.T) {
 	cfg := serveConfig(t)
 	cfg.Auth.SessionTTL = time.Hour
@@ -155,7 +151,6 @@ func TestTokenRoutes(t *testing.T) {
 	if st, m := do(c, "GET", "/api/v1/tokens", "", "", ""); st != http.StatusOK || len(m["tokens"].([]any)) != 1 {
 		t.Fatalf("list: %d %v", st, m)
 	}
-	// A token cannot manage tokens: these routes are cookie-only.
 	if st, _ := do(http.DefaultClient, "GET", "/api/v1/tokens", "", "Bearer "+secret, ""); st != http.StatusUnauthorized {
 		t.Fatalf("list with a token: %d, want 401", st)
 	}
@@ -167,7 +162,6 @@ func TestTokenRoutes(t *testing.T) {
 	}
 }
 
-// TestLoginLimit runs into the per-IP sign-in limit through the real router.
 func TestLoginLimit(t *testing.T) {
 	cfg := serveConfig(t)
 	cfg.Auth.SessionTTL = time.Hour
@@ -199,16 +193,12 @@ func TestLoginLimit(t *testing.T) {
 			t.Fatalf("attempt %d: %d, want %d", i+1, res.StatusCode, want)
 		}
 	}
-	// Right or wrong, every attempt counts: the fourth is refused.
 	res := login(authPW)
 	if res.StatusCode != http.StatusTooManyRequests || res.Header.Get("Retry-After") != "20" {
 		t.Fatalf("fourth attempt: %d Retry-After %q, want 429 and 20", res.StatusCode, res.Header.Get("Retry-After"))
 	}
 }
 
-// TestTwoFactorRoutes checks that the 2FA routes are mounted behind the
-// session and CSRF check. The full flow, with a fixed clock, is in package
-// users; here every answer is deterministic.
 func TestTwoFactorRoutes(t *testing.T) {
 	cfg := serveConfig(t)
 	cfg.Auth.SessionTTL = time.Hour
@@ -258,7 +248,6 @@ func TestTwoFactorRoutes(t *testing.T) {
 	if st, m := do("/api/v1/auth/2fa/setup", csrf, `{"password":"`+authPW+`"}`); st != http.StatusOK || !strings.HasPrefix(m["otpauth_url"].(string), "otpauth://totp/") {
 		t.Fatalf("setup: %d %v", st, m)
 	}
-	// "abcdef" is never a valid code: codes are six digits.
 	if st, m := do("/api/v1/auth/2fa/enable", csrf, `{"code":"abcdef"}`); st != http.StatusBadRequest || m["code"] != "invalid_totp" {
 		t.Fatalf("enable: %d %v", st, m)
 	}
@@ -267,8 +256,6 @@ func TestTwoFactorRoutes(t *testing.T) {
 	}
 }
 
-// TestSecurityEvents signs in through the real router, reads the event log
-// as owner and as viewer, then runs into the sign-in limit.
 func TestSecurityEvents(t *testing.T) {
 	cfg := serveConfig(t)
 	cfg.Auth.SessionTTL = time.Hour
@@ -315,13 +302,13 @@ func TestSecurityEvents(t *testing.T) {
 	}
 
 	oc, vc := client(), client()
-	if st := login(oc, "owner@example.com", authPW+"x"); st != http.StatusUnauthorized { // attempt 1
+	if st := login(oc, "owner@example.com", authPW+"x"); st != http.StatusUnauthorized {
 		t.Fatalf("wrong password: %d", st)
 	}
-	if st := login(oc, "owner@example.com", authPW); st != http.StatusOK { // 2
+	if st := login(oc, "owner@example.com", authPW); st != http.StatusOK {
 		t.Fatalf("owner login: %d", st)
 	}
-	st, m := do(oc, "GET", "/api/v1/security-events?limit=3", "") // the two login events, then the viewer's user_added
+	st, m := do(oc, "GET", "/api/v1/security-events?limit=3", "")
 	if st != http.StatusOK {
 		t.Fatalf("list: %d %v", st, m)
 	}
@@ -343,14 +330,14 @@ func TestSecurityEvents(t *testing.T) {
 		t.Fatalf("bad limit: %d, want 400", st)
 	}
 
-	if st := login(vc, "viewer@example.com", authPW); st != http.StatusOK { // 3
+	if st := login(vc, "viewer@example.com", authPW); st != http.StatusOK {
 		t.Fatalf("viewer login: %d", st)
 	}
 	if st, _ := do(vc, "GET", "/api/v1/security-events", ""); st != http.StatusForbidden {
 		t.Fatalf("viewer list: %d, want 403", st)
 	}
-	login(vc, "viewer@example.com", authPW+"x")                                          // 4
-	if st := login(vc, "viewer@example.com", authPW); st != http.StatusTooManyRequests { // 5
+	login(vc, "viewer@example.com", authPW+"x")
+	if st := login(vc, "viewer@example.com", authPW); st != http.StatusTooManyRequests {
 		t.Fatalf("fifth attempt in a minute: %d, want 429", st)
 	}
 }

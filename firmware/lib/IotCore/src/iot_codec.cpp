@@ -10,7 +10,6 @@ using namespace ArduinoJson;
 namespace iot {
 namespace {
 
-// Checks the protocol §2 header fields of root and copies them into out.
 bool readHeader(JsonObjectConst root, Envelope& out) {
     IOT_ASSERT(!root.isNull());
     const JsonVariantConst id = root["id"];
@@ -30,7 +29,7 @@ bool readHeader(JsonObjectConst root, Envelope& out) {
     }
     const int32_t version = root["v"].as<int32_t>();
     const uint32_t seq = root["seq"].as<uint32_t>();
-    if (version < 1 || seq < 1) {  // parity with the server codec (json_codec.go)
+    if (version < 1 || seq < 1) {
         return false;
     }
     memcpy(out.id, idStr.c_str(), kIdLen);
@@ -44,7 +43,6 @@ bool readHeader(JsonObjectConst root, Envelope& out) {
     return true;
 }
 
-// d.v by the ack's value kind; a group list unpacks packGroup's 3-bit entries.
 void putValue(JsonObject d, const Ack& ack) {
     IOT_ASSERT(ack.hasValue);
     if (ack.kind == AckValue::Int) {
@@ -68,7 +66,7 @@ void putValue(JsonObject d, const Ack& ack) {
     IOT_ASSERT(bits == 0U);
 }
 
-}  // namespace
+}
 
 const char* toString(DecodeStatus s) {
     switch (s) {
@@ -88,7 +86,6 @@ DecodeStatus Codec::decode(const char* data, size_t len, Envelope& out) {
     if (len > kMaxEnvelopeBytes) {
         return DecodeStatus::TooLarge;
     }
-    // The default nesting limit (10) bounds the parser's recursion (deviation D-007).
     const DeserializationError err = deserializeJson(doc_, data, len);
     if (err == DeserializationError::NoMemory) {
         return DecodeStatus::TooLarge;
@@ -108,7 +105,7 @@ Result Codec::encodeAck(const OutHeader& h, const char* ref, const Ack& ack, cha
                         size_t& written) {
     IOT_ASSERT(out != nullptr && h.id != nullptr && ref != nullptr);
     const bool needsReason = ack.status == AckStatus::Rejected || ack.status == AckStatus::Error;
-    IOT_ASSERT(needsReason == (ack.reason != AckReason::None));  // protocol §3.8
+    IOT_ASSERT(needsReason == (ack.reason != AckReason::None));
     written = 0;
     if (out == nullptr || h.id == nullptr || ref == nullptr) {
         return Result::Invalid;
@@ -128,7 +125,7 @@ Result Codec::encodeAck(const OutHeader& h, const char* ref, const Ack& ack, cha
     if (ack.hasValue) {
         putValue(b["d"].to<JsonObject>(), ack);
     } else if (ack.detailText() != nullptr) {
-        b["d"] = serialized(ack.detailText());  // the Device wrote it as JSON
+        b["d"] = serialized(ack.detailText());
     }
     const size_t n = measureJson(doc_);
     if (doc_.overflowed() || n >= cap || n > kMaxEnvelopeBytes) {
@@ -139,4 +136,4 @@ Result Codec::encodeAck(const OutHeader& h, const char* ref, const Ack& ack, cha
     return Result::Ok;
 }
 
-}  // namespace iot
+}

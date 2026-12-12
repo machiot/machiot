@@ -18,7 +18,6 @@ var update = flag.Bool("update", false, "rewrite generated test files")
 
 var none = [3]uint8{Unused, Unused, Unused}
 
-// An example: an analog level over a setpoint, delayed, drives a pump.
 func tank() Program {
 	return Program{
 		Nodes: []Node{
@@ -80,7 +79,6 @@ func TestGenerateGolden(t *testing.T) {
 	}
 }
 
-// The id lands in kMeta even when a label holds the hole's text, and the label is kept.
 func TestIDLandsOnlyInKMeta(t *testing.T) {
 	p := tank()
 	p.Labels = []string{"0x00000000"}
@@ -96,7 +94,6 @@ func TestIDLandsOnlyInKMeta(t *testing.T) {
 	}
 }
 
-// A '?' in a label is escaped, so no trigraph (??/ would splice the comment) can form.
 func TestLabelIsTrigraphSafe(t *testing.T) {
 	p := tank()
 	p.Labels = []string{"??/", "é??=", "a\\??/", "tail ??/"}
@@ -132,7 +129,6 @@ func TestGenerateRejects(t *testing.T) {
 	}
 }
 
-// An emit's name goes into the source unescaped, so only an emit may have one, and only a valid one.
 func TestGenerateNames(t *testing.T) {
 	emit := []Node{{Op: OpConst, In: none}, {Op: OpEmitTelem, In: [3]uint8{0, Unused, Unused}}}
 	src, _, err := Generate(Program{Nodes: emit, Names: []string{"", "tank_level"}, Namespace: "iot::loop::gen"})
@@ -207,7 +203,6 @@ func TestGenerateI2CDisp(t *testing.T) {
 	}
 }
 
-// A tune or a relabel keeps the id: the device needs loop.tune, not a build.
 func TestIDIgnoresTunablesAndLabels(t *testing.T) {
 	_, id, err := Generate(tank())
 	if err != nil {
@@ -227,7 +222,7 @@ func TestIDIgnoresTunablesAndLabels(t *testing.T) {
 	if id2 != id {
 		t.Errorf("tuned id %08x, want %08x", id2, id)
 	}
-	p.Nodes[len(p.Nodes)-1].In[0] = 0 // rewire: a build
+	p.Nodes[len(p.Nodes)-1].In[0] = 0
 	if _, id3, _ := Generate(p); id3 == id {
 		t.Error("a rewire kept the id")
 	}

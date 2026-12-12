@@ -1,4 +1,3 @@
-// Command machiotd is the Machiot server.
 package main
 
 import (
@@ -11,12 +10,11 @@ import (
 )
 
 func main() {
-	// Ctrl+C or SIGTERM ends every command's context: serve shuts down
-	// gracefully, other commands cancel their database work.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := cli.NewRoot().ExecuteContext(ctx)
+	var desktop cli.Desktop
+	err := cli.NewRoot(&desktop).ExecuteContext(ctx)
 	stop()
-	cli.Close() // stops the --desktop PostgreSQL
+	desktop.Close()
 	if err != nil {
 		os.Exit(1)
 	}

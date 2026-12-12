@@ -8,14 +8,8 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// MaxStatsTasks is how many of a stats message's tasks are stored. The
-// firmware's task table holds 16, so a device cannot fill its key cap with
-// sys.task.* keys.
 const MaxStatsTasks = 16
 
-// IngestStats stores one stats message of deviceID, sent at ts, as sys.*
-// telemetry and publishes it as live.TypeStats. A nil *Service stores
-// nothing.
 func (s *Service) IngestStats(ctx context.Context, orgID, deviceID string, ts time.Time, st msg.Stats) error {
 	if s == nil {
 		return nil
@@ -23,12 +17,11 @@ func (s *Service) IngestStats(ctx context.Context, orgID, deviceID string, ts ti
 	return s.put(ctx, orgID, deviceID, ts, statsValues(st), live.TypeStats)
 }
 
-// statsValues flattens st into sys.* keys (docs/firmware/task-manager.md).
 func statsValues(st msg.Stats) map[string]float64 {
 	v := map[string]float64{}
 	for _, t := range st.Tasks[:min(len(st.Tasks), MaxStatsTasks)] {
 		p := "sys.task." + t.N + "."
-		if t.N == "" || !ValidKey(p+"ovr") { // the longest suffix is 3 characters
+		if t.N == "" || !ValidKey(p+"ovr") {
 			continue
 		}
 		v[p+"c"], v[p+"avg"], v[p+"max"] = float64(t.C), float64(t.Avg), float64(t.Max)
@@ -45,13 +38,13 @@ func statsValues(st msg.Stats) map[string]float64 {
 	}
 	if m := st.Mem; m != nil {
 		v["sys.mem.free"], v["sys.mem.min"], v["sys.mem.blk"] = float64(m.Free), float64(m.Min), float64(m.Blk)
-		if m.Stack > 0 { // ESP32 only; 0 means not sent
+		if m.Stack > 0 {
 			v["sys.mem.stack"] = float64(m.Stack)
 		}
 	}
 	if n := st.Net; n != nil {
 		v["sys.net.rtt"], v["sys.net.clat"], v["sys.net.q"], v["sys.net.rc"] = float64(n.RTT), float64(n.CLat), float64(n.Q), float64(n.RC)
-		if n.RSSI != 0 { // 0 means not sent
+		if n.RSSI != 0 {
 			v["sys.net.rssi"] = float64(n.RSSI)
 		}
 	}

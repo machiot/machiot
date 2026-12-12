@@ -18,15 +18,14 @@ constexpr TypeName kTypeNames[] = {
     {"ack", MsgType::Ack},     {"i2c", MsgType::I2c},
 };
 
-}  // namespace
+}
 
 bool parseMsgType(const char* s, MsgType& out) {
     IOT_ASSERT(s != nullptr);
     if (s == nullptr) {
         return false;
     }
-    for (const TypeName& tn : kTypeNames) {  // bounded: 8 entries
-        // cppcheck-suppress useStlAlgorithm // bounded 8-entry table, find_if would need a lambda
+    for (const TypeName& tn : kTypeNames) {
         if (strcmp(tn.name, s) == 0) {
             out = tn.type;
             return true;
@@ -37,12 +36,11 @@ bool parseMsgType(const char* s, MsgType& out) {
 
 const char* toString(MsgType t) {
     for (const TypeName& tn : kTypeNames) {
-        // cppcheck-suppress useStlAlgorithm // bounded 8-entry table, find_if would need a lambda
         if (tn.type == t) {
             return tn.name;
         }
     }
-    IOT_ASSERT(false);  // every MsgType is in the table
+    IOT_ASSERT(false);
     return "";
 }
 
@@ -82,4 +80,4 @@ const char* toString(AckReason r) {
     return "";
 }
 
-}  // namespace iot
+}

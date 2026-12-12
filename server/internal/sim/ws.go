@@ -11,8 +11,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// startWS connects over the WebSocket binding (protocol §7.2) and keeps
-// reconnecting until Close. It returns once the first connection is up.
 func (s *Sim) startWS() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -51,8 +49,6 @@ func (s *Sim) startWS() error {
 	}
 }
 
-// wsSession runs one connection until it ends. up reports whether it got
-// past the handshake. The first call reports its dial result on first.
 func (s *Sim) wsSession(ctx context.Context, first chan<- error) (up bool, err error) {
 	dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	c, _, err := websocket.Dial(dctx, s.o.URL, &websocket.DialOptions{
@@ -74,7 +70,7 @@ func (s *Sim) wsSession(ctx context.Context, first chan<- error) (up bool, err e
 		wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		if err := c.Write(wctx, websocket.MessageText, b); err != nil {
-			if ctx.Err() != nil { // a dropped link: the write raced its teardown
+			if ctx.Err() != nil {
 				s.log.Debug("send after link dropped", "err", err)
 				return
 			}
@@ -87,7 +83,7 @@ func (s *Sim) wsSession(ctx context.Context, first chan<- error) (up bool, err e
 	s.log.Info("connected", "url", s.o.URL)
 
 	for {
-		_, b, err := c.Read(ctx) // also answers the server's pings
+		_, b, err := c.Read(ctx)
 		if err != nil {
 			return true, err
 		}

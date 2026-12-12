@@ -14,18 +14,13 @@ import (
 	"time"
 )
 
-// ReleasesURL lists the GitHub releases; overridden in tests.
-var ReleasesURL = "https://api.github.com/repos/machiot/machiot/releases?per_page=100" // max page; firmware/v* releases share the list
+var ReleasesURL = "https://api.github.com/repos/machiot/machiot/releases?per_page=100"
 
 const (
-	// maxReleaseResponse bounds the GitHub API JSON payload.
-	maxReleaseResponse = 4 << 20
-	// installerGraceWindow avoids picking a GoReleaser zip during the brief CI
-	// window right after release creation before installers.yml uploads .exe/.pkg.
+	maxReleaseResponse   = 4 << 20
 	installerGraceWindow = 15 * time.Minute
 )
 
-// AssetKind describes whether the selected download is a native OS installer or a binary archive.
 type AssetKind string
 
 const (
@@ -33,15 +28,13 @@ const (
 	AssetArchive   AssetKind = "archive"
 )
 
-// Asset is one downloadable file on a GitHub release.
 type Asset struct {
 	Name   string `json:"name"`
 	URL    string `json:"browser_download_url"`
 	Size   int64  `json:"size"`
-	Digest string `json:"digest"` // GitHub API: "sha256:<hex>" when present
+	Digest string `json:"digest"`
 }
 
-// Release is a parsed server release from GitHub.
 type Release struct {
 	Version     string
 	Tag         string
@@ -63,14 +56,12 @@ type githubRelease struct {
 	Assets      []Asset   `json:"assets"`
 }
 
-// Platform describes the target OS, arch, and optional Linux package manager.
 type Platform struct {
 	GOOS   string
 	GOARCH string
-	Linux  string // "deb", "rpm", or ""
+	Linux  string
 }
 
-// CurrentPlatform detects the running OS, architecture, and Linux package preference.
 func CurrentPlatform() Platform {
 	p := Platform{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}
 	if runtime.GOOS == "linux" {
@@ -95,8 +86,6 @@ func detectLinuxPkg() string {
 	return ""
 }
 
-// FetchLatestRelease queries GitHub releases and returns the highest stable
-// server release (vX.Y.Z) that has an asset for plat.
 func FetchLatestRelease(ctx context.Context, client *http.Client, plat Platform, now time.Time) (*Release, error) {
 	if client == nil {
 		client = http.DefaultClient
@@ -132,7 +121,7 @@ func FetchLatestRelease(ctx context.Context, client *http.Client, plat Platform,
 			continue
 		}
 		if !strings.HasPrefix(raw.Tag, "v") {
-			continue // skips firmware/v* and non-release tags
+			continue
 		}
 		ver := strings.TrimPrefix(raw.Tag, "v")
 		sv, ok := ParseVersion(ver)
@@ -181,7 +170,6 @@ func selectAsset(assets []Asset, ver string, plat Platform, publishedAt, now tim
 	var installers, archives []string
 	switch plat.GOOS {
 	case "windows":
-		// machiot.iss builds an x64-compatible installer that also runs on Windows ARM64.
 		installers = []string{fmt.Sprintf("machiot-%s-windows-setup.exe", ver)}
 		archives = []string{fmt.Sprintf("machiot_%s_windows_%s.zip", ver, plat.GOARCH)}
 	case "darwin":
@@ -209,8 +197,6 @@ func selectAsset(assets []Asset, ver string, plat Platform, publishedAt, now tim
 			return a, AssetInstaller, true
 		}
 	}
-	// On Windows and macOS, installers.yml uploads the setup right after GoReleaser.
-	// Hold off falling back to the archive while the release is brand new.
 	if (plat.GOOS == "windows" || plat.GOOS == "darwin") && !publishedAt.IsZero() && now.Sub(publishedAt) < installerGraceWindow {
 		return Asset{}, "", false
 	}

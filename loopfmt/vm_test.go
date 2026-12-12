@@ -37,8 +37,6 @@ func TestSetRemoteRange(t *testing.T) {
 	}
 }
 
-// TestEveryOpHasACase runs each opcode after a source node and checks that
-// Scan does not panic. Behaviour is checked by the scan vectors.
 func TestEveryOpHasACase(t *testing.T) {
 	for _, o := range Ops {
 		src := Node{Op: OpConst, In: none}

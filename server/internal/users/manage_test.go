@@ -73,7 +73,6 @@ func TestManageUsers(t *testing.T) {
 		t.Fatalf("after transfer: %v", roles)
 	}
 
-	// The session still says admin, but the rules read the row: now owner.
 	if err := s.Delete(ctx, as(admin), owner.ID); err != nil {
 		t.Fatalf("new owner deletes the old one: %v", err)
 	}

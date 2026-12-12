@@ -10,9 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// handler executes one command. It returns result data, or a non-empty
-// reason. nack and bus_error mean it ran and failed (an error ack carrying the
-// data); any other reason rejects, and then it must not have changed state.
 type handler func(d *Device, a json.RawMessage) (json.RawMessage, msg.Reason)
 
 var handlers = map[string]handler{
@@ -34,7 +31,6 @@ var handlers = map[string]handler{
 	"loop.tune":  cmdLoopTune,
 }
 
-// intKeys are integer configuration keys with fixed bounds (protocol §5.2).
 var intKeys = map[string][2]int{
 	"inputs.debounce":       {0, 500},
 	"events.max_rate":       {1, 50},
@@ -43,7 +39,6 @@ var intKeys = map[string][2]int{
 
 var metricGroups = map[string]bool{"task": true, "loop": true, "mem": true, "net": true, "health": true}
 
-// args decodes command arguments. Keys are case-sensitive (protocol §2).
 func args[T any](raw json.RawMessage) (T, bool) {
 	var v T
 	if len(raw) == 0 {
@@ -52,7 +47,6 @@ func args[T any](raw json.RawMessage) (T, bool) {
 	return v, msg.StrictUnmarshal(raw, &v) == nil
 }
 
-// pinFor returns the profile pin, or the reason it cannot be used at all.
 func (d *Device) pinFor(p *int) (profiles.Pin, msg.Reason) {
 	if p == nil {
 		return profiles.Pin{}, msg.ReasonInvalid
@@ -209,7 +203,6 @@ func cmdConfigSet(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) 
 	return out, ""
 }
 
-// checkConfig validates a key/value pair against protocol §5.2 and the profile.
 func (d *Device) checkConfig(k string, v json.RawMessage) msg.Reason {
 	if strings.HasPrefix(k, "taskman.") && !d.prof.HasCap("taskman") {
 		return msg.ReasonUnsupported
@@ -295,6 +288,4 @@ func isSHA256(s string) bool {
 	return len(s) == 64 && err == nil
 }
 
-// cmdNoop acknowledges commands whose effect the model does not simulate
-// (reboot is simulated by machiotsim; ping only measures round-trip time).
 func cmdNoop(*Device, json.RawMessage) (json.RawMessage, msg.Reason) { return nil, "" }

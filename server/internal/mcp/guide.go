@@ -6,7 +6,6 @@ import (
 	"github.com/machiot/machiot"
 )
 
-// guidePreface comes before the sections cut from docs/loop.md.
 const guidePreface = "# Writing a Machiot loop\n\n" +
 	"A loop is a graph of nodes compiled by the server and run on the device every scan, online or offline. " +
 	"Send it as {nodes, wires} to check_loop, fix every error it lists, then save_loop and deploy_device with loop true. " +
@@ -28,15 +27,12 @@ const guidePreface = "# Writing a Machiot loop\n\n" +
 	"(timer times, constants, CLAMP/MAP/HYST bounds, PARAM defaults and ranges, I2C_RD periods) or labels " +
 	"also needs no redeploy: the server tunes the running loop (docs/loop.md, Tuning).\n\n"
 
-// loopGuideText is the preface plus docs/loop.md's Opcodes and Graph sections.
 func loopGuideText() string {
-	doc := strings.ReplaceAll(machiot.LoopDoc, "\r\n", "\n") // a Windows checkout has CRLF
+	doc := strings.ReplaceAll(machiot.LoopDoc, "\r\n", "\n")
 	return guidePreface + section(doc, "### Opcodes", "### Validation") + "\n" +
 		section(doc, "## Graph", "## How a loop reaches a device")
 }
 
-// section returns doc from the line starting with from up to the line
-// starting with to, or "" if from is missing.
 func section(doc, from, to string) string {
 	i := strings.Index(doc, "\n"+from+"\n")
 	if i < 0 {

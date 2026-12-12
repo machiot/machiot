@@ -22,7 +22,7 @@ PROFILES = ROOT / "profiles"
 WORKFLOW = ROOT / ".github" / "workflows" / "firmware.yml"
 CONFIG_H = FW / "lib" / "IotCore" / "include" / "iot_config.h"
 TAG_PREFIX = "firmware/v"
-MAX_VER = 31  # kMaxVer in iot_config.h
+MAX_VER = 31
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?")
 
 
@@ -106,9 +106,6 @@ def build(version, out, rows, fw=FW, run=subprocess.run):
     """Builds every env with the version stamped in, copies the images to out/ and lists the OTA ones."""
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    # The whole flag is single-quoted so PlatformIO keeps the inner quotes: kFw becomes the string "<version>".
-    # IOT_OTA_BUILD_PUBKEY="" keeps the build key out: a release image carries the release key alone,
-    # even when this maintainer has certs/ota.build.pub.pem locally.
     env = dict(os.environ, PLATFORMIO_BUILD_FLAGS="'-DIOT_FW_VERSION=\"%s\"'" % version, IOT_OTA_BUILD_PUBKEY="")
     to_sign = []
     for r in rows:
@@ -117,7 +114,6 @@ def build(version, out, rows, fw=FW, run=subprocess.run):
         if version.encode() + b"\0" not in image.read_bytes():
             raise SystemExit("release: %s does not contain the version %r; kFw was not stamped" % (image, version))
         shutil.copyfile(image, out / asset(version, r["env"]))
-        # ESP32 builds write factory.bin (scripts/factory_image.py); elsewhere the app image starts at 0.
         factory = image.with_name("factory.bin")
         shutil.copyfile(factory if factory.is_file() else image, out / factory_asset(version, r["env"]))
         if r["ota"]:
@@ -180,7 +176,6 @@ def stage(version, out, lib=FW / "lib" / "IotCore", license_file=FW / "LICENSE",
     manifest["version"] = version
     ard = out / "arduino" / manifest["name"]
     (ard / "src").mkdir(parents=True)
-    # Arduino builds put only src/ on the include path, so include/ and src/ are flattened into it.
     for f in sorted((lib / "include").iterdir()) + sorted((lib / "src").iterdir()):
         dest = ard / "src" / f.name
         if not f.is_file() or dest.exists():

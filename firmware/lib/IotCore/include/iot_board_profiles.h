@@ -81,7 +81,7 @@ inline constexpr I2cPins kEsp8266NodemcuI2cPins[] = {
     {4, 5},
 };
 inline constexpr uint32_t kEsp8266NodemcuI2cHz[] = {100000U, 400000U};
-inline constexpr BoardProfile kEsp8266Nodemcu = {"esp8266-nodemcu", 0x7F, 1023U, 100U, 40000U, 2048U, kEsp8266NodemcuPins, 18U, kEsp8266NodemcuTasks, 4U, kEsp8266NodemcuI2cPins, 1U, kEsp8266NodemcuI2cHz, 2U, 128U};
+inline constexpr BoardProfile kEsp8266Nodemcu = {"esp8266-nodemcu", 0x7F, 1023U, 100U, 40000U, 1024U, kEsp8266NodemcuPins, 18U, kEsp8266NodemcuTasks, 4U, kEsp8266NodemcuI2cPins, 1U, kEsp8266NodemcuI2cHz, 2U, 128U};
 
 inline constexpr const BoardProfile* kAllProfiles[] = {&kEsp32Devkit, &kEsp8266Nodemcu};
 

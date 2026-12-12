@@ -67,7 +67,6 @@ void testEncodeState() {
     TEST_ASSERT_TRUE(iot::encodeState(kHeader, dev, out, 100, n) == Result::NoSpace);
 }
 
-// out[0..n) ends with tail.
 void checkTail(const char* tail, const char* out, size_t n) {
     const size_t t = strlen(tail);
     TEST_ASSERT_TRUE_MESSAGE(n >= t, tail);
@@ -86,7 +85,7 @@ void testEncodeStateI2c() {
     testsupport::FakeI2c bus;
     iot::Device dev(esp32(), hw.hal(), bus.hal());
     TEST_ASSERT_TRUE(iot::encodeState(kHeader, dev, out, sizeof out, n) == Result::Ok);
-    TEST_ASSERT_TRUE(std::string(out, n).find("\"i2c\"") == std::string::npos);  // bus off: no entry
+    TEST_ASSERT_TRUE(std::string(out, n).find("\"i2c\"") == std::string::npos);
     checkTail(R"("taskman.overrun_alert":5}}})", out, n);
 
     TEST_ASSERT_TRUE(dev.applyDesiredI2c(want["ok"]) == iot::AckReason::None);
@@ -98,7 +97,7 @@ void testEncodeStateI2c() {
     checkTail(R"(},"i2c":{"sda":21,"scl":22,"hz":1000000,"err":"invalid"}}})", out, n);
 
     testsupport::FakePins hw2;
-    iot::Device noBus(esp32(), hw2.hal());  // no I2cHal
+    iot::Device noBus(esp32(), hw2.hal());
     TEST_ASSERT_TRUE(noBus.applyDesiredI2c(want["ok"]) == iot::AckReason::Unsupported);
     TEST_ASSERT_TRUE(iot::encodeState(kHeader, noBus, out, sizeof out, n) == Result::Ok);
     checkTail(R"(},"i2c":{"sda":21,"scl":22,"hz":400000,"err":"unsupported"}}})", out, n);
@@ -123,7 +122,7 @@ void testEncodeStats() {
     iot::Scheduler s(esp32());
     TEST_ASSERT_TRUE(s.addTask("sample_inputs", 10, 500, noop, nullptr) == Result::Ok);
     s.freeze();
-    s.tick(0);  // no clock: one run, every time 0
+    s.tick(0);
     iot::StatsInfo st{};
     st.loop = iot::LoopReport{80, 950, 4200, 23};
     st.mem = iot::MemReport{31840, 28012, 20480, 1460};
@@ -143,13 +142,13 @@ void testEncodeStats() {
               R"("health":{"up":3600,"reset":"power_on","wdn":0,"asr":0}}})",
               out, n);
 
-    st.rssi = 0;  // not on Wi-Fi: left out
+    st.rssi = 0;
     TEST_ASSERT_TRUE(iot::encodeStats(kHeader, s, st, 1U << 3, out, sizeof out, n) == Result::Ok);
     checkText(R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","t":"stats","ts":1731052800,"seq":7,"b":{)"
               R"("net":{"rtt":0,"clat":12,"q":0,"rc":1}}})",
               out, n);
 
-    st.mem.stack = 0;  // not measured (ESP8266): left out
+    st.mem.stack = 0;
     TEST_ASSERT_TRUE(iot::encodeStats(kHeader, s, st, 1U << 2, out, sizeof out, n) == Result::Ok);
     checkText(R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","t":"stats","ts":1731052800,"seq":7,"b":{)"
               R"("mem":{"free":31840,"min":28012,"blk":20480}}})",
@@ -188,7 +187,6 @@ void testEncodeTelem() {
     TEST_ASSERT_TRUE(iot::encodeTelem(kHeader, r, 1, out, 60, n) == Result::NoSpace);
 }
 
-// {"j":72,"t":T,"r":["7FF0"]}: 39 bytes for a 13-digit t, 30 for a 4-digit one.
 iot::I2cSample reading(int64_t t) {
     iot::I2cSample s{};
     s.j = 72;
@@ -203,13 +201,13 @@ iot::I2cSample reading(int64_t t) {
 void testEncodeI2c() {
     iot::I2cSample s[3] = {reading(1795430400000), {}, {}};
     s[0].n = 3;
-    s[0].ends = 0x6;  // two read ops: 2 bytes, then 1
+    s[0].ends = 0x6;
     s[0].data[2] = 0x12;
     s[1].j = 73;
     s[1].t = 1795430400500;
     s[1].e = iot::AckReason::Nack;
     s[2].j = 5;
-    s[2].t = 1795430401000;  // a job with no read ops
+    s[2].t = 1795430401000;
     char out[512];
     size_t n = 0;
     TEST_ASSERT_TRUE(iot::encodeI2c(kHeader, s, 3, out, sizeof out, n) == Result::Ok);
@@ -225,7 +223,7 @@ void testEncodeI2c() {
 }
 
 struct Flushes {
-    bool ok = true;  // what the flush returns: false keeps the samples
+    bool ok = true;
     std::vector<uint8_t> sizes;
     std::vector<int64_t> firstT;
 };
@@ -242,22 +240,21 @@ void testI2cBatch() {
     b.add(reading(1000), record, &f);
     b.flushIfOld(1999, record, &f);
     TEST_ASSERT_EQUAL_size_t(0, f.sizes.size());
-    b.flushIfOld(2000, record, &f);  // the oldest is 1 s old
+    b.flushIfOld(2000, record, &f);
     TEST_ASSERT_EQUAL_size_t(1, f.sizes.size());
     TEST_ASSERT_EQUAL_UINT8(0, b.size());
     for (int64_t t = 0; t < 16; ++t) b.add(reading(3000 + t), record, &f);
-    TEST_ASSERT_EQUAL_size_t(2, f.sizes.size());  // sent at the 16th
+    TEST_ASSERT_EQUAL_size_t(2, f.sizes.size());
     TEST_ASSERT_EQUAL_UINT8(16, f.sizes[1]);
     TEST_ASSERT_EQUAL_UINT8(0, b.size());
 
-    // 30-byte samples: a body of 3 is 8 + 90 + 2 = 100 bytes, which with the 128 overhead fits 228 exactly.
     iot::I2cBatch small(228);
     for (int64_t t = 1000; t < 1004; ++t) small.add(reading(t), record, &f);
-    TEST_ASSERT_EQUAL_size_t(3, f.sizes.size());  // the 4th would not fit: the first 3 went before it
+    TEST_ASSERT_EQUAL_size_t(3, f.sizes.size());
     TEST_ASSERT_EQUAL_UINT8(3, f.sizes[2]);
     TEST_ASSERT_EQUAL_UINT8(1, small.size());
 
-    f.ok = false;  // the link refuses: the samples stay, and the oldest goes when the buffer is full
+    f.ok = false;
     iot::I2cBatch keep(4096);
     for (int64_t t = 0; t < 17; ++t) keep.add(reading(t), record, &f);
     TEST_ASSERT_EQUAL_UINT8(16, keep.size());
@@ -265,13 +262,13 @@ void testI2cBatch() {
     keep.flushIfOld(5000, record, &f);
     TEST_ASSERT_EQUAL_UINT8(0, keep.size());
     TEST_ASSERT_EQUAL_UINT8(16, f.sizes.back());
-    TEST_ASSERT_TRUE(f.firstT.back() == 1);  // sample 0 was dropped
+    TEST_ASSERT_TRUE(f.firstT.back() == 1);
     keep.add(reading(1), record, &f);
     keep.clear();
     TEST_ASSERT_EQUAL_UINT8(0, keep.size());
 }
 
-}  // namespace
+}
 
 void testEncodeLoopMessages() {
     char out[256];

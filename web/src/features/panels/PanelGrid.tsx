@@ -8,18 +8,17 @@ import { specs } from './widgets/registry'
 import { widgets as components } from './widgets'
 
 export type GridItem = { i: string; x: number; y: number; w: number; h: number }
-const ROW = 64 // px per grid row
+const ROW = 64
 
-/** PanelGrid lays widgets out on the 12-column grid; on phones, one column in saved order, view only. */
 export function PanelGrid({ items, editing, onLayout, render, view }: {
   items: PanelWidget[]
   editing: boolean
   onLayout?: (l: GridItem[]) => void
-  render?: (w: PanelWidget, body: React.ReactElement) => React.ReactElement // edit-mode chrome (Task 11)
-  view?: (w: PanelWidget) => React.ReactElement // replaces the widget component (the public page)
+  render?: (w: PanelWidget, body: React.ReactElement) => React.ReactElement
+  view?: (w: PanelWidget) => React.ReactElement
 }) {
   const mobile = useIsMobile()
-  items = items.filter((w) => components[w.type]) // a type from a newer server has no component here
+  items = items.filter((w) => components[w.type])
   const { width, containerRef, mounted } = useContainerWidth()
   const body = (w: PanelWidget) => {
     const C = components[w.type]

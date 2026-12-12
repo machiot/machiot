@@ -14,8 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// httpClient bounds each request: a poll waits at most 30 s on the server.
-// The idle pool is sized for a fleet of devices sharing one server.
 var httpClient = &http.Client{Timeout: 45 * time.Second, Transport: fleetTransport()}
 
 func fleetTransport() *http.Transport {
@@ -24,20 +22,14 @@ func fleetTransport() *http.Transport {
 	return t
 }
 
-// httpLink is the HTTP polling binding (protocol §7.3). Uplinks are queued
-// by pub and posted by one sender; one poller long-polls for downlinks.
 type httpLink struct {
 	s     *Sim
 	ctx   context.Context
 	up    chan []byte
-	need  chan struct{} // poller saw 409: the sender starts a new session
-	hello chan struct{} // closed after the first POST answers
-	first error         // that POST's error, if any
+	need  chan struct{}
+	hello chan struct{}
+	first error
 
-	// gen counts hellos queued by rehello; answered is the gen of the last
-	// POST that succeeded. The poller waits while they differ (a hello is in
-	// flight), and treats a 409 as a lost session only if gen is unchanged
-	// since its poll began: a hello of ours replaced the session otherwise.
 	gen      atomic.Uint64
 	answered atomic.Uint64
 }
@@ -47,8 +39,6 @@ var (
 	errInvalidWait = errors.New("sim: server rejected the poll wait")
 )
 
-// startHTTP posts the hello and then runs the sender and the poller until
-// Close. It returns once the first POST is answered.
 func (s *Sim) startHTTP() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &httpLink{s: s, ctx: ctx, up: make(chan []byte, 256), need: make(chan struct{}, 1), hello: make(chan struct{})}
@@ -79,7 +69,6 @@ func (s *Sim) startHTTP() error {
 	}
 }
 
-// rehello starts a new session: drop what is queued, then send hello first.
 func (l *httpLink) rehello() {
 	l.s.mu.Lock()
 	defer l.s.mu.Unlock()
@@ -120,7 +109,7 @@ func (l *httpLink) send() {
 				return
 			}
 			backoff = min(2*backoff, 30*time.Second)
-			l.rehello() // the batch is lost; start over as a device would after link loss
+			l.rehello()
 		default:
 			backoff = time.Second
 			l.answered.Store(g)
@@ -130,16 +119,16 @@ func (l *httpLink) send() {
 }
 
 func (l *httpLink) poll() {
-	select { // poll only once a session exists
+	select {
 	case <-l.hello:
 	case <-l.ctx.Done():
 		return
 	}
 	backoff := time.Second
-	wait := 30 // seconds; halved while the server's max_wait is smaller
+	wait := 30
 	for l.ctx.Err() == nil {
 		g := l.gen.Load()
-		if l.answered.Load() != g { // a hello is in flight; let it land first
+		if l.answered.Load() != g {
 			l.sleep(10 * time.Millisecond)
 			continue
 		}
@@ -150,8 +139,8 @@ func (l *httpLink) poll() {
 		case errors.Is(err, errInvalidWait) && wait > 1:
 			wait = max(wait/2, 1)
 		case errors.Is(err, errNoSession):
-			if l.gen.Load() == g { // no hello since this poll began: the server closed it
-				select { // the sender owns hello; wake it once, then retry
+			if l.gen.Load() == g {
+				select {
 				case l.need <- struct{}{}:
 				default:
 				}
@@ -168,7 +157,6 @@ func (l *httpLink) poll() {
 	}
 }
 
-// report records the first POST's result for startHTTP. Only the sender calls it.
 func (l *httpLink) report(err error) {
 	select {
 	case <-l.hello:

@@ -5,7 +5,6 @@ import { publicLiveURL, publicPanelKey } from '@/api/publicPanels'
 export type LiveValue = { v: number | null; online: boolean }
 export type LiveValues = Record<string, LiveValue>
 
-/** usePublicLive keeps the visitor's values by ref. A 1008 close means the link changed: refetch the panel, then reconnect. Other closes retry with backoff (the server limits opens per IP). */
 export function usePublicLive(token: string, enabled: boolean): { values: LiveValues; reconnect: () => void } {
   const qc = useQueryClient()
   const [values, setValues] = useState<LiveValues>({})
@@ -24,7 +23,6 @@ export function usePublicLive(token: string, enabled: boolean): { values: LiveVa
           const f = JSON.parse(e.data as string) as { values: LiveValues }
           setValues((prev) => ({ ...prev, ...f.values }))
         } catch {
-          // a bad frame is ignored; the next one carries the values
         }
       }
       ws.onclose = (e) => {

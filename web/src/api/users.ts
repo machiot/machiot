@@ -21,12 +21,10 @@ export async function addUser(body: NewUser): Promise<User> {
   return unwrap(await api.POST('/api/v1/users', { body }))
 }
 
-/** setUserRole with 'owner' transfers ownership: the caller becomes an admin (4c3). */
 export async function setUserRole(id: string, role: Role): Promise<User> {
   return unwrap(await api.PATCH('/api/v1/users/{id}', { params: { path: { id } }, body: { role } }))
 }
 
-/** scopes copies users.Scopes (4b2). A token also needs its user's role for each route. */
 export const scopes = [
   { id: 'devices:read', text: 'read devices, pins, presence and commands' },
   { id: 'devices:write', text: 'add, rename and delete devices (admin)' },
@@ -41,7 +39,6 @@ export const tokensQuery = (orgId: string) =>
     queryFn: async (): Promise<Token[]> => unwrap(await api.GET('/api/v1/tokens')).tokens,
   })
 
-/** createToken's reply is the only place the secret ever appears. */
 export async function createToken(body: NewToken): Promise<{ token: Token; secret: string }> {
   return unwrap(await api.POST('/api/v1/tokens', { body }))
 }

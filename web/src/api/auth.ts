@@ -8,7 +8,6 @@ export type LoginBody = paths['/api/v1/auth/login']['post']['requestBody']['cont
 
 export const meKey = ['auth', 'me'] as const
 
-/** meQuery is the current session, or null when signed out. */
 export const meQuery = queryOptions({
   queryKey: meKey,
   queryFn: async (): Promise<Session | null> => {
@@ -24,7 +23,6 @@ export const meQuery = queryOptions({
   staleTime: Infinity,
 })
 
-/** setupTOTP starts 2FA setup; the key is shown to the user once and never stored here. */
 export async function setupTOTP(password: string): Promise<{ secret: string; otpauth_url: string }> {
   return unwrap(await api.POST('/api/v1/auth/2fa/setup', { body: { password } }))
 }
@@ -37,7 +35,6 @@ export async function disableTOTP(password: string, code: string): Promise<void>
   unwrap(await api.POST('/api/v1/auth/2fa/disable', { body: { password, code } }))
 }
 
-/** changePassword sends the authenticator code too while 2FA is on; empty otherwise. */
 export async function changePassword(current: string, code: string, next: string): Promise<void> {
   unwrap(await api.POST('/api/v1/auth/password', { body: { current, code, new: next } }))
 }

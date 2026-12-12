@@ -32,13 +32,12 @@ import (
 
 var ctx = context.Background()
 
-// fakeBuild is fwbuild: one build id "b1" whose state the test sets.
 type fakeBuild struct {
 	mu    sync.Mutex
 	posts int
 	last  map[string]any
 	state string
-	gone  bool // Status answers 404, as after a fwbuild restart
+	gone  bool
 }
 
 func (f *fakeBuild) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +107,6 @@ func (r rig) sql(t *testing.T, q string, args ...any) {
 	}
 }
 
-// tick runs one Tick and returns the deploy's stage.
 func (r rig) tick(t *testing.T) deploys.Deploy {
 	t.Helper()
 	if err := r.svc.Tick(ctx); err != nil {
@@ -151,7 +149,7 @@ func TestDeployStages(t *testing.T) {
 	if d = r.tick(t); d.Stage != deploys.Verifying {
 		t.Fatalf("after flash: %+v", d)
 	}
-	if d = r.tick(t); d.Stage != deploys.Verifying { // hello has not reported the image yet
+	if d = r.tick(t); d.Stage != deploys.Verifying {
 		t.Fatalf("before hello: %+v", d)
 	}
 	r.sql(t, `UPDATE devices SET fw_version = $2 WHERE id = $1`, r.dev, d.Version)
@@ -159,7 +157,6 @@ func TestDeployStages(t *testing.T) {
 		t.Fatalf("after hello: %+v", d)
 	}
 
-	// Same recipe again: the image is cached and the device already runs it.
 	again, err := r.svc.Start(ctx, r.org, r.dev, standard, false, "user:u")
 	if err != nil || again.Version != d.Version {
 		t.Fatalf("again: %+v %v", again, err)
@@ -179,7 +176,7 @@ func TestDeployFailures(t *testing.T) {
 		if _, err := r.svc.Start(ctx, r.org, r.dev, standard, false, "user:u"); err != nil {
 			t.Fatal(err)
 		}
-		r.tick(t) // building
+		r.tick(t)
 	}
 
 	start()
@@ -201,8 +198,8 @@ func TestDeployFailures(t *testing.T) {
 
 	start()
 	r.fake.set("done")
-	r.tick(t) // signing
-	r.tick(t) // flashing
+	r.tick(t)
+	r.tick(t)
 	r.sql(t, `UPDATE ota_jobs SET status = 'rolled_back', reason = 'trial boot failed' WHERE device_id = $1`, r.dev)
 	if d := r.tick(t); d.Stage != deploys.Failed || d.Error != "failed, still running the previous image: trial boot failed" {
 		t.Fatalf("rollback: %+v", d)
@@ -221,7 +218,7 @@ func TestDeployRefusals(t *testing.T) {
 	if _, err := r.svc.Start(ctx, r.org, r.dev, other, false, "u"); !errors.As(err, &ie) {
 		t.Fatalf("another board: %v", err)
 	}
-	loopRecipe := standard // a loop owns the pins, so the recipe drops them
+	loopRecipe := standard
 	loopRecipe.Features = []string{"telem", "taskman", "i2c"}
 	if _, err := r.svc.Start(ctx, r.org, r.dev, loopRecipe, true, "u"); !errors.Is(err, deploys.ErrNoLoop) {
 		t.Fatalf("loop without a stored graph: %v", err)
@@ -252,10 +249,10 @@ func TestLoopDeploy(t *testing.T) {
 		t.Fatalf("loop_cpp: %.80q", cpp)
 	}
 	r.fake.set("done")
-	r.tick(t) // signing
-	r.tick(t) // flashing
+	r.tick(t)
+	r.tick(t)
 	r.sql(t, `UPDATE ota_jobs SET status = 'succeeded' WHERE device_id = $1`, r.dev)
-	r.tick(t) // verifying
+	r.tick(t)
 	r.sql(t, `UPDATE devices SET fw_version = $2 WHERE id = $1`, r.dev, d.Version)
 	if d = r.tick(t); d.Stage != deploys.Verifying {
 		t.Fatalf("done before hello reported the loop: %+v", d)
@@ -280,9 +277,9 @@ func TestDeployTimeout(t *testing.T) {
 	if _, err := r.svc.Start(ctx, r.org, r.dev, standard, false, "user:u"); err != nil {
 		t.Fatal(err)
 	}
-	r.tick(t) // building
+	r.tick(t)
 	r.fake.set("done")
-	r.tick(t) // signing
+	r.tick(t)
 	d := r.tick(t)
 	if d.Stage != deploys.Flashing {
 		t.Fatalf("before the timeout: %+v", d)
@@ -306,7 +303,6 @@ func TestDeployTimeout(t *testing.T) {
 	}
 }
 
-// The USB flasher's image: the standard recipe with the build key, built once per version.
 func TestFactory(t *testing.T) {
 	fake := &fakeBuild{state: "done"}
 	srv := httptest.NewServer(fake)

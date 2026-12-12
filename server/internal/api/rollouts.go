@@ -12,7 +12,7 @@ import (
 
 type rolloutRequest struct {
 	FirmwareID string   `json:"firmware_id"`
-	Devices    []string `json:"devices"` // empty: every active device of the image's board
+	Devices    []string `json:"devices"`
 }
 
 func createRollout(d Deps) http.Handler {
@@ -53,7 +53,6 @@ func listRollouts(d Deps) http.Handler {
 	})
 }
 
-// rolloutReply answers with a rollout, 404 or 500.
 func rolloutReply(w http.ResponseWriter, d Deps, what string, ro ota.Rollout, err error) {
 	switch {
 	case errors.Is(err, ota.ErrNotFound):
@@ -73,8 +72,6 @@ func getRollout(d Deps) http.Handler {
 }
 
 // ponytail: Jobs returns every job of a rollout in one reply. A rollout to
-// 10,000 devices is a large reply; add before and limit paging like
-// alerts.List when fleets get there.
 func rolloutJobs(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		org, id := session(r).User.OrgID, chi.URLParam(r, "id")

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"github.com/machiot/machiot/server/internal/loops"
 )
 
-// maxGraphBody bounds a loop graph: 64 nodes with labels and layout fit in a fraction of it.
 const maxGraphBody = 256 << 10
 
 type loopJSON struct {
@@ -25,25 +25,26 @@ type loopJSON struct {
 	Params        []loops.Value   `json:"params"`
 	Slots         map[string]int  `json:"slots"`
 	SourceID      string          `json:"source_id"`
-	FirmwareID    *string         `json:"firmware_id"` // null: edited since the last deploy
+	FirmwareID    *string         `json:"firmware_id"`
 	ReportedID    string          `json:"reported_id"`
 	ReportedState string          `json:"reported_state"`
 	ReportedR     string          `json:"reported_r,omitempty"`
 	UpdatedBy     string          `json:"updated_by"`
 	UpdatedAt     time.Time       `json:"updated_at"`
 	Warnings      loops.Errors    `json:"warnings,omitempty"`
-	Inputs        []loops.Input   `json:"inputs"` // pins loop.force can press
+	Inputs        []loops.Input   `json:"inputs"`
 }
 
 func toLoop(l loops.Loop) loopJSON {
 	var g loops.Graph
-	_ = json.Unmarshal(l.Graph, &g) // a stored graph parsed when it was saved
+	if err := json.Unmarshal(l.Graph, &g); err != nil {
+		slog.Error("loop: stored graph does not parse; no inputs listed", "device", l.DeviceID, "err", err)
+	}
 	return loopJSON{Inputs: loops.InputsOf(g), DeviceID: l.DeviceID, Graph: l.Graph, Run: l.Run, Params: l.Params, Slots: l.Slots,
 		SourceID: l.SourceID, FirmwareID: l.FirmwareID, ReportedID: l.ReportedID, ReportedState: l.ReportedState,
 		ReportedR: l.ReportedR, UpdatedBy: l.UpdatedBy, UpdatedAt: l.UpdatedAt, Warnings: l.Warnings}
 }
 
-// loopError answers a loops error: 422 with node errors, 409 feature_absent, 404, 400 or 500.
 func loopError(w http.ResponseWriter, d Deps, err error) {
 	var es loops.Errors
 	switch {
@@ -76,7 +77,6 @@ func getLoop(d Deps) http.Handler {
 	})
 }
 
-// putLoop compiles and deploys; ?dry_run=1 compiles only.
 func putLoop(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var g loops.Graph
@@ -106,7 +106,6 @@ func putLoop(d Deps) http.Handler {
 	})
 }
 
-// setLoopRun answers POST /loop/run and /loop/stop.
 func setLoopRun(d Deps, run bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess := session(r)
@@ -141,7 +140,6 @@ func putLoopParam(d Deps) http.Handler {
 	})
 }
 
-// putLoopInput presses a loop input pin over MQTT (loop.force): {"value": n}, or null to let go.
 func putLoopInput(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

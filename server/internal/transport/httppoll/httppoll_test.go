@@ -35,16 +35,14 @@ func fakeAuth(_ context.Context, id, secret string) (devices.Device, error) {
 	return devices.Device{}, devices.ErrUnauthorized
 }
 
-// fakeGW answers a hello with a hello, as the gateway does, and records
-// everything else.
 type fakeGW struct {
 	sessions chan transport.Session
 	got      chan msg.Envelope
 	gone     chan string
-	offline  chan string // device IDs Disconnect marked offline
+	offline  chan string
 
 	mu     sync.Mutex
-	refuse error // returned by Receive for non-hello envelopes
+	refuse error
 	cur    map[string]transport.Session
 }
 
@@ -74,8 +72,6 @@ func (g *fakeGW) Receive(ctx context.Context, s transport.Session, e msg.Envelop
 	return g.refuse
 }
 
-// Disconnect marks the device offline only while s is still its current
-// session, as the real gateway does.
 func (g *fakeGW) Disconnect(s transport.Session, reason string) {
 	g.mu.Lock()
 	id := s.Device().ID
@@ -131,8 +127,6 @@ func body(t *testing.T, es ...msg.Envelope) string {
 	return string(b)
 }
 
-// do sends one request as dev-1 (or with auth when given) and decodes a
-// 200 reply into envelopes.
 func do(t *testing.T, srv *httptest.Server, method, path, payload string, auth ...string) (int, []msg.Envelope, string) {
 	t.Helper()
 	req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(payload))
@@ -189,7 +183,7 @@ func TestAuthentication(t *testing.T) {
 		{"Device down:x", 503},
 		{"Bearer dev-1:" + testSecret, 401},
 		{"Device dev-1:nope", 401},
-		{"Device dev-1:" + testSecret, 429}, // two failures used the burst
+		{"Device dev-1:" + testSecret, 429},
 	} {
 		if st, _, b := do(t, srv, "POST", "/v1/device/messages", hello, tc.auth); st != tc.want {
 			t.Errorf("%q: %d %s, want %d", tc.auth, st, b, tc.want)
@@ -237,7 +231,6 @@ func TestBatchLimits(t *testing.T) {
 			t.Errorf("%.40q: %d %s, want %s", payload, st, b, want)
 		}
 	}
-	// An element that does not decode is dropped; the next one still counts.
 	good := body(t, envelope(msg.TypeState, 5))
 	if st, _, b := do(t, srv, "POST", "/v1/device/messages", `[{"v":1},`+good[1:]); st != 200 {
 		t.Fatalf("%d %s", st, b)
@@ -354,7 +347,7 @@ func TestLongPollReturnsWhenSent(t *testing.T) {
 	ch := poll(t, srv, "30")
 	time.Sleep(50 * time.Millisecond)
 	cmd := envelope(msg.TypeCmd, 7)
-	cmd.Exp = time.Now().Add(time.Hour).Unix() // a cmd must carry exp
+	cmd.Exp = time.Now().Add(time.Hour).Unix()
 	if err := s.Send(context.Background(), cmd); err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +411,7 @@ func TestIdleSessionTimesOut(t *testing.T) {
 func TestWaitingPollKeepsSessionAlive(t *testing.T) {
 	_, srv, gw := start(t, Options{OfflineAfter: 300 * time.Millisecond})
 	post(t, srv, envelope(msg.TypeHello, 1))
-	if st, _, _ := do(t, srv, "GET", "/v1/device/commands?wait=1", ""); st != 200 { // longer than OfflineAfter
+	if st, _, _ := do(t, srv, "GET", "/v1/device/commands?wait=1", ""); st != 200 {
 		t.Fatalf("poll: %d", st)
 	}
 	select {
@@ -449,7 +442,7 @@ func TestCloseEndsEverySession(t *testing.T) {
 	ch := poll(t, srv, "30")
 	waitFor(t, "poll waiting", func() bool { return busyOf(s, "dev-1") == 1 })
 	s.Close()
-	if len(gw.gone) != 1 { // Close waited for the Disconnect
+	if len(gw.gone) != 1 {
 		t.Fatalf("%d Disconnects when Close returned, want 1", len(gw.gone))
 	}
 	if r := take(t, ch, "poll reply"); r[0] != 503 {
@@ -458,5 +451,5 @@ func TestCloseEndsEverySession(t *testing.T) {
 	if st, _, _ := post(t, srv, envelope(msg.TypeHello, 1)); st != 503 {
 		t.Fatalf("POST after Close: %d, want 503", st)
 	}
-	s.Close() // idempotent
+	s.Close()
 }

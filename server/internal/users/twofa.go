@@ -27,8 +27,6 @@ type totpState struct {
 	last    int64
 }
 
-// withTOTP runs fn with the user's 2FA state, the row locked FOR UPDATE, so
-// concurrent requests with the same code are serialised.
 func (s *Service) withTOTP(ctx context.Context, u User, fn func(pgx.Tx, totpState) error) error {
 	return store.InOrg(ctx, s.pool, u.OrgID, func(tx pgx.Tx) error {
 		var st totpState
@@ -41,13 +39,10 @@ func (s *Service) withTOTP(ctx context.Context, u User, fn func(pgx.Tx, totpStat
 	})
 }
 
-// totpLimited reports whether the account has used up its wrong-code budget.
-// It is false when TOTPFails is nil.
 func (s *Service) totpLimited(userID string) bool {
 	return s.TOTPFails != nil && s.TOTPFails.Empty(totpFailKey(userID), time.Now())
 }
 
-// spendTOTPFail takes one token of the account's wrong-code budget.
 func (s *Service) spendTOTPFail(userID string) {
 	if s.TOTPFails != nil {
 		s.TOTPFails.Take(totpFailKey(userID), time.Now())
@@ -56,9 +51,6 @@ func (s *Service) spendTOTPFail(userID string) {
 
 func totpFailKey(userID string) string { return "totp:" + userID }
 
-// checkPassword re-checks the user's password before a sensitive step: 2FA
-// setup, 2FA disable and token creation. It runs before any row lock, since
-// argon2 is slow. A wrong password spends the account's wrong-code budget.
 func (s *Service) checkPassword(ctx context.Context, u User, password string) error {
 	if s.totpLimited(u.ID) {
 		return ErrTOTPLimited
@@ -71,7 +63,6 @@ func (s *Service) checkPassword(ctx context.Context, u User, password string) er
 	if err != nil {
 		return fmt.Errorf("users: check password %s: %w", u.ID, err)
 	}
-	// Over-long passwords fail without argon2, as in Authenticate.
 	ok := len(password) <= MaxPasswordLen
 	if ok {
 		if ok, err = VerifyPassword(hash, password); err != nil {
@@ -91,7 +82,6 @@ func useStep(ctx context.Context, tx pgx.Tx, u User, step int64) error {
 	return err
 }
 
-// checkTOTP is the second factor of Login. It sets u.TOTPEnabled.
 func (s *Service) checkTOTP(ctx context.Context, u *User, code string) error {
 	return s.withTOTP(ctx, *u, func(tx pgx.Tx, st totpState) error {
 		u.TOTPEnabled = st.enabled
@@ -109,8 +99,6 @@ func (s *Service) checkTOTP(ctx context.Context, u *User, code string) error {
 	})
 }
 
-// SetupTOTP stores a new pending secret and returns it, base32-encoded, with
-// the otpauth:// URL for a QR code. 2FA is not on until EnableTOTP.
 func (s *Service) SetupTOTP(ctx context.Context, sess Session) (string, string, error) {
 	u := sess.User
 	raw := newTOTPSecret()
@@ -131,7 +119,6 @@ func (s *Service) SetupTOTP(ctx context.Context, sess Session) (string, string, 
 	return totpB32.EncodeToString(raw), otpauthURL(u.Email, raw), nil
 }
 
-// EnableTOTP turns 2FA on once code matches the pending secret.
 func (s *Service) EnableTOTP(ctx context.Context, sess Session, code string) error {
 	return s.withTOTP(ctx, sess.User, func(tx pgx.Tx, st totpState) error {
 		if st.enabled || st.secret == nil {
@@ -145,10 +132,6 @@ func (s *Service) EnableTOTP(ctx context.Context, sess Session, code string) err
 	})
 }
 
-// DisableTOTP turns 2FA off. It needs the password and a current code. The
-// password is checked before the row lock (see checkPassword); the lock
-// covers only the code check and the update. A wrong password or code spends
-// the account's wrong-code budget.
 func (s *Service) DisableTOTP(ctx context.Context, sess Session, password, code string) error {
 	u := sess.User
 	if err := s.checkPassword(ctx, u, password); err != nil {
@@ -183,8 +166,6 @@ func (s *Service) writeTOTPError(w http.ResponseWriter, err error) {
 	}
 }
 
-// SetupTOTPHandler serves POST /api/v1/auth/2fa/setup with {password}:
-// {secret, otpauth_url}.
 func SetupTOTPHandler(s *Service) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -207,7 +188,6 @@ func SetupTOTPHandler(s *Service) http.Handler {
 	})
 }
 
-// EnableTOTPHandler serves POST /api/v1/auth/2fa/enable with {code}.
 func EnableTOTPHandler(s *Service) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
@@ -226,7 +206,6 @@ func EnableTOTPHandler(s *Service) http.Handler {
 	})
 }
 
-// DisableTOTPHandler serves POST /api/v1/auth/2fa/disable with {password, code}.
 func DisableTOTPHandler(s *Service) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

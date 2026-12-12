@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 
-/** useNow is the time, re-rendering the caller every ms. */
 export function useNow(ms: number): number {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {

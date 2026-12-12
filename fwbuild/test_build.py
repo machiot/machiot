@@ -34,7 +34,7 @@ class FakePio:
 
     def __call__(self, cmd, env=None, **kw):
         self.cmd, self.env = cmd, env
-        self.gen = (self.root / build.GEN).read_bytes()  # what the compiler would see
+        self.gen = (self.root / build.GEN).read_bytes()
         out = self.root / ".pio" / "build" / "fw-esp32"
         out.mkdir(parents=True, exist_ok=True)
         (out / "firmware.bin").write_bytes(self.image)
@@ -69,7 +69,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(pio.cmd[:2], ["pio", "run"])
         self.assertEqual(pio.cmd[-2:], ["-e", "fw-esp32"])
         self.assertEqual(pio.env["PLATFORMIO_BUILD_FLAGS"], "'-DIOT_FW_VERSION=\"1.2.0+0a1b2c3d\"'")
-        self.assertEqual(pio.env["IOT_OTA_BUILD_PUBKEY"], "")  # REQ has no build key
+        self.assertEqual(pio.env["IOT_OTA_BUILD_PUBKEY"], "")
         cfg = (self.root / ".pio" / "fwbuild.ini").read_text(encoding="utf-8")
         self.assertTrue(cfg.startswith(INI))
         self.assertIn(
@@ -78,7 +78,7 @@ class BuildTest(unittest.TestCase):
             cfg,
         )
         self.assertEqual(pio.gen, b"// generated\n")
-        self.assertEqual((self.root / build.GEN).read_bytes(), STUB)  # stub back for the next build
+        self.assertEqual((self.root / build.GEN).read_bytes(), STUB)
         self.assertIn("| fw-esp32 | flash |", log)
 
     def test_dev_plaintext(self):
@@ -107,7 +107,7 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((self.root / build.GEN).read_bytes(), STUB)
 
     def test_over_budget(self):
-        with self.assertRaisesRegex(build.BuildError, "over budget"):  # esp32-standard flash budget is 58 %
+        with self.assertRaisesRegex(build.BuildError, "over budget"):
             build.build(REQ, self.root, FakePio(self.root, flash_pct=59.0))
 
     def test_version_not_in_image(self):

@@ -1,11 +1,10 @@
-// Package store owns the PostgreSQL pool, the schema migrations and the
-// transaction helpers that apply Row-Level Security (docs/security.md).
 package store
 
 import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -17,7 +16,6 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Open connects to PostgreSQL and checks the connection.
 func Open(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, error) {
 	pc, err := pgxpool.ParseConfig(url)
 	if err != nil {
@@ -35,22 +33,17 @@ func Open(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, error
 	return pool, nil
 }
 
-// Migrate applies every pending migration.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return runGoose(ctx, pool, goose.UpContext)
 }
 
-// MigrateDown rolls back the most recent migration.
 func MigrateDown(ctx context.Context, pool *pgxpool.Pool) error {
 	return runGoose(ctx, pool, goose.DownContext)
 }
 
-// migrateLock is the advisory lock key that serialises migrations (the ASCII bytes of the old daemon name, 0x696f7464; kept so old and new binaries share the lock).
 const migrateLock = 0x696f7464
 
 func runGoose(ctx context.Context, pool *pgxpool.Pool, fn func(context.Context, *sql.DB, string, ...goose.OptionsFunc) error) error {
-	// The lock lives on its own connection, outside the pool, so migrations
-	// also work with db.max_conns: 1. Closing the connection releases it.
 	lock, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig.Copy())
 	if err != nil {
 		return fmt.Errorf("store: migrate: %w", err)
@@ -60,7 +53,7 @@ func runGoose(ctx context.Context, pool *pgxpool.Pool, fn func(context.Context, 
 		return fmt.Errorf("store: migrate: lock: %w", err)
 	}
 
-	db := stdlib.OpenDBFromPool(pool) // closing db leaves the pool open
+	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()
 	goose.SetBaseFS(migrations)
 	goose.SetLogger(goose.NopLogger())
@@ -71,4 +64,27 @@ func runGoose(ctx context.Context, pool *pgxpool.Pool, fn func(context.Context, 
 		return fmt.Errorf("store: migrate: %w", err)
 	}
 	return nil
+}
+
+const instanceLock = 0x6d636864
+
+var ErrAnotherInstance = errors.New("store: another machiotd is already serving this database; " +
+	"presence, lockouts, the live hub and command delivery are per process, so run one")
+
+// ponytail: one replica; shared presence and a cross-process hub before lifting this.
+func LockInstance(ctx context.Context, pool *pgxpool.Pool) (release func(), err error) {
+	conn, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig.Copy())
+	if err != nil {
+		return nil, fmt.Errorf("store: instance lock: %w", err)
+	}
+	var ok bool
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", instanceLock).Scan(&ok); err != nil {
+		conn.Close(context.Background())
+		return nil, fmt.Errorf("store: instance lock: %w", err)
+	}
+	if !ok {
+		conn.Close(context.Background())
+		return nil, ErrAnotherInstance
+	}
+	return func() { conn.Close(context.Background()) }, nil
 }

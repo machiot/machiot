@@ -43,12 +43,12 @@ func TestI2CSamples(t *testing.T) {
 	recv(t, f, s, envelope(t, msg.TypeI2C, msg.I2CSamples{S: []msg.I2CSample{
 		{J: 72, T: ms + 123, R: []string{"7FF0", "4000", "0001", "8000"}},
 		{J: 72, T: ms + 223, R: []string{"0000", "0000", "0000", "8000"}},
-		{J: 72, T: ms + 323, R: []string{"0000"}}, // bad_sample: one read, not four
+		{J: 72, T: ms + 323, R: []string{"0000"}},
 		{J: 72, T: ms + 423, E: msg.ReasonNack},
 		{J: 72, T: ms + 523, E: msg.ReasonNack},
-		{J: 60, T: ms, R: four}, // not_streamer
-		{J: 61, T: ms, R: four}, // unknown_chip
-		{J: 73, T: ms, R: four}, // not_streaming
+		{J: 60, T: ms, R: four},
+		{J: 61, T: ms, R: four},
+		{J: 73, T: ms, R: four},
 	}}))
 
 	if n := f.telemetryRows(t); n != 8 {

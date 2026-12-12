@@ -1,24 +1,6 @@
-# machiot.yaml for deploy/compose.yaml. Copy it to machiot.yaml and edit it.
-# No secrets here: the database URL comes from secrets/db_url.
-# All keys: docs/server/configuration.md.
 server:
   public_url: https://iot.example.com
   tls:
     cert_file: /etc/machiotd/tls/fullchain.pem
     key_file: /etc/machiotd/tls/privkey.pem
 
-# OTA: put the public key (never the private key) next to the certificate,
-# in tls/, and uncomment.
-# ota:
-#   public_key_file: /etc/machiotd/tls/ota-signing.pub.pem
-#   build_key_file: /etc/machiotd/tls/ota-build.pem   # deploys (with fwbuild.url)
-
-# Firmware builds for loop deploys (docs/server/deployment.md#fwbuild). compose.yaml sets both
-# through MACHIOT_FWBUILD_URL and MACHIOT_FWBUILD_TOKEN_FILE.
-# fwbuild:
-#   url: http://fwbuild:8080
-#   token_file: /run/secrets/fwbuild_token
-
-# MCP endpoint for AI agents (docs/server/mcp.md). On by default.
-# mcp:
-#   enabled: true

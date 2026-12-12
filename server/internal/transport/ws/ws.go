@@ -1,5 +1,3 @@
-// Package ws is the WebSocket device transport (protocol §7.2): one text
-// message per envelope, authenticated by an Authorization: Device header.
 package ws
 
 import (
@@ -19,26 +17,24 @@ import (
 	"github.com/machiot/machiot/server/internal/transport"
 )
 
-// Options configures the adapter.
 type Options struct {
 	Auth     transport.Authenticator
 	Gateway  transport.Gateway
 	Codec    msg.Codec
-	MaxBytes int                 // largest message read; larger ones close the connection (1009)
-	Fails    *httpserver.Limiter // failed authentications per client IP; nil = unlimited
-	Ping     time.Duration       // ping interval; 0 = 30 s
+	MaxBytes int
+	Fails    *httpserver.Limiter
+	Ping     time.Duration
 	Log      *slog.Logger
 }
 
-// Server accepts device WebSocket connections. It is an http.Handler.
 type Server struct {
 	o   Options
 	log *slog.Logger
 
 	mu     sync.Mutex
 	conns  map[*session]struct{}
-	byDev  map[string]*session // device ID -> its newest connection
-	wg     sync.WaitGroup      // one per ServeHTTP that got past the closed check
+	byDev  map[string]*session
+	wg     sync.WaitGroup
 	closed bool
 }
 
@@ -66,16 +62,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.wg.Add(1)
 	s.mu.Unlock()
 	defer s.wg.Done()
-	// Devices send no Origin header, so the default same-origin check never
-	// refuses them; it still refuses a browser page on another site.
 	c, err := websocket.Accept(w, r, nil)
 	if err != nil {
-		return // Accept has written the reply
+		return
 	}
 	c.SetReadLimit(int64(s.o.MaxBytes))
 	ss := &session{dev: d, c: c, codec: s.o.Codec}
 	s.mu.Lock()
-	if s.closed { // Close began while the upgrade was in flight
+	if s.closed {
 		s.mu.Unlock()
 		ss.closeSoon(websocket.StatusGoingAway, "server shutting down")
 		return
@@ -93,16 +87,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.serve(r.Context(), ss)
 }
 
-// Close ends every connection with 1001 and waits until each one's Disconnect
-// has returned. Later upgrades are refused with 503. It is idempotent. The
-// HTTP server does not track upgraded connections, so the module calls this
-// on stop.
 func (s *Server) Close() {
 	s.mu.Lock()
 	s.closed = true
 	for ss := range s.conns {
 		if ss.closeWhy() != "" {
-			continue // already closing (replaced, revoked) with its own code
+			continue
 		}
 		ss.setWhy("server shutting down")
 		ss.closeSoon(websocket.StatusGoingAway, "server shutting down")
@@ -111,14 +101,11 @@ func (s *Server) Close() {
 	s.wg.Wait()
 }
 
-// serve runs one connection until it ends.
 func (s *Server) serve(ctx context.Context, ss *session) {
 	defer ss.c.CloseNow()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	log := s.log.With("device_id", ss.dev.ID)
-	// Connect and the byDev swap share one lock so the gateway and this map
-	// agree on which connection is newest.
 	s.mu.Lock()
 	err := s.o.Gateway.Connect(ctx, ss)
 	if err == nil {
@@ -136,7 +123,7 @@ func (s *Server) serve(ctx context.Context, ss *session) {
 		typ, b, err := ss.c.Read(ctx)
 		if err != nil {
 			reason = closeReason(err)
-			if why := ss.closeWhy(); why != "" { // Close asked for this end
+			if why := ss.closeWhy(); why != "" {
 				reason = why
 			}
 			return
@@ -159,8 +146,6 @@ func (s *Server) serve(ctx context.Context, ss *session) {
 	}
 }
 
-// replaceLocked makes ss the device's connection and closes the one it
-// replaces, which would otherwise stay open until its next uplink. Caller holds s.mu.
 func (s *Server) replaceLocked(ss *session) {
 	old := s.byDev[ss.dev.ID]
 	s.byDev[ss.dev.ID] = ss
@@ -171,8 +156,6 @@ func (s *Server) replaceLocked(ss *session) {
 	}
 }
 
-// keepAlive pings the device every Ping interval. A ping not answered within
-// two intervals ends the connection, with reason "no pong".
 func (s *Server) keepAlive(ctx context.Context, ss *session) {
 	t := time.NewTicker(s.o.Ping)
 	defer t.Stop()
@@ -186,7 +169,7 @@ func (s *Server) keepAlive(ctx context.Context, ss *session) {
 		err := ss.c.Ping(pctx)
 		cancel()
 		if err != nil {
-			if ctx.Err() == nil { // serve has not finished, so the device is at fault
+			if ctx.Err() == nil {
 				ss.setWhy("no pong")
 				ss.c.CloseNow()
 			}
@@ -202,8 +185,6 @@ func closeReason(err error) string {
 	return "connection lost"
 }
 
-// session is one connected device. coder/websocket allows concurrent
-// writes, so Send needs no lock of its own.
 type session struct {
 	dev   devices.Device
 	c     *websocket.Conn
@@ -211,7 +192,7 @@ type session struct {
 
 	mu     sync.Mutex
 	closed bool
-	why    string // reason given to Close
+	why    string
 }
 
 func (ss *session) Device() devices.Device { return ss.dev }
@@ -227,21 +208,17 @@ func (ss *session) Send(ctx context.Context, e msg.Envelope) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if err := ss.c.Write(ctx, websocket.MessageText, b); err != nil {
-		return errors.Join(transport.ErrClosed, err) // a failed write ends the connection
+		return errors.Join(transport.ErrClosed, err)
 	}
 	return nil
 }
 
-// Close ends the connection with 1008 and reason (for example "revoked"). It
-// returns at once; the serve loop then calls Gateway.Disconnect with reason.
 func (ss *session) Close(reason string) error {
 	ss.setWhy(reason)
 	ss.closeSoon(websocket.StatusPolicyViolation, reason)
 	return nil
 }
 
-// setWhy records the reason for the close. The first reason wins, so a
-// shutdown or revoke is not overwritten by a later "no pong".
 func (ss *session) setWhy(reason string) {
 	ss.mu.Lock()
 	if ss.why == "" {
@@ -250,8 +227,6 @@ func (ss *session) setWhy(reason string) {
 	ss.mu.Unlock()
 }
 
-// closeSoon starts the close handshake in the background and hard-closes the
-// socket after a second, so a peer that never answers cannot hold the caller.
 func (ss *session) closeSoon(code websocket.StatusCode, reason string) {
 	go ss.c.Close(code, reason)
 	time.AfterFunc(time.Second, func() { ss.c.CloseNow() })

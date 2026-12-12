@@ -15,7 +15,6 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// bearerCall sends one request with an Authorization header and no cookie.
 func bearerCall(t *testing.T, srv *httptest.Server, method, path, authz string) reply {
 	t.Helper()
 	req, _ := http.NewRequest(method, srv.URL+path, nil)
@@ -30,8 +29,6 @@ func bearerCall(t *testing.T, srv *httptest.Server, method, path, authz string) 
 	return r
 }
 
-// tokenServer mounts the token routes as module.go does, plus /thing:
-// GET needs operator and devices:read, POST operator and commands:write.
 func tokenServer(t *testing.T, s *Service) *httptest.Server {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r := chi.NewRouter()
@@ -98,20 +95,18 @@ func TestAllow(t *testing.T) {
 	}
 	for i, authz := range []string{"Bearer iot_unknown", "Basic " + secret, "Bearer ", secret} {
 		if res := bearerCall(t, srv, "GET", "/thing", authz); res.status != http.StatusUnauthorized || res.body["code"] != "unauthenticated" {
-			t.Errorf("bad Authorization #%d: %d %v, want 401", i, res.status, res.body) // never print the secret
+			t.Errorf("bad Authorization #%d: %d %v, want 401", i, res.status, res.body)
 		}
 	}
 	if res := bearerCall(t, srv, "GET", "/tokens", b); res.status != http.StatusUnauthorized {
 		t.Fatalf("token on a cookie-only route: %d, want 401", res.status)
 	}
 
-	// commands:write may POST, and needs no CSRF header.
 	res = create(cookie, csrf, `{"name":"cmd","scopes":["commands:write"],"expires_in_days":1,"password":"`+pw+`"}`)
 	if res := bearerCall(t, srv, "POST", "/thing", "Bearer "+res.body["secret"].(string)); res.status != http.StatusNoContent {
 		t.Fatalf("token POST: %d %v", res.status, res.body)
 	}
 
-	// A token never goes beyond its user's role.
 	vc, vcsrf := login(t, srv, "viewer@example.com")
 	res = create(vc, vcsrf, `{"name":"v","scopes":["devices:read"],"password":"`+pw+`"}`)
 	vid := res.body["token"].(map[string]any)["id"].(string)
@@ -119,7 +114,6 @@ func TestAllow(t *testing.T) {
 		t.Fatalf("viewer token: %d %v, want 403 forbidden", res.status, res.body)
 	}
 
-	// Cookies still work on Allow routes, with CSRF on writes.
 	if res := call(t, srv, "GET", "/thing", cookie, "", ""); res.status != http.StatusNoContent {
 		t.Fatalf("cookie GET: %d", res.status)
 	}
@@ -149,8 +143,6 @@ func TestAllow(t *testing.T) {
 	}
 }
 
-// TestAllowRequire2FA sets Require2FA before the server starts: handlers
-// read it on other goroutines, so it must not change while they run.
 func TestAllowRequire2FA(t *testing.T) {
 	ctx := context.Background()
 	s, org := testService(t)
@@ -180,8 +172,6 @@ func TestAllowRequire2FA(t *testing.T) {
 	}
 }
 
-// TestCreateTokenNeedsPassword: a token is minted only with the password, and
-// after the account's wrong-password budget runs out, not even then.
 func TestCreateTokenNeedsPassword(t *testing.T) {
 	ctx := context.Background()
 	s, org := testService(t)
@@ -209,8 +199,6 @@ func TestCreateTokenNeedsPassword(t *testing.T) {
 	}
 }
 
-// tokenOnlyFixture returns a service and the secret of a viewer's token with
-// devices:read.
 func tokenOnlyFixture(t *testing.T) (*Service, string) {
 	t.Helper()
 	ctx := context.Background()
@@ -272,8 +260,6 @@ func TestTokenOnly(t *testing.T) {
 	}
 }
 
-// TestTokenOnlySkipsAPILimit: with a one-request budget Allow refuses the
-// second call, TokenOnly never counts.
 func TestTokenOnlySkipsAPILimit(t *testing.T) {
 	s, tok := tokenOnlyFixture(t)
 	s.APILimit = httpserver.NewLimiter(1, 1)
@@ -286,8 +272,6 @@ func TestTokenOnlySkipsAPILimit(t *testing.T) {
 	t.Cleanup(srv.Close)
 	b := "Bearer " + tok
 
-	// Allow's budget is spent on the token's own bucket; TokenOnly goes first
-	// so a counted call would have used it up.
 	for i := range 3 {
 		if got := bearerCall(t, srv, "POST", "/mcp", b); got.status != http.StatusNoContent {
 			t.Fatalf("TokenOnly call %d: status %d", i, got.status)

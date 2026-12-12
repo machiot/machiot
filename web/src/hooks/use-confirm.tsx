@@ -12,12 +12,7 @@ import { Button } from '@/components/ui/button'
 
 type Ask = { title: string; description?: string; action: string; destructive?: boolean }
 
-/**
- * useConfirm replaces window.confirm with the kit's alert dialog: `if (await confirm.ask({...}))`.
- * Render confirm.dialog once in the component.
- */
 export function useConfirm(): { ask: (q: Ask) => Promise<boolean>; dialog: ReactElement } {
-  // q outlives open, so the dialog keeps its text and colours while it fades out.
   const [q, setQ] = useState<Ask>()
   const [open, setOpen] = useState(false)
   const resolve = useRef<(ok: boolean) => void>(undefined)

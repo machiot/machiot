@@ -1,5 +1,3 @@
-// Package sim is a simulated device: devicemodel behind an MQTT or WebSocket
-// link. It is the core of the machiotsim binary and of the end-to-end tests.
 package sim
 
 import (
@@ -20,59 +18,50 @@ import (
 	"github.com/machiot/machiot/server/internal/transport/mqtt"
 )
 
-// Options configures one simulated device.
 type Options struct {
-	URL      string // ws://, wss:// (WebSocket), http://, https:// (HTTP polling, the endpoints.http base) or mqtt://, mqtts://, tcp://, ssl:// (MQTT)
-	DeviceID string
-	Secret   string
-	Profile  profiles.Profile
-	FW       string
-	Log      *slog.Logger // nil = slog.Default()
-	Chaos    Chaos        // zero value: a well-behaved device
-	// TelemetryEvery sends a telem this often; 0: no telemetry.
+	URL            string
+	DeviceID       string
+	Secret         string
+	Profile        profiles.Profile
+	FW             string
+	Log            *slog.Logger
+	Chaos          Chaos
 	TelemetryEvery time.Duration
-	// StatsEvery sends a task-manager stats report this often; 0: no stats.
-	StatsEvery  time.Duration
-	OTARollback bool // after each update, come back on the old version
-	// Drive toggles each input pin between 0 and 1 every period (--drive).
-	Drive map[int]time.Duration
-	Loop  []loopfmt.Node // a loop build running these nodes (machiotsim --loop); nil = a direct build
+	StatsEvery     time.Duration
+	OTARollback    bool
+	Drive          map[int]time.Duration
+	Loop           []loopfmt.Node
 }
 
-// Sim is one simulated device.
 type Sim struct {
 	o     Options
 	log   *slog.Logger
 	codec msg.JSONCodec
-	c     paho.Client                // MQTT link only
-	pub   func(t msg.Type, b []byte) // sends one encoded uplink; caller holds mu
-	stop  func()                     // ends the link
+	c     paho.Client
+	pub   func(t msg.Type, b []byte)
+	stop  func()
 
-	link      sync.Mutex // serialises chaos relinks with Close
-	up        bool       // a link is running; guarded by link
+	link      sync.Mutex
+	up        bool
 	stopLoops func()
 
-	mu     sync.Mutex // guards dev, seq, pub and the fields below; links call back on their own goroutines
+	mu     sync.Mutex
 	dev    *devicemodel.Device
-	seq    uint64       // last uplink seq on this connection
-	sent   []sentUplink // replay: recent non-hello uplinks
-	nsent  int          // non-hello uplinks sent, for the replay cadence
-	ready  bool         // the hello reply arrived on this connection
-	booted time.Time    // when the device last booted, for health.up and hello.up
-	fw     string       // the running version
-	reset  string       // the reset reason of the last boot
-	otaReq chan otaJob  // an accepted ota.start
+	seq    uint64
+	sent   []sentUplink
+	nsent  int
+	ready  bool
+	booted time.Time
+	fw     string
+	reset  string
+	otaReq chan otaJob
 }
 
-// Simulated I²C chips on a board with the i2c cap.
 const (
-	chipSSD1306 = 0x3C // OLED display; reads return zeros
-	chipBME280  = 0x76 // reads start with 0x60, the chip-ID register 0xD0
+	chipSSD1306 = 0x3C
+	chipBME280  = 0x76
 )
 
-// newDevice is the reference device model for o: the simulated I²C chips when the board has a bus,
-// and o.Loop as the flashed loop. Every place that (re)builds s.dev uses it, so the chips and the loop
-// survive OTA resets; reconnects keep s.dev and so keep them too.
 func newDevice(o Options) *devicemodel.Device {
 	d := devicemodel.New(o.Profile)
 	if o.Profile.HasCap("i2c") {
@@ -87,8 +76,6 @@ func newDevice(o Options) *devicemodel.Device {
 	return d
 }
 
-// caps is what this build reports: a loop build has no pin commands, a direct
-// build no loop.
 func (s *Sim) caps() []string {
 	drop := map[string]bool{"loop": true}
 	if s.o.Loop != nil {
@@ -120,11 +107,7 @@ func newSim(o Options) *Sim {
 	}
 }
 
-// hello is the first uplink on every connection. It reports the last boot's
-// reset reason once; the next connection is a plain reconnect. The caller
-// holds mu.
 func (s *Sim) hello() msg.Envelope {
-	// Every hello follows a new link, and the REMOTEs lost freshness when the old one dropped.
 	// ponytail: the firmware unlinks when the link drops; the sim does it at reconnect, which only differs while the sim is offline.
 	s.dev.Unlink()
 	reset := s.reset
@@ -137,8 +120,6 @@ func (s *Sim) hello() msg.Envelope {
 	})
 }
 
-// handle returns the uplinks answering one downlink envelope. The caller
-// holds s.mu.
 func (s *Sim) handle(e msg.Envelope) []msg.Envelope {
 	switch e.T {
 	case msg.TypeHello:
@@ -166,15 +147,11 @@ func (s *Sim) handle(e msg.Envelope) []msg.Envelope {
 	return nil
 }
 
-// uplink is an unstamped envelope of type t with body v. Encoding cannot fail
-// for the plain msg structs used here.
 func uplink(t msg.Type, v any) msg.Envelope {
 	e, _ := msg.WithBody(msg.Envelope{T: t}, v)
 	return e
 }
 
-// Start connects the device and returns once the server accepted it. The
-// hello exchange runs in the background, and again after every reconnect.
 func Start(o Options) (*Sim, error) {
 	if o.Loop != nil {
 		if err := devicemodel.New(o.Profile).SetLoop(o.Loop); err != nil {
@@ -190,7 +167,6 @@ func Start(o Options) (*Sim, error) {
 	return s, nil
 }
 
-// connect starts the link that the URL's scheme selects.
 func (s *Sim) connect() error {
 	s.mu.Lock()
 	s.ready = false
@@ -220,7 +196,7 @@ func (s *Sim) startMQTT() error {
 	s.stop = func() { c.Disconnect(250) }
 	tk := c.Connect()
 	if !tk.WaitTimeout(10 * time.Second) {
-		c.Disconnect(0) // stop paho connecting in the background
+		c.Disconnect(0)
 		return errors.New("sim: connect timed out")
 	}
 	if err := tk.Error(); err != nil {
@@ -229,14 +205,12 @@ func (s *Sim) startMQTT() error {
 	return nil
 }
 
-// Pins returns the simulated device's configured pins.
 func (s *Sim) Pins() []msg.PinState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.dev.Pins()
 }
 
-// Close disconnects; the server marks the device offline.
 func (s *Sim) Close() {
 	if s.stopLoops != nil {
 		s.stopLoops()
@@ -249,7 +223,6 @@ func (s *Sim) Close() {
 	}
 }
 
-// onConnect runs on its own goroutine for every MQTT (re)connection, so it may wait.
 func (s *Sim) onConnect(c paho.Client) {
 	tk := c.Subscribe(mqtt.DownTopic(s.o.DeviceID), 1, func(_ paho.Client, m paho.Message) { s.onDownlink(m.Payload()) })
 	if tk.Wait(); tk.Error() != nil {
@@ -264,7 +237,6 @@ func (s *Sim) onConnect(c paho.Client) {
 	s.log.Info("connected", "url", s.o.URL)
 }
 
-// onDownlink handles one encoded downlink from either link.
 func (s *Sim) onDownlink(b []byte) {
 	e, err := s.codec.Decode(b)
 	if err != nil {
@@ -278,8 +250,6 @@ func (s *Sim) onDownlink(b []byte) {
 	}
 }
 
-// sendLocked stamps e and sends it on the current link. It does not wait for
-// delivery: paho must not be blocked inside a message handler.
 func (s *Sim) sendLocked(e msg.Envelope) {
 	s.seq++
 	if e.T == msg.TypeHello {

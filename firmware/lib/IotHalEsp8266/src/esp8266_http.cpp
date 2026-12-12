@@ -18,7 +18,7 @@ Http& self(void* ctx) {
 }
 
 bool due(uint32_t nowMs, uint32_t atMs) { return static_cast<int32_t>(nowMs - atMs) >= 0; }
-}  // namespace
+}
 
 Http::Http() : sink_(this) {}
 
@@ -26,14 +26,13 @@ size_t Http::Sink::write(const uint8_t* data, size_t len) {
     IOT_ASSERT(owner != nullptr);
     IOT_ASSERT(data != nullptr || len == 0);
     owner->split_.feed(reinterpret_cast<const char*>(data), len, owner->inbox_);
-    return len;  // always "written": HTTPClient treats a short write as an error
+    return len;
 }
 
 Result Http::begin(const Credentials& c, const char* caPem, Deliver deliver, void* ctx) {
-    IOT_ASSERT(caPem != nullptr);
     IOT_ASSERT(deliver != nullptr);
     Url u{};
-    if (caPem == nullptr || deliver == nullptr || checkCredentials(c) != Result::Ok ||
+    if (deliver == nullptr || checkCredentials(c) != Result::Ok ||
         parseUrl(c.url, u) != Result::Ok || endpointUrl(c.url, "/messages", msgs_) != Result::Ok ||
         endpointUrl(c.url, "/commands?wait=0", cmds_) != Result::Ok) {
         return Result::Invalid;
@@ -45,20 +44,18 @@ Result Http::begin(const Credentials& c, const char* caPem, Deliver deliver, voi
     deliver_ = deliver;
     ctx_ = ctx;
     if (u.tls()) {
-        if (!ca_.append(caPem)) {
+        if (!trustCa(ca_, caPem)) {
             return Result::Invalid;
         }
         tls_.setTrustAnchors(&ca_);
         url_ = u;
-        // buffers are fitted on the first request: the probe needs WiFi
         net_ = &tls_;
     }
-    http_.setReuse(true);  // one keep-alive connection for every request
+    http_.setReuse(true);
     http_.setTimeout(kTimeoutMs);
     return Result::Ok;
 }
 
-// One request. The reply is read only on 200 and goes through the splitter into the inbox.
 bool Http::exchange(const char* url, size_t bodyLen) {
     IOT_ASSERT(url != nullptr);
     IOT_ASSERT(bodyLen <= sizeof scratch_);
@@ -103,17 +100,13 @@ void Http::poll(uint32_t nowMs, uint8_t jitter) {
         retryAtMs_ = nowMs + backoff_.next(jitter);
     } else if (down_) {
         if (due(nowMs, retryAtMs_) && netReady()) {
-            down_ = false;  // the runtime sees the link up and sends a hello
+            down_ = false;
         }
     } else if (session_ && due(nowMs, pollAtMs_)) {
         // ponytail: downlinks are short-polled with wait=0 every kHttpPollMs, not long-polled: a
-        // long poll blocks HTTPClient for up to 30 s and stalls every uplink. Upgrade path: a
-        // non-blocking client on a second connection, on boards with the RAM.
         pollAtMs_ = nowMs + kHttpPollMs;
         (void)exchange(cmds_, 0);
     }
-    // Pop before deliver: Runtime::receive decodes into its own pool before it sends, so the slot
-    // is free for the ack reply that exchange() may push from inside deliver().
     const char* data = nullptr;
     size_t len = 0;
     for (uint8_t i = 0; i < kInboxSlots && inbox_.peek(data, len); ++i) {
@@ -139,7 +132,7 @@ bool Http::linkSend(void* ctx, const char* data, size_t len) {
     }
     const bool hello = strcmp(type, "hello") == 0;
     if (!hello && !h.session_) {
-        return false;  // 5b would answer 409 hello_required
+        return false;
     }
     // ponytail: one envelope per POST, no batching (the protocol allows 16). Batch when uplink rate matters.
     h.scratch_[0] = '[';
@@ -150,10 +143,10 @@ bool Http::linkSend(void* ctx, const char* data, size_t len) {
         h.session_ = true;
         h.pollAtMs_ = static_cast<uint32_t>(millis());
     } else if (hello) {
-        h.failed_ = true;  // a 400/413 hello would retry at once; poll() applies the back-off
+        h.failed_ = true;
     }
     return ok;
 }
 
-}  // namespace esp8266
-}  // namespace iot
+}
+}

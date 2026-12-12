@@ -14,17 +14,15 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// tool is one MCP tool backed by one REST route.
 type tool struct {
 	name, method, path, desc string
-	write                    bool     // changes state: destructiveHint, else readOnlyHint
-	props                    string   // JSON Schema properties, without braces
-	required                 []string // path params first
+	write                    bool
+	props                    string
+	required                 []string
 }
 
 var paramRE = regexp.MustCompile(`\{(\w+)\}`)
 
-// Shared property snippets.
 const (
 	pDevice  = `"device_id": {"type": "string", "description": "Device ID from list_devices"}`
 	pAddr    = `"addr": {"type": "integer", "minimum": 8, "maximum": 119, "description": "7-bit I2C address in decimal, e.g. 60 for 0x3C"}`
@@ -33,7 +31,6 @@ const (
 )
 
 var tools = []tool{
-	// Devices
 	{name: "list_devices", method: "GET", path: "/api/v1/devices",
 		desc: "List every device of the organisation, oldest first, revoked included. Each has id, name, board, fw_version, status (active or revoked), online, last_seen and caps (features such as gpio, i2c, loop, ota). Start here to find a device_id."},
 	{name: "get_device", method: "GET", path: "/api/v1/devices/{device_id}", props: pDevice, required: []string{"device_id"},
@@ -45,11 +42,9 @@ var tools = []tool{
 	{name: "delete_device", method: "DELETE", path: "/api/v1/devices/{device_id}", write: true, props: pDevice, required: []string{"device_id"},
 		desc: "Revoke a device for good (admin): it is disconnected and can never connect again. Irreversible; ask the user first."},
 
-	// Pins
 	{name: "get_pins", method: "GET", path: "/api/v1/devices/{device_id}/pins", props: pDevice, required: []string{"device_id"},
 		desc: "List a device's pins: pin, mode, value, fail_safe (desired), reported_mode, reported_value (last reported by the device) and pending (true while they differ). I2C bus pins show reserved."},
 
-	// Commands
 	{name: "send_command", method: "POST", path: "/api/v1/devices/{device_id}/commands", write: true,
 		props: pDevice + `, "name": {"type": "string", "description": "pin.read, pin.write, pin.mode, pwm.set, config.set, reboot, ping, i2c.scan or i2c.xfer"}, ` +
 			`"args": {"type": "object", "description": "pin.read {p}; pin.write {p, v: 0|1} (pin must be in output mode); pin.mode {p, m: input|input_pullup|input_pulldown|output|pwm|adc, fs?: 0|1}; pwm.set {p, duty: 0-1000, freq?}; config.set {k, v}; i2c.xfer {a, ops: [{w: hex}|{r: n}]}; others none"}, ` +
@@ -61,7 +56,6 @@ var tools = []tool{
 	{name: "get_command", method: "GET", path: "/api/v1/commands/{command_id}", props: `"command_id": {"type": "string"}`, required: []string{"command_id"},
 		desc: "Get one command by id, e.g. to see whether a pending command was acked."},
 
-	// Telemetry
 	{name: "list_telemetry_keys", method: "GET", path: "/api/v1/devices/{device_id}/telemetry/keys", props: pDevice, required: []string{"device_id"},
 		desc: "List the telemetry keys a device has reported, sorted. Health values are sys.<name> (sys.rssi, sys.heap, sys.uptime); loop emits are their node's name (loop.<slot> from firmware built before emit names)."},
 	{name: "get_telemetry", method: "GET", path: "/api/v1/devices/{device_id}/telemetry",
@@ -71,7 +65,6 @@ var tools = []tool{
 		required: []string{"device_id", "key"},
 		desc:     "Read telemetry series. Returns {series: [{key, points}], truncated}. Use a step for long ranges so the reply stays small."},
 
-	// Loops
 	{name: "get_loop", method: "GET", path: "/api/v1/devices/{device_id}/loop", props: pDevice, required: []string{"device_id"},
 		desc: "Get a device's stored loop: its graph, run flag, params and deploy state. 404 when it has none."},
 	{name: "check_loop", method: "PUT", path: "/api/v1/devices/{device_id}/loop?dry_run=1", props: pDevice + ", " + pGraph, required: []string{"device_id", "nodes", "wires"},
@@ -89,7 +82,6 @@ var tools = []tool{
 	{name: "delete_loop", method: "DELETE", path: "/api/v1/devices/{device_id}/loop", write: true, props: pDevice, required: []string{"device_id"},
 		desc: "Drop the device's stored loop and stop it. Ask the user first."},
 
-	// Deploys
 	{name: "deploy_device", method: "POST", path: "/api/v1/devices/{device_id}/deploys", write: true,
 		props: pDevice + `, "recipe": {"type": "object", "description": "{board, transport, features, log, accept_build_key}: board from get_device; transport mqtt, ws or http; features any of pins, telem, taskman, i2c; log 0 or 1"}, ` +
 			`"loop": {"type": "boolean", "description": "Build the saved loop in"}`,
@@ -99,7 +91,6 @@ var tools = []tool{
 	{name: "get_deploy", method: "GET", path: "/api/v1/devices/{device_id}/deploy", props: pDevice, required: []string{"device_id"},
 		desc: "Get a device's latest deploy: stage, version, error and build log. 404 when it has none."},
 
-	// I2C
 	{name: "get_i2c_bus", method: "GET", path: "/api/v1/devices/{device_id}/i2c", props: pDevice, required: []string{"device_id"},
 		desc: "Get a device's I2C bus: whether it is on, its sda and scl pins, and hz."},
 	{name: "set_i2c_bus", method: "PUT", path: "/api/v1/devices/{device_id}/i2c", write: true,
@@ -125,7 +116,6 @@ var tools = []tool{
 		required: []string{"device_id", "addr", "lines"},
 		desc:     "Show text on an attached SSD1306 or HD44780 display."},
 
-	// Alerts
 	{name: "list_alerts", method: "GET", path: "/api/v1/alerts",
 		props: `"device": {"type": "string", "description": "Only this device_id"}, "open": {"type": "boolean", "description": "true: unacknowledged only"}, ` +
 			`"before": {"type": "string", "description": "Page: alert id to list before"}, "limit": {"type": "integer", "minimum": 1, "maximum": 100}`,
@@ -133,7 +123,6 @@ var tools = []tool{
 	{name: "ack_alert", method: "POST", path: "/api/v1/alerts/{alert_id}/ack", write: true, props: `"alert_id": {"type": "string"}`, required: []string{"alert_id"},
 		desc: "Acknowledge an alert."},
 
-	// Firmware and rollouts
 	{name: "list_firmware", method: "GET", path: "/api/v1/firmware", props: `"board": {"type": "string", "description": "Only this board"}`,
 		desc: "List uploaded firmware images, newest first: id, board, version, size."},
 	{name: "get_firmware", method: "GET", path: "/api/v1/firmware/{firmware_id}", props: `"firmware_id": {"type": "string"}`, required: []string{"firmware_id"},
@@ -165,7 +154,6 @@ func (t tool) sdkTool() *sdk.Tool {
 	}
 }
 
-// request maps tool arguments to an API request (see the rules in the plan).
 func (t tool) request(raw json.RawMessage) (method, target string, body []byte, err error) {
 	args := map[string]any{}
 	if len(raw) > 0 {
@@ -175,8 +163,6 @@ func (t tool) request(raw json.RawMessage) (method, target string, body []byte, 
 			return "", "", nil, fmt.Errorf("arguments: %w", err)
 		}
 	}
-	// The SDK does not validate arguments: enforce additionalProperties
-	// false here, so a misnamed filter is an error, not silently dropped.
 	var known map[string]json.RawMessage
 	if err := json.Unmarshal([]byte("{"+t.props+"}"), &known); err != nil {
 		return "", "", nil, fmt.Errorf("tool %s: bad schema: %w", t.name, err)
@@ -216,7 +202,7 @@ func (t tool) request(raw json.RawMessage) (method, target string, body []byte, 
 				}
 				continue
 			}
-			if v != nil { // null means "not given", not the text "<nil>"
+			if v != nil {
 				q.Set(k, fmt.Sprint(v))
 			}
 		}

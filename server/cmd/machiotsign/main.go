@@ -1,5 +1,3 @@
-// Command machiotsign creates the OTA signing key pair and signs firmware images.
-// Keep the private key offline; the server only needs <base>.pub.pem.
 package main
 
 import (
@@ -71,7 +69,6 @@ func keygen(base string, out io.Writer) error {
 	return nil
 }
 
-// create writes a new file and refuses to replace an existing one.
 func create(path string, mode os.FileMode, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {

@@ -11,8 +11,6 @@ import (
 	"github.com/machiot/machiot/server/internal/sim"
 )
 
-// TestStatsEndToEnd: a simulated device's stats reach the telemetry API as
-// sys.* keys.
 func TestStatsEndToEnd(t *testing.T) {
 	ia := startIsolation(t)
 	prof, err := profiles.Load("esp32-devkit")

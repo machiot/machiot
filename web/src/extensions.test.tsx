@@ -6,7 +6,6 @@ import { registerNavItems, registerRoutes } from '@/extensions'
 import { json, mockApi, session } from '@/test/mockApi'
 import { renderApp } from '@/test/render'
 
-// Registration runs before createApp, as a SaaS entry point would do it.
 registerRoutes([
   createRoute({ getParentRoute: () => authedRoute, path: '/billing', component: () => <h1>Billing</h1> }),
 ])

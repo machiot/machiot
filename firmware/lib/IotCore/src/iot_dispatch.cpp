@@ -7,23 +7,22 @@
 namespace iot {
 namespace {
 
-// Length of s, or max + 1 when s is longer than max.
 size_t boundedLen(const char* s, size_t max) {
     IOT_ASSERT(s != nullptr);
     size_t n = 0;
-    while (n <= max && s[n] != '\0') {  // bound: max + 1 iterations
+    while (n <= max && s[n] != '\0') {
         ++n;
     }
     IOT_ASSERT(n <= max + 1);
     return n;
 }
 
-}  // namespace
+}
 
 Result Dispatcher::add(const char* name, CommandFn fn, void* ctx) {
     IOT_ASSERT(name != nullptr && fn != nullptr);
     IOT_ASSERT(count_ <= kMaxCommands);
-    IOT_ASSERT(!frozen_);  // D-001: the table is fixed once frozen
+    IOT_ASSERT(!frozen_);
     if (frozen_) {
         return Result::Frozen;
     }
@@ -50,7 +49,7 @@ Result Dispatcher::add(const char* name, CommandFn fn, void* ctx) {
 const Dispatcher::Entry* Dispatcher::lookup(const char* name, size_t len) const {
     IOT_ASSERT(name != nullptr);
     IOT_ASSERT(count_ <= kMaxCommands);
-    for (uint8_t i = 0; i < count_; ++i) {  // bound: kMaxCommands
+    for (uint8_t i = 0; i < count_; ++i) {
         if (table_[i].len == len && memcmp(table_[i].name, name, len) == 0) {
             return &table_[i];
         }
@@ -66,10 +65,10 @@ Ack Dispatcher::dispatch(const Envelope& cmd, int64_t nowSec) {
     }
     Ack ack = Ack::ok();
     if (seen_.find(cmd.id, ack)) {
-        return ack;  // protocol §6.2: resend the original ack, do not execute
+        return ack;
     }
     if (nowSec > cmd.exp) {
-        return Ack::expired();  // not executed, so not remembered
+        return Ack::expired();
     }
     const JsonVariantConst n = cmd.body["n"];
     const JsonVariantConst a = cmd.body["a"];
@@ -86,4 +85,4 @@ Ack Dispatcher::dispatch(const Envelope& cmd, int64_t nowSec) {
     return ack;
 }
 
-}  // namespace iot
+}

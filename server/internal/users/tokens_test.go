@@ -24,7 +24,6 @@ func TestParseScopes(t *testing.T) {
 	}
 }
 
-// sysExec runs one statement outside RLS, for test setup only.
 func sysExec(t *testing.T, s *Service, sql string, args ...any) {
 	t.Helper()
 	if err := store.System(context.Background(), s.pool, func(tx pgx.Tx) error {
@@ -100,7 +99,6 @@ func TestTokens(t *testing.T) {
 		}
 	}
 
-	// The role and 2FA state are read at lookup time.
 	sysExec(t, s, `UPDATE users SET role = 'viewer' WHERE email = 'op@example.com'`)
 	s.Require2FA = true
 	if got, err := s.LookupToken(ctx, secret); err != nil || got.User.Role != Viewer || !got.SetupRequired {

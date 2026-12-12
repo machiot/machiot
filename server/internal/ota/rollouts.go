@@ -19,12 +19,7 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// DownloadBudget is how long a device may take from ota.start to its first
-// hello on the new image, before ota.rollback_window starts counting.
-//
 // ponytail: one budget for every board and link. A 1.9 MiB image over a
-// poor link can take longer; make it ota.download_timeout if jobs fail
-// with "timeout" while devices were still downloading.
 const DownloadBudget = 10 * time.Minute
 
 var (
@@ -37,20 +32,19 @@ type Rollout struct {
 	FirmwareID string         `json:"firmware_id"`
 	Board      string         `json:"board"`
 	Version    string         `json:"version"`
-	Status     string         `json:"status"` // running, done, cancelled
+	Status     string         `json:"status"`
 	CreatedBy  string         `json:"created_by"`
 	CreatedAt  time.Time      `json:"created_at"`
 	FinishedAt *time.Time     `json:"finished_at,omitempty"`
-	Jobs       map[string]int `json:"jobs"` // job status -> count
+	Jobs       map[string]int `json:"jobs"`
 }
 
-// Job is one device's part of a rollout.
 type Job struct {
 	ID          string     `json:"id"`
 	OrgID       string     `json:"-"`
 	RolloutID   string     `json:"rollout_id"`
 	DeviceID    string     `json:"device_id"`
-	Status      string     `json:"status"` // queued, sent, succeeded, rolled_back, failed, cancelled
+	Status      string     `json:"status"`
 	FromVersion string     `json:"from_version"`
 	CommandID   string     `json:"command_id,omitempty"`
 	Reason      string     `json:"reason,omitempty"`
@@ -58,19 +52,16 @@ type Job struct {
 	FinishedAt  *time.Time `json:"finished_at,omitempty"`
 }
 
-// Rollouts sends images to devices and tracks the result per device.
 type Rollouts struct {
 	Audit    *audit.Log
 	Live     *live.Hub
 	pool     *pgxpool.Pool
 	cmds     *commands.Service
-	base     string // download URL prefix; the image ID follows
-	max      int    // devices updating at once per organisation
+	base     string
+	max      int
 	deadline time.Duration
 }
 
-// NewRollouts serves images from server.public_url, the address devices
-// already use for the platform.
 func NewRollouts(pool *pgxpool.Pool, cmds *commands.Service, cfg config.Config) *Rollouts {
 	return &Rollouts{
 		pool: pool, cmds: cmds,
@@ -93,7 +84,7 @@ func (r *Rollouts) Create(ctx context.Context, orgID, firmwareID string, deviceI
 		if err != nil {
 			return err
 		}
-		var ids []string // nil: every device of the board
+		var ids []string
 		if len(deviceIDs) > 0 {
 			ids = slices.Compact(slices.Sorted(slices.Values(deviceIDs)))
 			var ok int
@@ -133,8 +124,6 @@ func (r *Rollouts) Create(ctx context.Context, orgID, firmwareID string, deviceI
 			return err
 		}
 		// ponytail: a concurrent Create for the same device fails on
-		// ota_jobs_active and answers 500; map 23505 to ErrNoDevices if
-		// operators hit it.
 		_, err = tx.Exec(ctx, `INSERT INTO ota_jobs (id, org_id, rollout_id, device_id, firmware_id, from_version)
 			SELECT t.j, $1, $2, t.d, $3, t.v FROM unnest($4::text[], $5::text[], $6::text[]) AS t (j, d, v)`,
 			orgID, id, firmwareID, jobIDs, devs, froms)
@@ -148,7 +137,6 @@ func (r *Rollouts) Create(ctx context.Context, orgID, firmwareID string, deviceI
 	}
 	r.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.OTARolloutStarted, SubjectID: id,
 		Detail: fmt.Sprintf("%s %s to %d devices by %s", board, version, n, createdBy)})
-	// Start what can start now. On error, the loop retries within TickEvery.
 	_ = r.Tick(ctx)
 	return r.Get(ctx, orgID, id)
 }
@@ -199,7 +187,6 @@ func (r *Rollouts) Get(ctx context.Context, orgID, id string) (Rollout, error) {
 
 const jobCols = `j.id, j.org_id, j.rollout_id, j.device_id, j.status, j.from_version, j.command_id, j.reason, j.started_at, j.finished_at`
 
-// collectJobs reads jobCols rows; it takes Query's results as they are.
 func collectJobs(rows pgx.Rows, err error) ([]Job, error) {
 	if err != nil {
 		return nil, err
@@ -229,13 +216,13 @@ func (r *Rollouts) Cancel(ctx context.Context, orgID, id, by string) (Rollout, e
 	var changed []Job
 	cancelled := false
 	err := store.InOrg(ctx, r.pool, orgID, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, lockSQL); err != nil { // before Tick can start a job we cancel
+		if _, err := tx.Exec(ctx, lockSQL); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `UPDATE ota_rollouts SET status = 'cancelled', finished_at = now()
 			WHERE org_id = $1 AND id = $2 AND status = 'running'`, orgID, id)
 		if err != nil || tag.RowsAffected() == 0 {
-			return err // unknown or finished: Get below tells which
+			return err
 		}
 		cancelled = true
 		changed, err = collectJobs(tx.Query(ctx, `UPDATE ota_jobs j SET status = 'cancelled', finished_at = now()
@@ -252,8 +239,6 @@ func (r *Rollouts) Cancel(ctx context.Context, orgID, id, by string) (Rollout, e
 	return r.Get(ctx, orgID, id)
 }
 
-// publish tells the organisation's live sockets about changed jobs. Call
-// it after commit.
 func (r *Rollouts) publish(js []Job) {
 	for _, j := range js {
 		r.Live.Publish(j.OrgID, live.Event{Type: live.TypeOTA, DeviceID: j.DeviceID, Data: j})

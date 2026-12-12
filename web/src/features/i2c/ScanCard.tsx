@@ -8,7 +8,6 @@ import { Card, CardAction, CardDescription, CardHeader, CardPanel, CardTitle } f
 import { Radar } from 'lucide-react'
 import { addrHex, chipsAt, driverAt, driverNames } from './chips'
 
-/** ScanCard sends i2c.scan and lists the addresses that answered. */
 export function ScanCard({ deviceId, on, attached, canWrite }: { deviceId: string; on: boolean; attached: number[]; canWrite: boolean }) {
   const send = useSendCommand(deviceId)
   const attach = useAttach(deviceId)

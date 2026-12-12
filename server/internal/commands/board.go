@@ -15,20 +15,14 @@ import (
 	"github.com/machiot/machiot/server/internal/pins"
 )
 
-// ErrDevice means a well-formed command that the device cannot run: its
-// board, its I²C bus or its envelope limit forbids it.
 var ErrDevice = errors.New("command does not fit the device")
 
 func unfit(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrDevice, fmt.Sprintf(format, a...))
 }
 
-// pinCommands take a pin number in p.
 var pinCommands = map[string]bool{"pin.read": true, "pin.write": true, "pin.mode": true, "pwm.set": true}
 
-// fits checks a validated command against the board profile p and the
-// desired bus (nil: off). The device would reject the same commands
-// (protocol §3.2, §4), so refusing them here saves a round trip.
 func fits(p profiles.Profile, bus *msg.I2CBus, name string, a Args) error {
 	if pinCommands[name] && bus != nil && (a.P == bus.SDA || a.P == bus.SCL) {
 		return unfit("pin %d is used by the I2C bus", a.P)
@@ -50,9 +44,6 @@ func fits(p profiles.Profile, bus *msg.I2CBus, name string, a Args) error {
 	return nil
 }
 
-// fitsEnvelope checks that c, as the gateway sends it, is at most max bytes
-// (the board's max_envelope). TS and Seq get their widest values, so the
-// gateway's stamp can never push an accepted command over.
 func fitsEnvelope(c Command, max int) error {
 	e, err := c.Envelope()
 	if err != nil {
@@ -69,9 +60,6 @@ func fitsEnvelope(c Command, max int) error {
 	return nil
 }
 
-// board returns the profile of an active device of orgID, its desired bus
-// (nil: off) and its caps: the hello caps, or the profile's before the first
-// hello. Read inside tx. ErrNotFound when the device is not one.
 func board(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (profiles.Profile, *msg.I2CBus, []string, error) {
 	var id string
 	var caps []string
@@ -88,7 +76,7 @@ func board(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (profiles.Pro
 		return profiles.Profile{}, nil, nil, err
 	}
 	if caps == nil {
-		caps = p.Caps // never said hello: what the board can do
+		caps = p.Caps
 	}
 	bus, err := pins.GetBus(ctx, tx, orgID, deviceID)
 	return p, bus.Desired, caps, err

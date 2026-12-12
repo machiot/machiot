@@ -11,7 +11,6 @@ import { PanelGrid } from './PanelGrid'
 import { PublicWidgetView } from './PublicWidget'
 import { usePublicLive } from './usePublicLive'
 
-/** PublicPanelPage is a shared panel for visitors: no sign-in, only the widgets the link allows. */
 export function PublicPanelPage({ token }: { token: string }) {
   const q = useQuery(publicPanelQuery(token))
   const live = usePublicLive(token, q.isSuccess)
@@ -25,7 +24,6 @@ export function PublicPanelPage({ token }: { token: string }) {
     )
   }
   const p = q.data
-  // PanelGrid lays out by id, type and layout only; view draws each widget from its public form.
   const items: PanelWidget[] = p.widgets.map((w) => ({ id: w.id, type: w.type, title: w.title, layout: w.layout, targets: [] }))
   const byId = new Map(p.widgets.map((w) => [w.id, w]))
   return (
@@ -51,7 +49,6 @@ function UnlockForm({ token, onUnlocked }: { token: string; onUnlocked: () => vo
       await qc.invalidateQueries({ queryKey: publicPanelKey(token) })
       onUnlocked()
     } catch (err) {
-      // The server's text: "Wrong password", or "Too many attempts, try again in N minutes".
       setError(err instanceof ApiError ? err.message : 'Could not unlock')
     } finally {
       setBusy(false)

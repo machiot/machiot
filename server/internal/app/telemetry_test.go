@@ -10,7 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/sim"
 )
 
-// TestTelemetryEndToEnd: a simulated device's telemetry reaches the query API.
 func TestTelemetryEndToEnd(t *testing.T) {
 	ia := startIsolation(t)
 	prof, err := profiles.Load("esp32-devkit")

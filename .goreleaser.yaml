@@ -1,12 +1,8 @@
-# Server release: binaries, archives, checksums and changelog.
-# The Docker image is built from ./Dockerfile by .github/workflows/release.yml.
-# Firmware artifacts are not built here.
 version: 2
 project_name: machiot
 
 before:
   hooks:
-    # machiotd embeds web/dist (go:embed), so the dashboard is built first.
     - npm --prefix web ci
     - npm --prefix web run build
 
@@ -49,8 +45,6 @@ archives:
       - deploy/compose.yaml
       - deploy/machiot.example.yaml
 
-# Linux packages: machiotd and machiotsim in /usr/bin, and a "Machiot" menu entry that runs desktop mode
-# in a terminal. The Windows setup and the macOS .pkg come from .github/workflows/installers.yml.
 nfpms:
   - id: machiot
     ids: [machiotd, machiotsim]

@@ -42,7 +42,7 @@ static void testMsgTypeRoundTrip() {
         TEST_ASSERT_EQUAL_STRING(name, iot::toString(t));
     }
     MsgType t = MsgType::Hello;
-    TEST_ASSERT_FALSE(iot::parseMsgType("Telem", t));  // values are case-sensitive
+    TEST_ASSERT_FALSE(iot::parseMsgType("Telem", t));
     TEST_ASSERT_FALSE(iot::parseMsgType("", t));
 }
 
@@ -58,7 +58,7 @@ static void testAckFactories() {
     const iot::Ack rd = iot::Ack::rejectedDetail(AckReason::OutOfRange, d);
     TEST_ASSERT_TRUE(rd.status == AckStatus::Rejected && rd.reason == AckReason::OutOfRange);
     TEST_ASSERT_TRUE(rd.detailText() == d.text);
-    ++d.gen;  // a newer detail hides the old text
+    ++d.gen;
     TEST_ASSERT_NULL(rd.detailText());
     const iot::Ack f = iot::Ack::failed(AckReason::Storage);
     TEST_ASSERT_TRUE(f.status == AckStatus::Error && f.reason == AckReason::Storage && !f.hasValue);

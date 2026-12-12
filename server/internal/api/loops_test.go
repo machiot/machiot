@@ -52,7 +52,6 @@ func TestLoopRoutes(t *testing.T) {
 	if ps, _ := res.body["params"].([]any); len(ps) != 1 || ps[0].(map[string]any)["name"] != "setpoint" {
 		t.Fatalf("deploy params: %v", res.body["params"])
 	}
-	// Wires run forward, ties in graph order: door, set, hot, lamp.
 	if s, _ := res.body["slots"].(map[string]any); len(s) != 4 || s["door"] != float64(0) || s["lamp"] != float64(3) {
 		t.Fatalf("deploy slots: %v", res.body["slots"])
 	}
@@ -60,7 +59,6 @@ func TestLoopRoutes(t *testing.T) {
 	if res := do(t, f.srv, "POST", base+"/run", operator, ""); res.status != http.StatusOK || res.body["run"] != true {
 		t.Fatalf("run: %d %v", res.status, res.body)
 	}
-	// The loop build's hello: no gpio or pwm, so a pin command is feature_absent.
 	if err := f.deps.Devices.MarkOnline(ctx, f.org, id, "1.0.0", 1, []string{"ota", "telem", "loop"}); err != nil {
 		t.Fatal(err)
 	}
@@ -88,9 +86,9 @@ func TestLoopRoutes(t *testing.T) {
 	}{
 		{"/inputs/4", `{"value":1}`, http.StatusAccepted},
 		{"/inputs/4", `{"value":null}`, http.StatusAccepted},
-		{"/inputs/4", `{"value":2}`, http.StatusBadRequest},  // a DIN takes 0 or 1
-		{"/inputs/2", `{"value":1}`, http.StatusNotFound},    // an output, not an input
-		{"/inputs/x", `{"value":1}`, http.StatusBadRequest},  // not a pin
+		{"/inputs/4", `{"value":2}`, http.StatusBadRequest},
+		{"/inputs/2", `{"value":1}`, http.StatusNotFound},
+		{"/inputs/x", `{"value":1}`, http.StatusBadRequest},
 	} {
 		if res := do(t, f.srv, "PUT", base+c.path, operator, c.body); res.status != c.want {
 			t.Fatalf("PUT %s %s: %d %v, want %d", c.path, c.body, res.status, res.body, c.want)
@@ -109,7 +107,6 @@ func TestLoopRoutes(t *testing.T) {
 	if res := do(t, f.srv, "POST", base+"/stop", operator, ""); res.status != http.StatusNotFound {
 		t.Fatalf("stop after delete: %d", res.status)
 	}
-	// A direct build says hello with gpio again: its pin commands are accepted.
 	if err := f.deps.Devices.MarkOnline(ctx, f.org, id, "1.0.0", 1, []string{"gpio", "ota"}); err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +115,6 @@ func TestLoopRoutes(t *testing.T) {
 	}
 }
 
-// A device whose build has no loop feature: every loop route that sends a command answers 409
-// feature_absent, and DELETE still removes the stored loop.
 func TestLoopRoutesWithoutLoopCap(t *testing.T) {
 	f := testAPI(t)
 	operator := f.token(t, users.Operator, users.ScopeDevicesRead, users.ScopeCommandsWrite)

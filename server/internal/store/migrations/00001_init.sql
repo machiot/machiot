@@ -1,7 +1,5 @@
 -- +goose Up
 
--- Transactions switch to this role in store.InOrg so Row-Level Security
--- applies. The role is cluster-wide, so it may already exist.
 -- +goose StatementBegin
 DO $$
 BEGIN
@@ -46,8 +44,6 @@ CREATE TABLE provisioning_tokens (
     created_at    timestamptz NOT NULL DEFAULT now()
 );
 
--- Every tenant table: RLS keyed on app.org_id, set per transaction by store.InOrg.
--- New tables in later migrations need the same three statements.
 ALTER TABLE orgs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY org_isolation ON orgs
     USING (id = current_setting('app.org_id', true))

@@ -11,7 +11,6 @@ export const panelRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): { edit?: 1 } => (s.edit ? { edit: 1 } : {}),
   loader: async ({ context: { queryClient }, params }) => {
     const orgId = await loaderOrgId(queryClient)
-    // A deleted panel renders its own message, so a 404 must not fail the route.
     await queryClient.prefetchQuery(panelQuery(orgId, params.id))
   },
   component: function PanelRoute() {
@@ -19,7 +18,6 @@ export const panelRoute = createRoute({
   },
 })
 
-/** publicPanelRoute is outside the signed-in layout: a visitor needs no account. */
 export const publicPanelRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'p/$token',

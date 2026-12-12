@@ -11,12 +11,8 @@
 
 namespace iot {
 
-// A command handler (protocol §4). args is null when the command has no "a".
-// It runs inside Dispatcher::dispatch and must not keep args.
 using CommandFn = Ack (*)(ArduinoJson::JsonObjectConst args, void* ctx);
 
-// Fixed command table (deviation D-001) plus the dedupe ring (protocol §6.2).
-// Fill it with add(), then freeze() before the first dispatch().
 class Dispatcher {
 public:
     [[nodiscard]] Result add(const char* name, CommandFn fn, void* ctx);
@@ -24,7 +20,6 @@ public:
     bool frozen() const { return frozen_; }
     uint8_t size() const { return count_; }
 
-    // The ack for one decoded cmd envelope: duplicate, expiry, body, handler.
     [[nodiscard]] Ack dispatch(const Envelope& cmd, int64_t nowSec);
 
 private:
@@ -42,4 +37,4 @@ private:
     DedupeRing seen_;
 };
 
-}  // namespace iot
+}

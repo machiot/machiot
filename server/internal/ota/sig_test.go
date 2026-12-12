@@ -11,7 +11,6 @@ import (
 	"testing"
 )
 
-// testKey returns a fresh P-256 key and its public half as PEM.
 func testKey(t *testing.T) (*ecdsa.PrivateKey, []byte) {
 	t.Helper()
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

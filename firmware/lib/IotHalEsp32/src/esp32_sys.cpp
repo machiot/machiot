@@ -10,7 +10,6 @@ namespace {
 constexpr const char* kNs = "iot";
 constexpr const char* kRstKey = "rst";
 // ponytail: 30 s because MQTT connect and the TLS handshake block the loop. Lower it once they
-// run in their own task or time out sooner.
 constexpr uint32_t kWatchdogSec = 30;
 
 uint8_t takeRestartFlag() {
@@ -44,22 +43,21 @@ void sysFeed(void*) { (void)esp_task_wdt_reset(); }
 void sysRestart(void*) { esp_restart(); }
 void sysRandom(void*, uint8_t* out, size_t n) {
     IOT_ASSERT(out != nullptr);
-    esp_fill_random(out, n);  // hardware RNG; truly random while the radio is on
+    esp_fill_random(out, n);
 }
 uint32_t sysMicros(void*) { return static_cast<uint32_t>(micros()); }
 void sysMemory(void*, MemReport& out) {
     out.free = ESP.getFreeHeap();
     out.min = ESP.getMinFreeHeap();
     out.blk = ESP.getMaxAllocHeap();
-    // The loop task's stack high-water mark; ESP-IDF counts it in bytes.
     out.stack = static_cast<uint32_t>(uxTaskGetStackHighWaterMark(nullptr));
-    if (out.min > out.free) { out.min = out.free; }  // the heap moves between the reads
+    if (out.min > out.free) { out.min = out.free; }
     if (out.blk > out.free) { out.blk = out.free; }
 }
 int32_t sysRssi(void*) { return WiFi.status() == WL_CONNECTED ? static_cast<int32_t>(WiFi.RSSI()) : 0; }
 void sysLock(void* ctx) { static_cast<Sys*>(ctx)->lock(); }
 void sysUnlock(void* ctx) { static_cast<Sys*>(ctx)->unlock(); }
-}  // namespace
+}
 
 Result Sys::begin() {
     IOT_ASSERT(!begun_);
@@ -67,7 +65,7 @@ Result Sys::begin() {
         return Result::Frozen;
     }
     reset_ = mapReset(esp_reset_reason(), takeRestartFlag());
-    mutex_ = xSemaphoreCreateMutex();  // a mutex, not a binary semaphore: it inherits priority
+    mutex_ = xSemaphoreCreateMutex();
     if (mutex_ == nullptr || esp_task_wdt_init(kWatchdogSec, true) != ESP_OK || esp_task_wdt_add(nullptr) != ESP_OK) {
         return Result::Invalid;
     }
@@ -78,7 +76,7 @@ Result Sys::begin() {
 
 void Sys::lock() {
     IOT_ASSERT(mutex_ != nullptr);
-    (void)xSemaphoreTake(mutex_, portMAX_DELAY);  // a deadlock starves the watchdog and restarts the board
+    (void)xSemaphoreTake(mutex_, portMAX_DELAY);
 }
 
 void Sys::unlock() {
@@ -99,7 +97,7 @@ void noteRestart(ResetReason why) {
     }
 }
 
-}  // namespace esp32
+}
 
 void assertFailed(const char* file, uint32_t line) {
     if (kLog) {
@@ -110,4 +108,4 @@ void assertFailed(const char* file, uint32_t line) {
     esp_restart();
 }
 
-}  // namespace iot
+}

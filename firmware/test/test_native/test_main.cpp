@@ -8,14 +8,13 @@ namespace {
 uint32_t gAsserts = 0;
 }
 
-// Host definition: count the failure and carry on, so tests can observe it.
 namespace iot {
 void assertFailed(const char* file, uint32_t line) {
-    (void)file;  // the location is not needed on the host
+    (void)file;
     (void)line;
     ++gAsserts;
 }
-}  // namespace iot
+}
 
 namespace testsupport {
 uint32_t takeAsserts() {
@@ -23,7 +22,7 @@ uint32_t takeAsserts() {
     gAsserts = 0;
     return n;
 }
-}  // namespace testsupport
+}
 
 void setUp() { gAsserts = 0; }
 void tearDown() { TEST_ASSERT_EQUAL_UINT32_MESSAGE(0, gAsserts, "unexpected IOT_ASSERT failure"); }

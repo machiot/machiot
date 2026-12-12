@@ -19,7 +19,6 @@ func profile(t *testing.T, board string) profiles.Profile {
 	return p
 }
 
-// deviceLoop is the device-loop.json nodes: the loop a loop build runs in these tests.
 func deviceLoop(t *testing.T) []loopfmt.Node {
 	t.Helper()
 	raw, err := os.ReadFile("../../../spec/loop/device-loop.json")
@@ -42,7 +41,6 @@ func loopDevice(t *testing.T) *Device {
 	return d
 }
 
-// run handles one command with a fresh ID (Handle dedupes by ID).
 var runSeq int
 
 func run(d *Device, name, args string) msg.Ack {
@@ -137,7 +135,7 @@ func TestApplyDesiredLoop(t *testing.T) {
 	if tm := d.LoopTelem(); len(tm) != 1 || tm[0].V != 55 {
 		t.Fatalf("telem = %+v", tm)
 	}
-	d.applyLoop(&msg.LoopDesired{Run: true}) // already running: no restart, 55 stays
+	d.applyLoop(&msg.LoopDesired{Run: true})
 	d.Scan(50)
 	if tm := d.LoopTelem(); tm[0].V != 55 {
 		t.Fatalf("a running loop restarted: %+v", tm)

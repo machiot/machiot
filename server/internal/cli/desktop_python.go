@@ -16,7 +16,6 @@ import (
 	"github.com/machiot/machiot/server/internal/progress"
 )
 
-// Standalone CPython builds (github.com/astral-sh/python-build-standalone), pinned with their SHA-256.
 const pythonRelease = "20261201"
 
 var pythonBuilds = map[string][2]string{
@@ -28,8 +27,6 @@ var pythonBuilds = map[string][2]string{
 	"linux/arm64":   {"aarch64-unknown-linux-gnu", "75e8448caee1ad84d8ed3b923e7f48046da746b5f944acc9ff0834b5d27d4f67"},
 }
 
-// privatePython returns the command of a Python under dir/python, downloading and checking it once
-// (about 30 MB), for computers without Python 3.9+.
 func privatePython(dir string) ([]string, error) {
 	py := filepath.Join(dir, "python", "bin", "python3")
 	if runtime.GOOS == "windows" {
@@ -84,7 +81,6 @@ func privatePython(dir string) ([]string, error) {
 	return []string{py}, nil
 }
 
-// untar unpacks a .tar.gz into dir, refusing paths that leave it.
 func untar(r io.Reader, dir string) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
@@ -109,7 +105,7 @@ func untar(r io.Reader, dir string) error {
 			err = os.MkdirAll(out, 0o755)
 		case tar.TypeReg:
 			err = writeFile(out, tr, h.FileInfo().Mode().Perm())
-		case tar.TypeSymlink: // bin/python3 -> python3.12; a link out of dir is never followed by untar itself
+		case tar.TypeSymlink:
 			if err = os.MkdirAll(filepath.Dir(out), 0o755); err == nil {
 				err = os.Symlink(h.Linkname, out)
 			}

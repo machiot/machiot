@@ -46,12 +46,10 @@ func TestHelloLoopDecode(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"id":"5c32407c","state":"fault","r":"budget"}`), &f); err != nil || f.R != "budget" {
 		t.Fatalf("fault = %+v, %v; want R budget", f, err)
 	}
-	// Keys are case-sensitive (protocol §2): "ID" is not "id", so it is an unknown key.
 	var odd LoopHello
 	if err := json.Unmarshal([]byte(`{"ID":"x","state":"run"}`), &odd); err == nil {
 		t.Fatalf("odd = %+v; want an unknown-key error", odd)
 	}
-	// A VM build sends mode/st; it decodes so machiotd can show "redeploy needed".
 	var old LoopHello
 	if err := json.Unmarshal([]byte(`{"id":"x","mode":"loop","st":"run"}`), &old); err != nil || old.Mode != "loop" || old.St != "run" || old.State != "" {
 		t.Fatalf("old = %+v, %v; want Mode loop, St run, no State", old, err)

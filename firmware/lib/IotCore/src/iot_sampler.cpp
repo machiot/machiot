@@ -4,8 +4,8 @@
 
 namespace iot {
 namespace {
-constexpr uint32_t kRateWindowMs = 1000;  // events.max_rate is per second (protocol §6.4)
-}  // namespace
+constexpr uint32_t kRateWindowMs = 1000;
+}
 
 void Sampler::task(void* ctx, uint32_t nowMs) {
     IOT_ASSERT(ctx != nullptr);
@@ -35,7 +35,7 @@ void Sampler::sampleOne(uint8_t i, uint32_t nowMs) {
     if (force_[i] != kNoForce) {
         raw = force_[i];
     }
-    IOT_ASSERT(raw >= INT16_MIN && raw <= INT16_MAX);  // readings are stored as int16 (ADC max 4095)
+    IOT_ASSERT(raw >= INT16_MIN && raw <= INT16_MAX);
     if (!s.armed || s.mode != mode) {
         arm(i, raw, mode, nowMs);
         return;
@@ -79,14 +79,14 @@ void Sampler::digital(uint8_t i, int32_t raw, uint32_t nowMs) {
     Input& s = in_[i];
     const int32_t lv = raw != 0 ? 1 : 0;
     if (lv == s.stable) {
-        s.cand = static_cast<int16_t>(lv);  // a bounce back cancels the candidate
+        s.cand = static_cast<int16_t>(lv);
         return;
     }
     if (lv != s.cand) {
         s.cand = static_cast<int16_t>(lv);
         s.candMs = nowMs;
     }
-    if (nowMs - s.candMs < debounceMs()) {  // rollover-safe (protocol §6.3)
+    if (nowMs - s.candMs < debounceMs()) {
         return;
     }
     s.stable = static_cast<int16_t>(lv);
@@ -150,7 +150,7 @@ void Sampler::emit(uint8_t i, int32_t v, EventKind k, uint32_t nowMs) {
         return;
     }
     if (!push(InputEvent{device_.profile().pins[i].p, v, k})) {
-        s.pending = s.pending || k == EventKind::Change;  // not sent: flush retries when the window reopens
+        s.pending = s.pending || k == EventKind::Change;
         return;
     }
     ++s.winN;
@@ -230,7 +230,7 @@ int8_t Sampler::add(const Watcher& x) {
 int8_t Sampler::watchEdge(uint8_t i) {
     IOT_ASSERT(i < kSamplerPins);
     if (i >= device_.profile().pinCount) {
-        return -1;  // the scan never reads a pin past pinCount, so a watcher there could not fire
+        return -1;
     }
     return add(Watcher{true, true, i, 0, false, false, 0U});
 }
@@ -290,4 +290,4 @@ void Sampler::releaseAll() {
     }
 }
 
-}  // namespace iot
+}

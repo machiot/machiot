@@ -16,10 +16,6 @@ import (
 	"time"
 )
 
-// desktopTLS keeps a private ECDSA P-256 CA in dir (ca.pem, ca.key) and
-// issues server.pem (leaf, then CA) and server.key from it: on reissue, or
-// when they are missing. P-256 keeps the CA small enough for the firmware's
-// serial setup (kMaxCaB64 in iot_provision.h).
 func desktopTLS(dir string, reissue bool, now time.Time) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -49,7 +45,6 @@ func desktopTLS(dir string, reissue bool, now time.Time) error {
 		tmpl.DNSNames = append(tmpl.DNSNames, h)
 	}
 	for _, ip := range lanIPs() {
-		// The IP as a DNS name too: ESP32 (mbedTLS 2.x) and ESP8266 (BearSSL) match the host against DNS names only.
 		tmpl.IPAddresses = append(tmpl.IPAddresses, ip)
 		tmpl.DNSNames = append(tmpl.DNSNames, ip.String())
 	}
@@ -64,8 +59,6 @@ func desktopTLS(dir string, reissue bool, now time.Time) error {
 	return os.WriteFile(filepath.Join(dir, "server.pem"), chain, 0o600)
 }
 
-// loadCA reads the CA, creating it on first run. It is never replaced:
-// every provisioned device trusts it.
 func loadCA(dir string, now time.Time) (*x509.Certificate, *ecdsa.PrivateKey, error) {
 	certPath, keyPath := filepath.Join(dir, "ca.pem"), filepath.Join(dir, "ca.key")
 	certPEM, err := os.ReadFile(certPath)
@@ -145,7 +138,6 @@ func serial() *big.Int {
 	return n
 }
 
-// lanIPs lists this machine's private IPv4 addresses on interfaces that are up.
 func lanIPs() []net.IP {
 	var ips []net.IP
 	ifs, _ := net.Interfaces()
@@ -163,10 +155,8 @@ func lanIPs() []net.IP {
 	return ips
 }
 
-// primaryIP is the LAN address of the default route: a UDP "dial" only picks
-// the source address and sends nothing. localhost when offline.
 func primaryIP() string {
-	c, err := net.Dial("udp", "192.0.2.1:9") // TEST-NET-1, never contacted
+	c, err := net.Dial("udp", "192.0.2.1:9")
 	if err != nil {
 		return "localhost"
 	}

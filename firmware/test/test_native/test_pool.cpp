@@ -26,15 +26,14 @@ static void testReallocate() {
     void* a = pool.allocate(8);
     memcpy(a, "abcdefg", 8);
     void* last = pool.allocate(8);
-    TEST_ASSERT_EQUAL_PTR(last, pool.reallocate(last, 64));  // last block grows in place
-    void* moved = pool.reallocate(a, 32);                    // inner block moves
+    TEST_ASSERT_EQUAL_PTR(last, pool.reallocate(last, 64));
+    void* moved = pool.reallocate(a, 32);
     TEST_ASSERT_NOT_NULL(moved);
     TEST_ASSERT_EQUAL_STRING("abcdefg", static_cast<char*>(moved));
     TEST_ASSERT_NULL(pool.reallocate(moved, 4096));
 }
 
 static void testHugeSizeFailsWithoutWrapping() {
-    // SIZE_MAX would wrap kHeader + roundUp(size) to a small value if unguarded.
     iot::FixedPool<256> pool;
     void* a = pool.allocate(8);
     void* last = pool.allocate(8);
@@ -46,7 +45,7 @@ static void testHugeSizeFailsWithoutWrapping() {
 }
 
 static void testJsonDocumentReusesPool() {
-    iot::FixedPool<8192> pool;  // ArduinoJson's first pool block alone is ~4 KB on host
+    iot::FixedPool<8192> pool;
     JsonDocument doc(&pool);
     for (int i = 0; i < 100; ++i) {
         TEST_ASSERT_FALSE(deserializeJson(doc, "{\"a\":[1,2,3],\"b\":\"some text here\"}"));

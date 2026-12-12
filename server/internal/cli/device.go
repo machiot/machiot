@@ -80,8 +80,6 @@ func newDeviceCmd() *cobra.Command {
 	return cmd
 }
 
-// withStore opens the database (migrating it when db.auto_migrate is true)
-// and runs fn with the pool, the configuration and the default organisation.
 func withStore(cmd *cobra.Command, fn func(*pgxpool.Pool, config.Config, orgs.Default) error) error {
 	c, _, err := load(cmd)
 	if err != nil {
@@ -105,7 +103,6 @@ func withStore(cmd *cobra.Command, fn func(*pgxpool.Pool, config.Config, orgs.De
 	return fn(pool, c, org)
 }
 
-// withRegistry runs fn with the device registry and the default organisation.
 func withRegistry(cmd *cobra.Command, fn func(*devices.Service, orgs.Default) error) error {
 	return withStore(cmd, func(pool *pgxpool.Pool, c config.Config, org orgs.Default) error {
 		svc := devices.NewService(pool, c.Devices.ProvisioningTokenTTL)
