@@ -183,8 +183,8 @@ func TestI2CTextRoute(t *testing.T) {
 		t.Fatalf("lcd attach: %d %v", res.status, res.body)
 	}
 	full := `{"lines":["01234567890123456789","01234567890123456789","01234567890123456789","01234567890123456789"]}`
-	if res := do(t, f.srv, "POST", base+"/devices/39/text", operator, full); res.status != http.StatusCreated || len(res.body["commands"].([]any)) != 1 {
-		t.Fatalf("lcd text: %d %v, want 201 with one command", res.status, res.body)
+	if res := do(t, f.srv, "POST", base+"/devices/39/text", operator, full); res.status != http.StatusCreated || len(res.body["commands"].([]any)) != 3 {
+		t.Fatalf("lcd text: %d %v, want 201 with 3 commands (max_envelope 1024)", res.status, res.body)
 	}
 	for _, body := range []string{`{"lines":["hi"],"backlight":false}`, `{"lines":[]}`} {
 		res := do(t, f.srv, "POST", base+"/devices/39/text", operator, body)
@@ -192,8 +192,8 @@ func TestI2CTextRoute(t *testing.T) {
 		var cs []struct {
 			Args msg.I2CXfer `json:"args"`
 		}
-		if err := json.Unmarshal(raw, &cs); err != nil || res.status != http.StatusCreated || len(cs) != 1 || !hd44780.IsInit(cs[0].Args.Ops[0]) {
-			t.Fatalf("lcd text %s: %d %v, want one command starting with init", body, res.status, res.body)
+		if err := json.Unmarshal(raw, &cs); err != nil || res.status != http.StatusCreated || len(cs) == 0 || !hd44780.IsInit(cs[0].Args.Ops[0]) {
+			t.Fatalf("lcd text %s: %d %v, want commands starting with init", body, res.status, res.body)
 		}
 	}
 	if res := do(t, f.srv, "POST", base+"/devices", operator, `{"addr":72,"driver":"ads1115"}`); res.status != http.StatusCreated {

@@ -136,7 +136,7 @@ func split(t *testing.T, init bool, maxXfer, maxEnvelope int) (int, []byte) {
 	var data []byte
 	next := 0
 	for i, raw := range out {
-		if n := envelopeSize(raw); n > maxEnvelope {
+		if n := msg.CmdEnvelopeSize("i2c.xfer", raw); n > maxEnvelope {
 			t.Fatalf("command %d: envelope %d bytes, over %d", i, n, maxEnvelope)
 		}
 		var x msg.I2CXfer

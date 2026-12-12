@@ -4,7 +4,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/machiot/machiot/server/internal/msg"
@@ -76,13 +75,6 @@ func Frame(lines []string, maxXfer int) ([]msg.I2COp, error) {
 	return Pages(&buf, 0, pageCount-1, maxXfer), nil
 }
 
-func envelopeSize(args json.RawMessage) int {
-	e, _ := msg.WithBody(msg.Envelope{V: msg.Version, ID: strings.Repeat("0", 26), T: msg.TypeCmd,
-		TS: 9999999999, Seq: math.MaxUint64, Exp: 9999999999}, msg.Cmd{N: "i2c.xfer", A: args})
-	b, _ := json.Marshal(e)
-	return len(b)
-}
-
 func Commands(addr int, lines []string, init bool, maxXfer, maxEnvelope int) ([]json.RawMessage, error) {
 	if maxXfer < MinXfer {
 		return nil, fmt.Errorf("max_xfer %d is under %d, the init write", maxXfer, MinXfer)
@@ -98,7 +90,7 @@ func Commands(addr int, lines []string, init bool, maxXfer, maxEnvelope int) ([]
 		}
 		ops = append(ops, Pages(&buf, first, last, maxXfer)...)
 		b, _ := json.Marshal(msg.I2CXfer{A: &addr, Ops: ops})
-		return b, len(ops) <= msg.I2CMaxOps && envelopeSize(b) <= maxEnvelope
+		return b, len(ops) <= msg.I2CMaxOps && msg.CmdEnvelopeSize("i2c.xfer", b) <= maxEnvelope
 	}
 	var out []json.RawMessage
 	for first := 0; first < pageCount; {

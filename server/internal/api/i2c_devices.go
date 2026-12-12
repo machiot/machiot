@@ -225,9 +225,7 @@ func sendI2CText(d Deps) http.Handler {
 		var args []json.RawMessage
 		switch a.Driver {
 		case "hd44780":
-			var arg json.RawMessage
-			arg, err = hd44780.Command(a.Addr, req.Lines, !a.Inited || len(req.Lines) == 0, req.Backlight == nil || *req.Backlight, p.I2C.MaxXfer)
-			args = []json.RawMessage{arg}
+			args, err = hd44780.Commands(a.Addr, req.Lines, !a.Inited || len(req.Lines) == 0, req.Backlight == nil || *req.Backlight, p.I2C.MaxXfer, p.Limits.MaxEnvelope)
 		case "ssd1306":
 			args, err = ssd1306.Commands(a.Addr, req.Lines, !a.Inited, p.I2C.MaxXfer, p.Limits.MaxEnvelope)
 		default:

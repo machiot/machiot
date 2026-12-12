@@ -3,7 +3,6 @@ package hd44780
 import (
 	"encoding/hex"
 	"encoding/json"
-	"math"
 	"strings"
 	"testing"
 
@@ -84,11 +83,40 @@ func TestFullScreenFits(t *testing.T) {
 	if err := decode(t, b).Check(128); err != nil {
 		t.Fatal(err)
 	}
-	e, _ := msg.WithBody(msg.Envelope{V: msg.Version, ID: strings.Repeat("0", 26), T: msg.TypeCmd,
-		TS: 9999999999, Seq: math.MaxUint64, Exp: 9999999999}, msg.Cmd{N: "i2c.xfer", A: b})
-	env, _ := json.Marshal(e)
-	if len(env) > 2048 {
-		t.Fatalf("envelope is %d bytes, over 2048", len(env))
+	if n := msg.CmdEnvelopeSize("i2c.xfer", b); n > 2048 {
+		t.Fatalf("envelope is %d bytes, over 2048", n)
+	}
+}
+
+func TestCommandsSplitToFit(t *testing.T) {
+	lines := []string{strings.Repeat("~", MaxChars), strings.Repeat("x", MaxChars), strings.Repeat("y", MaxChars), strings.Repeat("z", MaxChars)}
+	whole := decode(t, must(Command(0x27, lines, true, true, 128))).Ops
+	for _, tc := range []struct{ env, want int }{{2048, 1}, {1024, 3}} {
+		cs, err := Commands(0x27, lines, true, true, 128, tc.env)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cs) != tc.want {
+			t.Fatalf("max_envelope %d: %d commands, want %d", tc.env, len(cs), tc.want)
+		}
+		var ops []msg.I2COp
+		for _, c := range cs {
+			if n := msg.CmdEnvelopeSize("i2c.xfer", c); n > tc.env {
+				t.Fatalf("max_envelope %d: a command is %d bytes", tc.env, n)
+			}
+			ops = append(ops, decode(t, c).Ops...)
+		}
+		if !IsInit(ops[0]) || len(ops) != len(whole) {
+			t.Fatalf("max_envelope %d: split lost or reordered ops", tc.env)
+		}
+		for i := range ops {
+			if *ops[i].W != *whole[i].W {
+				t.Fatalf("max_envelope %d: op %d differs", tc.env, i)
+			}
+		}
+	}
+	if _, err := Commands(0x27, lines, true, true, 128, 300); err == nil {
+		t.Fatal("a line that fits no command was accepted")
 	}
 }
 

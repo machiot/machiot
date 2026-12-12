@@ -3,6 +3,8 @@ package msg
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"strings"
 
 	"github.com/machiot/machiot/loopfmt"
 )
@@ -259,4 +261,11 @@ func WithBody(e Envelope, v any) (Envelope, error) {
 	}
 	e.B = b
 	return e, nil
+}
+
+func CmdEnvelopeSize(name string, args json.RawMessage) int {
+	e, _ := WithBody(Envelope{V: Version, ID: strings.Repeat("0", 26), T: TypeCmd,
+		TS: 9999999999, Seq: math.MaxUint64, Exp: 9999999999}, Cmd{N: name, A: args})
+	b, _ := json.Marshal(e)
+	return len(b)
 }

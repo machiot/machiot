@@ -48,7 +48,7 @@ jobs:
   boards:
     runs-on: ubuntu-24.04
     env:
-      ENVS: esp32-standard esp32-standard-ws esp32-standard-http esp32-minimal esp32-loop esp8266-standard esp8266-standard-ws esp8266-standard-http esp8266-minimal esp8266-loop
+      ENVS: esp32-standard esp32-standard-ws esp32-standard-http esp32-minimal esp32-loop esp8266-standard esp8266-standard-iram esp8266-standard-ws esp8266-standard-http esp8266-minimal esp8266-loop
     steps:
       - uses: actions/checkout@v4
         with:

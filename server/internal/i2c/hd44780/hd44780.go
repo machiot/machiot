@@ -77,6 +77,43 @@ func Backlight(addr int, on bool) (json.RawMessage, error) {
 }
 
 func Command(addr int, lines []string, init, backlight bool, maxXfer int) (json.RawMessage, error) {
+	ops, err := screenOps(lines, init, backlight, maxXfer)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(msg.I2CXfer{A: &addr, Ops: ops})
+}
+
+func Commands(addr int, lines []string, init, backlight bool, maxXfer, maxEnvelope int) ([]json.RawMessage, error) {
+	ops, err := screenOps(lines, init, backlight, maxXfer)
+	if err != nil {
+		return nil, err
+	}
+	build := func(ops []msg.I2COp) (json.RawMessage, bool) {
+		b, _ := json.Marshal(msg.I2CXfer{A: &addr, Ops: ops})
+		return b, len(ops) <= msg.I2CMaxOps && msg.CmdEnvelopeSize("i2c.xfer", b) <= maxEnvelope
+	}
+	var out []json.RawMessage
+	for first := 0; first < len(ops); {
+		b, ok := build(ops[first : first+1])
+		if !ok {
+			return nil, fmt.Errorf("one LCD write does not fit a command of %d bytes", maxEnvelope)
+		}
+		last := first + 1
+		for ; last < len(ops); last++ {
+			more, ok := build(ops[first : last+1])
+			if !ok {
+				break
+			}
+			b = more
+		}
+		out = append(out, b)
+		first = last
+	}
+	return out, nil
+}
+
+func screenOps(lines []string, init, backlight bool, maxXfer int) ([]msg.I2COp, error) {
 	if maxXfer < MinXfer {
 		return nil, fmt.Errorf("max_xfer %d is under %d, one LCD line", maxXfer, MinXfer)
 	}
@@ -112,5 +149,5 @@ func Command(addr int, lines []string, init, backlight bool, maxXfer int) (json.
 		}
 		ops = append(ops, op(b))
 	}
-	return json.Marshal(msg.I2CXfer{A: &addr, Ops: ops})
+	return ops, nil
 }
