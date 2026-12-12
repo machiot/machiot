@@ -83,8 +83,6 @@ func newUserCmd() *cobra.Command {
 	return cmd
 }
 
-// readPassword asks twice without echo when in is a terminal, and otherwise
-// reads the first line of in. The password is never written anywhere.
 func readPassword(in io.Reader, prompt io.Writer) (string, error) {
 	if f, ok := in.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		ask := func(label string) ([]byte, error) {

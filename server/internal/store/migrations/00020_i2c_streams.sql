@@ -1,7 +1,4 @@
 -- +goose Up
--- I²C streams: an attached chip can stream (a read job the board runs on a
--- timer), and a failed read raises an i2c_read alert. "range" is quoted
--- because it is an SQL keyword.
 ALTER TABLE device_i2c_devices
     ADD COLUMN stream_ms integer CHECK (stream_ms BETWEEN 100 AND 60000),
     ADD COLUMN "range" smallint NOT NULL DEFAULT 1 CHECK ("range" BETWEEN 0 AND 5);

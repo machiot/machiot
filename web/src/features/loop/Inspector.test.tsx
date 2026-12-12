@@ -14,7 +14,6 @@ function editor(canEdit = true) {
   render(<LoopEditor deviceId="d1" boardId="esp32-devkit" graph={doorLamp} canEdit={canEdit} onChange={onChange} />)
   return { onChange, node: (id: string) => onChange.mock.lastCall![0].nodes.find((n) => n.id === id) }
 }
-// fireEvent, not userEvent: React Flow selects on click, and a pointer sequence would start its drag handler.
 const select = (id: string) => fireEvent.click(screen.getByTestId(`rf__node-${id}`))
 const inspector = () => screen.getByRole('complementary', { name: 'Inspector' })
 
@@ -38,7 +37,6 @@ it('offers only the pins whose modes fit the node', async () => {
   select('door')
   const pin = within(inspector()).getByRole('group', { name: 'Pin' })
   expect(within(pin).getByRole('button', { name: /^4 · / })).toHaveAttribute('aria-pressed', 'true')
-  // GPIO36 is input-only with no pull-up, and the door asks for one.
   expect(within(pin).getByRole('img', { name: /^VP · .* · cannot be input_pullup$/ })).toBeInTheDocument()
 
   await user.selectOptions(screen.getByLabelText('Pull'), 'none')
@@ -71,12 +69,12 @@ it('edits an I2C address in hex', async () => {
   render(<LoopEditor deviceId="d1" boardId="esp32-devkit" graph={g} canEdit onChange={onChange} />)
   select('adc')
   expect(screen.getByLabelText('Addr')).toHaveValue('48')
-  expect(within(inspector()).getAllByText('0x')).toHaveLength(2) // Addr and Reg
+  expect(within(inspector()).getAllByText('0x')).toHaveLength(2)
   await user.clear(screen.getByLabelText('Addr'))
   await user.type(screen.getByLabelText('Addr'), '2f')
   expect(onChange.mock.lastCall![0].nodes[0].params).toEqual({ addr: 0x2f })
-  await user.type(screen.getByLabelText('Addr'), 'g') // not a hex digit: ignored, not cleared
+  await user.type(screen.getByLabelText('Addr'), 'g')
   expect(onChange.mock.lastCall![0].nodes[0].params).toEqual({ addr: 0x2f })
   await user.clear(screen.getByLabelText('Addr'))
-  expect(onChange.mock.lastCall![0].nodes[0].params ?? {}).toEqual({}) // toGraph drops an unset param
+  expect(onChange.mock.lastCall![0].nodes[0].params ?? {}).toEqual({})
 })

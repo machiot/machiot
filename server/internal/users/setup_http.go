@@ -14,7 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// NeedsOwner reports whether no user exists yet.
 func (s *Service) NeedsOwner(ctx context.Context) (bool, error) {
 	var any bool
 	err := store.System(ctx, s.pool, func(tx pgx.Tx) error {
@@ -23,9 +22,6 @@ func (s *Service) NeedsOwner(ctx context.Context) (bool, error) {
 	return !any, err
 }
 
-// OwnerSetupHandler serves /api/v1/setup/owner, only on the loopback listener (server.local_addr): GET
-// answers {needed}; POST {email, password} creates the first user as owner and signs them in. Once a user
-// exists it refuses, so it is a one-time door for whoever sits at this computer. Elsewhere it is 404.
 func OwnerSetupHandler(s *Service, cfg config.Config, org orgs.Default, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !httpserver.Local(r, cfg.Server.LocalAddr) {
@@ -50,13 +46,12 @@ func OwnerSetupHandler(s *Service, cfg config.Config, org orgs.Default, log *slo
 		if !httpserver.ReadJSON(w, r, &req, 4096) {
 			return
 		}
-		// Two racing requests: the users_one_owner constraint lets one through.
 		if _, err := s.Add(r.Context(), org.ID, req.Email, req.Password, Owner); err != nil {
 			userError(w, r, err)
 			return
 		}
 		token, sess, err := s.Login(r.Context(), req.Email, req.Password, "")
-		if errors.Is(err, ErrTOTPRequired) { // auth.require_2fa: the account exists, sign in normally
+		if errors.Is(err, ErrTOTPRequired) {
 			httpserver.WriteError(w, http.StatusUnauthorized, "totp_required", ErrTOTPRequired.Error())
 			return
 		}

@@ -4,9 +4,6 @@ import "slices"
 
 const cycleMsg = "is in a feedback loop; hold state with SR, CTU or HYST instead"
 
-// order returns graph indices in slot order, so that every wire runs from an
-// earlier slot to a later one (Kahn's algorithm, ties in graph order). On a
-// cycle it returns an error for each node left on one.
 func order(g Graph, srcs [][3]int) ([]int, Errors) {
 	n := len(srcs)
 	placed := make([]bool, n)
@@ -36,7 +33,6 @@ func order(g Graph, srcs [][3]int) ([]int, Errors) {
 		return seq, nil
 	}
 	// ponytail: trims nodes that only lead away from a cycle; a node between
-	// two cycles is still reported. Use SCCs if that ever confuses anyone.
 	left := make([]bool, n)
 	for i := range left {
 		left[i] = !placed[i]

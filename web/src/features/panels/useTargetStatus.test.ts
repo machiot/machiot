@@ -24,7 +24,7 @@ it('lets a control press a pin the loop reads on a loop build', () => {
   const loop = { inputs: [{ pin: 4, analog: false }] } as unknown as Loop
   expect(isLoopInput(['loop'], loop, 4)).toBe(true)
   expect(isLoopInput(['loop'], loop, 5)).toBe(false)
-  expect(isLoopInput(['gpio', 'loop'], loop, 4)).toBe(false) // a gpio build writes the pin itself
+  expect(isLoopInput(['gpio', 'loop'], loop, 4)).toBe(false)
   const t = { device: 'd1', pin: 4 }
   expect(unusableReason(t, ['loop'], undefined, false, 'button', true)).toBeUndefined()
   expect(unusableReason(t, ['loop'], undefined, false, 'button', false)).toMatch(/loop build/)

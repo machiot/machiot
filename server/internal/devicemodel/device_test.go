@@ -329,7 +329,7 @@ func TestApplyDesired(t *testing.T) {
 	d.Apply(msg.Desired{
 		Pins: []msg.PinState{
 			{P: 2, M: msg.ModeOutput, V: 1, FS: intp(0)},
-			{P: 6, M: msg.ModeOutput, V: 1}, // reserved: skipped
+			{P: 6, M: msg.ModeOutput, V: 1},
 			{P: 5, M: msg.ModePWM, V: 250},
 			{P: 34, M: msg.ModeADC},
 		},

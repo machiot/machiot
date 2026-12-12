@@ -42,9 +42,6 @@ func SaveFleet(path string, cs []Creds) error {
 	return os.WriteFile(path, b, 0o600)
 }
 
-// GrowFleet provisions devices until there are n, 16 at a time. bearer is
-// the full Authorization value ("Bearer iot_..."). On error it returns the
-// devices provisioned so far with the error, so the caller can save them.
 func GrowFleet(ctx context.Context, server, bearer, board, fw string, have []Creds, n int) ([]Creds, error) {
 	out := append([]Creds(nil), have...)
 	var mu sync.Mutex
@@ -75,8 +72,6 @@ func GrowFleet(ctx context.Context, server, bearer, board, fw string, have []Cre
 	return out, cmp.Or(first, ctx.Err())
 }
 
-// provisionOne does what an operator and a device do: a provisioning token
-// from the REST API, then the device's own provisioning call.
 func provisionOne(ctx context.Context, server, bearer, board, fw string) (Creds, error) {
 	body, _ := json.Marshal(map[string]string{"board": board})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(server, "/")+"/api/v1/provisioning-tokens", bytes.NewReader(body))
@@ -102,21 +97,19 @@ func provisionOne(ctx context.Context, server, bearer, board, fw string) (Creds,
 }
 
 type FleetOptions struct {
-	Transports []string          // endpoint keys, round-robin by index: "mqtt", "ws", "http"; empty = "mqtt"
-	URLs       map[string]string // per transport, overrides Creds.Endpoints
-	FW         string
-	Chaos      Chaos
-	// TelemetryEvery sends each device a telem this often; 0: no telemetry.
+	Transports     []string
+	URLs           map[string]string
+	FW             string
+	Chaos          Chaos
 	TelemetryEvery time.Duration
-	// StatsEvery sends each device a task-manager stats report this often; 0: no stats.
-	StatsEvery   time.Duration
-	OTARollbacks int // the first N devices revert every update
-	Parallel     int // connects at a time; 0 = 64
-	Log          *slog.Logger
+	StatsEvery     time.Duration
+	OTARollbacks   int
+	Parallel       int
+	Log            *slog.Logger
 }
 
 type Fleet struct {
-	Sims   []*Sim // the connected ones
+	Sims   []*Sim
 	Failed int
 }
 

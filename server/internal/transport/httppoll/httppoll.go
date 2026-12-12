@@ -1,7 +1,3 @@
-// Package httppoll is the HTTP polling device transport (protocol §7.3).
-// A device has no connection, so the adapter keeps a virtual session per
-// device from its hello until a newer hello, an error, revocation, shutdown
-// or devices.offline_after without a request.
 package httppoll
 
 import (
@@ -23,11 +19,8 @@ import (
 	"github.com/machiot/machiot/server/internal/transport"
 )
 
-// maxOutbox bounds the downlinks waiting for one device. Later ones are
-// dropped; the gateway resends unacked commands from its sweep.
 const maxOutbox = 64
 
-// maxPolls is how many long-polls one session may hold open at once.
 const maxPolls = 2
 
 var (
@@ -39,10 +32,10 @@ type Options struct {
 	Auth         transport.Authenticator
 	Gateway      transport.Gateway
 	Codec        msg.Codec
-	MaxBytes     int           // per envelope: cfg.Limits.MaxEnvelopeBytes
-	MaxBatch     int           // cfg.Transport.HTTPPoll.MaxBatch
-	MaxWait      time.Duration // cfg.Transport.HTTPPoll.MaxWait
-	OfflineAfter time.Duration // cfg.Devices.OfflineAfter
+	MaxBytes     int
+	MaxBatch     int
+	MaxWait      time.Duration
+	OfflineAfter time.Duration
 	Fails        *httpserver.Limiter
 	Log          *slog.Logger
 }
@@ -54,9 +47,9 @@ type Server struct {
 	mu     sync.Mutex
 	byDev  map[string]*session
 	closed bool
-	wg     sync.WaitGroup // one per session, done after its Disconnect
-	stop   chan struct{}  // closed by Close; ends the reaper
-	reaped chan struct{}  // closed when the reaper has returned
+	wg     sync.WaitGroup
+	stop   chan struct{}
+	reaped chan struct{}
 }
 
 func New(o Options) *Server {
@@ -88,7 +81,6 @@ func (s *Server) isClosed() bool {
 	return s.closed
 }
 
-// authenticate refuses every request once the server is closed.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (devices.Device, bool) {
 	if s.isClosed() {
 		httpserver.WriteError(w, http.StatusServiceUnavailable, "unavailable", "server is shutting down")
@@ -97,10 +89,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (devices.D
 	return transport.AuthenticateHTTP(w, r, s.check, s.o.Fails, s.log)
 }
 
-// check is the Authenticator for the routes: a live session's secret hash
-// answers without a database lookup.
 // ponytail: valid credentials with no session still cost one DB lookup and
-// have no per-device limit (the 409 path); add one if a device can abuse it.
 func (s *Server) check(ctx context.Context, id, secret string) (devices.Device, error) {
 	if ss := s.current(id); ss != nil && ss.matches(secret) {
 		return ss.dev, nil
@@ -151,8 +140,6 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 	httpserver.WriteJSON(w, http.StatusOK, s.encode(ss.drain()))
 }
 
-// commands is the long-poll: it answers as soon as a downlink is waiting,
-// or with [] after wait seconds.
 func (s *Server) commands(w http.ResponseWriter, r *http.Request) {
 	d, ok := s.authenticate(w, r)
 	if !ok {
@@ -181,13 +168,12 @@ func (s *Server) commands(w http.ResponseWriter, r *http.Request) {
 		httpserver.WriteError(w, http.StatusServiceUnavailable, "unavailable", "server is shutting down")
 	case errors.Is(err, errEnded):
 		httpserver.WriteError(w, http.StatusConflict, "session_closed", ss.closedReason())
-	case err != nil: // the device went away
+	case err != nil:
 	default:
 		httpserver.WriteJSON(w, http.StatusOK, s.encode(out))
 	}
 }
 
-// encode turns downlinks into wire JSON, dropping any that fail to encode.
 func (s *Server) encode(es []msg.Envelope) []json.RawMessage {
 	parts := make([]json.RawMessage, 0, len(es))
 	for _, e := range es {
@@ -201,8 +187,6 @@ func (s *Server) encode(es []msg.Envelope) []json.RawMessage {
 	return parts
 }
 
-// open starts a session for d, replacing any current one. It returns nil
-// once the server is closed.
 func (s *Server) open(d devices.Device, secret string) *session {
 	ctx, cancel := context.WithCancel(context.Background())
 	ss := &session{srv: s, dev: d, key: sha256.Sum256([]byte(secret)), ctx: ctx, cancel: cancel,
@@ -215,16 +199,13 @@ func (s *Server) open(d devices.Device, secret string) *session {
 	}
 	s.wg.Add(1)
 	s.mu.Unlock()
-	// Connect first, so the old session's Disconnect sees it replaced and does
-	// not mark the device offline.
 	if err := s.o.Gateway.Connect(ctx, ss); err != nil {
-		// The Gateway contract: a Connect error closes the session without Disconnect.
 		s.unlink(ss, "refused: "+err.Error())
 		s.wg.Done()
 		return ss
 	}
 	s.mu.Lock()
-	if s.closed { // Close began during Connect; it did not see ss, so end it here
+	if s.closed {
 		s.mu.Unlock()
 		s.end(ss, "server shutting down")
 		return nil
@@ -238,7 +219,6 @@ func (s *Server) open(d devices.Device, secret string) *session {
 	return ss
 }
 
-// receive hands e to the gateway; false ends the batch.
 func (s *Server) receive(ss *session, e msg.Envelope) bool {
 	ss.recv.Lock()
 	if ss.isEnded() {
@@ -254,8 +234,6 @@ func (s *Server) receive(ss *session, e msg.Envelope) bool {
 	return true
 }
 
-// end finishes ss once and calls Disconnect after any Receive in progress
-// (Receive and Disconnect never overlap).
 func (s *Server) end(ss *session, reason string) {
 	if !s.unlink(ss, reason) {
 		return
@@ -266,8 +244,6 @@ func (s *Server) end(ss *session, reason string) {
 	s.wg.Done()
 }
 
-// unlink stops ss: no more Send, waiting polls wake, and it is no longer the
-// device's session. It reports true for the first call only.
 func (s *Server) unlink(ss *session, reason string) bool {
 	first := false
 	ss.once.Do(func() {
@@ -287,8 +263,6 @@ func (s *Server) unlink(ss *session, reason string) bool {
 	return first
 }
 
-// reap ends sessions idle for OfflineAfter (protocol §7.3: offline after
-// three poll intervals without a request).
 // ponytail: scans every session each OfflineAfter/3; fine for 10,000 devices.
 func (s *Server) reap() {
 	defer close(s.reaped)
@@ -320,10 +294,6 @@ func (s *Server) idle(now time.Time) []*session {
 	return out
 }
 
-// Close ends every session, answers waiting polls with 503 and returns
-// after every Disconnect. Later requests get 503. It is idempotent. The
-// module calls it before the HTTP server's Shutdown, which would otherwise
-// wait out every long-poll.
 func (s *Server) Close() {
 	s.mu.Lock()
 	first := !s.closed
@@ -343,8 +313,6 @@ func (s *Server) Close() {
 	s.wg.Wait()
 }
 
-// safeReason is the only reason a device is told. The full text goes to
-// Disconnect and the log.
 func safeReason(why string) string {
 	switch why {
 	case "revoked", "timed out", "replaced by a new hello", "server shutting down":
@@ -356,23 +324,22 @@ func safeReason(why string) string {
 	return "closed"
 }
 
-// session is one device's virtual connection.
 type session struct {
 	srv    *Server
 	dev    devices.Device
-	key    [32]byte // SHA-256 of the secret; never logged
+	key    [32]byte
 	ctx    context.Context
 	cancel context.CancelFunc
-	recv   sync.Mutex // serialises Receive, and Disconnect after it
+	recv   sync.Mutex
 	once   sync.Once
 
 	mu    sync.Mutex
 	out   []msg.Envelope
-	wake  chan struct{} // closed and replaced when out grows or the session ends
+	wake  chan struct{}
 	ended bool
-	why   string    // the reason it ended; full text, never sent as is
-	last  time.Time // last request or long-poll end, for offline detection
-	busy  int       // long-polls in progress
+	why   string
+	last  time.Time
+	busy  int
 }
 
 func (ss *session) Device() devices.Device { return ss.dev }
@@ -383,16 +350,16 @@ func (ss *session) Send(_ context.Context, e msg.Envelope) error {
 	if ss.ended {
 		return transport.ErrClosed
 	}
-	if len(ss.out) < maxOutbox {
-		ss.out = append(ss.out, e)
-		ss.signalLocked()
+	if len(ss.out) >= maxOutbox {
+		return transport.ErrFull
 	}
+	ss.out = append(ss.out, e)
+	ss.signalLocked()
 	return nil
 }
 
-// Close ends the session (for example "revoked"); Disconnect follows.
 func (ss *session) Close(reason string) error {
-	go ss.srv.end(ss, reason) // the gateway may hold its own lock here
+	go ss.srv.end(ss, reason)
 	return nil
 }
 
@@ -429,8 +396,6 @@ func (ss *session) drain() []msg.Envelope {
 	return out
 }
 
-// poll waits up to wait for downlinks. Waiting downlinks are returned even
-// after the session ended, so an ack sent before the end still arrives.
 func (ss *session) poll(ctx context.Context, wait time.Duration) ([]msg.Envelope, error) {
 	ss.mu.Lock()
 	if ss.busy >= maxPolls {

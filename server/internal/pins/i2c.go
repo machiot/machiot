@@ -13,16 +13,12 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Bus is a device's I²C bus. Desired nil is off. Reported nil
-// means the device reports no bus; Reported.Err that it refused the setting.
 type Bus struct {
 	Desired   *msg.I2CBus
 	Reported  *msg.I2CBus
-	UpdatedAt time.Time // zero when the device has no bus row
+	UpdatedAt time.Time
 }
 
-// Pending reports whether the device has not yet reported the desired bus.
-// A refused bus (Reported.Err set) is not pending: the device has answered.
 func (b Bus) Pending() bool {
 	if b.Desired == nil || b.Reported == nil {
 		return (b.Desired == nil) != (b.Reported == nil)
@@ -30,8 +26,6 @@ func (b Bus) Pending() bool {
 	return b.Desired.SDA != b.Reported.SDA || b.Desired.SCL != b.Reported.SCL || b.Desired.HZ != b.Reported.HZ
 }
 
-// Bus returns the device's bus. An unknown device, or another organisation's,
-// has Bus{}: callers that must tell them apart check the device first.
 func (s *Service) Bus(ctx context.Context, orgID, deviceID string) (Bus, error) {
 	var b Bus
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -45,7 +39,6 @@ func (s *Service) Bus(ctx context.Context, orgID, deviceID string) (Bus, error) 
 	return b, nil
 }
 
-// GetBus reads the device's bus inside tx. No row is Bus{}.
 func GetBus(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Bus, error) {
 	var b Bus
 	var sda, scl, hz *int
@@ -58,7 +51,7 @@ func GetBus(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Bus, error)
 	if err != nil {
 		return Bus{}, err
 	}
-	if sda != nil { // the CHECK constraint sets all three or none
+	if sda != nil {
 		b.Desired = &msg.I2CBus{SDA: *sda, SCL: *scl, HZ: *hz}
 	}
 	if reported != nil {
@@ -71,9 +64,6 @@ func GetBus(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Bus, error)
 	return b, nil
 }
 
-// SetBus records the desired bus inside tx; nil turns it off. The reported
-// bus is kept. ErrNotFound when the device is not one of orgID's. The caller
-// has checked want against the board profile.
 func SetBus(ctx context.Context, tx pgx.Tx, orgID, deviceID string, want *msg.I2CBus) error {
 	var sda, scl, hz *int
 	if want != nil {
@@ -87,8 +77,6 @@ func SetBus(ctx context.Context, tx pgx.Tx, orgID, deviceID string, want *msg.I2
 	return written(tag.RowsAffected(), err)
 }
 
-// reportBus stores the bus a state snapshot reports inside tx; nil means the
-// device runs none. A device with no row and no bus gets no row.
 func reportBus(ctx context.Context, tx pgx.Tx, orgID, deviceID string, got *msg.I2CBus) error {
 	if got == nil {
 		_, err := tx.Exec(ctx, `UPDATE device_i2c SET reported = NULL, updated_at = now()

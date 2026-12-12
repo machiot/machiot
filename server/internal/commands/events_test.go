@@ -39,7 +39,7 @@ func TestCommandEvents(t *testing.T) {
 	}
 
 	p := mustCreate(t, s, org, dev, "ping", "")
-	next(live.TypeCommand, live.CommandStatus{ID: p.ID, Status: p.Status}) // not a pin command: no pins event
+	next(live.TypeCommand, live.CommandStatus{ID: p.ID, Status: p.Status})
 	clock(s, p.Exp)
 	if n, err := s.ExpireDue(ctx); err != nil || n != 1 {
 		t.Fatalf("ExpireDue = %d, %v; want 1", n, err)

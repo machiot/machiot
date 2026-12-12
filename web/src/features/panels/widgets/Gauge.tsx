@@ -4,7 +4,7 @@ import { useTargetStatus } from '../useTargetStatus'
 import { WidgetFrame } from '../WidgetFrame'
 import { opt, type WidgetProps } from './types'
 
-const len = Math.PI * 40 // semicircle of r=40
+const len = Math.PI * 40
 
 function Arc({ t, label, min, max, unit, decimals }: { t: PanelTarget; label: string; min: number; max: number; unit: string; decimals: number }) {
   const { value } = useTargetData(t)
@@ -25,7 +25,6 @@ function Arc({ t, label, min, max, unit, decimals }: { t: PanelTarget; label: st
   )
 }
 
-/** Gauge draws one arc per target, sharing min and max. */
 export function Gauge({ widget }: WidgetProps) {
   const s = useTargetStatus(widget.targets)
   const labels = useLabels(widget.targets)

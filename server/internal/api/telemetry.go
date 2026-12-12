@@ -19,8 +19,6 @@ const (
 	maxQueryRange = 31 * 24 * time.Hour
 )
 
-// deviceOr404 answers 404 for a device the caller's organisation does not
-// have; telemetry queries alone would return an empty result instead.
 func deviceOr404(w http.ResponseWriter, r *http.Request, d Deps) (org, id string, ok bool) {
 	org, id = session(r).User.OrgID, chi.URLParam(r, "id")
 	if _, err := d.Devices.Get(r.Context(), org, id); errors.Is(err, devices.ErrNotFound) {

@@ -4,12 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 )
 
 func TestLimiter(t *testing.T) {
-	l := NewLimiter(60, 3) // one token a second, three at once
+	l := NewLimiter(60, 3)
 	t0 := time.Unix(1_700_000_000, 0)
 	for i := range 3 {
 		if !l.Take("a", t0) {
@@ -28,7 +29,6 @@ func TestLimiter(t *testing.T) {
 	if !l.Take("a", t0.Add(time.Second)) {
 		t.Fatal("no refill after a second")
 	}
-	// A long rest refills to the burst, not beyond.
 	t1 := t0.Add(time.Hour)
 	for i := range 3 {
 		if !l.Take("a", t1) {
@@ -44,7 +44,7 @@ func TestLimiterForgetsFullBuckets(t *testing.T) {
 	l := NewLimiter(60, 2)
 	t0 := time.Unix(1_700_000_000, 0)
 	l.Take("a", t0)
-	l.Take("b", t0.Add(2*time.Minute)) // sweeps "a", refilled by now
+	l.Take("b", t0.Add(2*time.Minute))
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if _, ok := l.buckets["a"]; ok || len(l.buckets) != 1 {
@@ -67,7 +67,6 @@ func TestLimit(t *testing.T) {
 			t.Fatalf("request %d: %d", i, rec.Code)
 		}
 	}
-	// Another port on the same host is the same client.
 	rec := send("192.0.2.1:2000")
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "60" {
 		t.Fatalf("third request: %d Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
@@ -77,7 +76,6 @@ func TestLimit(t *testing.T) {
 	}
 }
 
-// peerKey returns the client key WithClientIP stores for a peer address.
 func peerKey(addr string) string {
 	var got string
 	h := WithClientIP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = ClientIP(r.Context()) }))
@@ -107,7 +105,7 @@ func TestClientIP(t *testing.T) {
 	for addr, want := range map[string]string{
 		"192.0.2.1:1000":   "192.0.2.1",
 		"[2001:db8::1]:80": "2001:db8::/64",
-		"pipe":             "pipe", // no port: kept as is
+		"pipe":             "pipe",
 	} {
 		var got string
 		h := WithClientIP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = ClientIP(r.Context()) }))
@@ -120,5 +118,28 @@ func TestClientIP(t *testing.T) {
 	}
 	if ip := ClientIP(context.Background()); ip != "" {
 		t.Errorf("ClientIP outside a request = %q", ip)
+	}
+}
+
+func TestClientIPBehindProxy(t *testing.T) {
+	trusted := []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}
+	var got string
+	h := ClientIPBehind(trusted)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = ClientIP(r.Context()) }))
+	for _, c := range []struct{ peer, xff, want string }{
+		{"10.0.0.1:1", "6.6.6.6, 203.0.113.7", "203.0.113.7"},
+		{"10.0.0.1:1", "203.0.113.7, 10.0.0.2", "203.0.113.7"},
+		{"10.0.0.1:1", "", "10.0.0.1"},
+		{"10.0.0.1:1", "junk", "10.0.0.1"},
+		{"198.51.100.1:1", "203.0.113.7", "198.51.100.1"},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = c.peer
+		if c.xff != "" {
+			r.Header.Set("X-Forwarded-For", c.xff)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), r)
+		if got != c.want {
+			t.Errorf("peer %s xff %q: client %q, want %q", c.peer, c.xff, got, c.want)
+		}
 	}
 }

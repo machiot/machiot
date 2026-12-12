@@ -67,7 +67,6 @@ func TestPutAndDeleteBus(t *testing.T) {
 	if b, _ := s.Bus(ctx, org, dev); b.Pending() {
 		t.Fatalf("bus after the device reported it = %+v, want not pending", b)
 	}
-	// 16c ruling: off keeps the reported bus until the device's next state.
 	b, err = s.DeleteBus(ctx, org, dev)
 	if err != nil || b.Desired != nil || b.Reported == nil || !reflect.DeepEqual(*b.Reported, on) || !b.Pending() {
 		t.Fatalf("DeleteBus = %+v, %v; want off, reported kept, pending", b, err)

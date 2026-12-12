@@ -12,7 +12,6 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// Every REST-backed tool must hit a real route of api.Routes.
 func TestToolsHitRoutes(t *testing.T) {
 	r := chi.NewRouter()
 	for _, rt := range api.Routes(api.Deps{Users: users.NewService(nil, time.Hour)}) {
@@ -32,10 +31,8 @@ func TestToolsHitRoutes(t *testing.T) {
 	}
 }
 
-// Every schema must be a valid JSON object schema, and every path parameter
-// must be a required property.
 func TestToolSchemas(t *testing.T) {
-	if len(tools) != 36 { // + loop_guide = 37 over MCP; docs/server/mcp.md lists them
+	if len(tools) != 36 {
 		t.Errorf("%d REST tools, want 36", len(tools))
 	}
 	for _, tl := range tools {
@@ -60,7 +57,6 @@ func TestToolSchemas(t *testing.T) {
 				t.Errorf("%s: path param %s has no property", tl.name, m[1])
 			}
 		}
-		// The instructions' confirmation rule names the read-only tools by this shape.
 		readOnly := strings.HasPrefix(tl.name, "get_") || strings.HasPrefix(tl.name, "list_") || tl.name == "check_loop"
 		if tl.write == readOnly {
 			t.Errorf("%s: write %v breaks the get_/list_ naming rule", tl.name, tl.write)
@@ -102,11 +98,10 @@ func TestRequest(t *testing.T) {
 			t.Errorf("%s: no error", args)
 		}
 	}
-	// list_alerts filters by "device": a guessed "device_id" must not list every device's alerts.
 	if _, _, _, err := byName["list_alerts"].request(json.RawMessage(`{"device_id":"d"}`)); err == nil {
 		t.Error("unknown argument: no error")
 	}
-	for _, tl := range tools { // every schema fragment must parse, or every call to it fails
+	for _, tl := range tools {
 		if _, _, _, err := tl.request(nil); err != nil && strings.Contains(err.Error(), "bad schema") {
 			t.Error(err)
 		}

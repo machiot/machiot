@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// RFC 6238 Appendix B, SHA-1 rows. The RFC prints 8 digits; a 6-digit code is
-// the last 6 of them.
 func TestTOTPCodeRFCVectors(t *testing.T) {
 	secret := []byte("12345678901234567890")
 	for unix, want := range map[int64]string{

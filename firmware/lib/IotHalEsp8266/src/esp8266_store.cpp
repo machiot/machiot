@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <iot_assert.h>
+#include <iot_ca.h>
 
 extern "C" uint32_t _FS_start;
 extern "C" uint32_t _FS_end;
@@ -29,7 +30,7 @@ struct CaRecord {
 static_assert(kCaOffset + sizeof(CaRecord) <= kEepromBytes, "the CA record must fit the sector");
 
 bool write(const Record& r) {
-    EEPROM.begin(kEepromBytes);  // vendor RAM copy of the sector, released by end() (D-005)
+    EEPROM.begin(kEepromBytes);
     EEPROM.put(0, r);
     const bool ok = EEPROM.commit();
     (void)EEPROM.end();
@@ -37,25 +38,20 @@ bool write(const Record& r) {
 }
 
 constexpr uint32_t kSector = 4096;
-constexpr uint32_t kFlashBase = 0x40200000UL;  // where flash is mapped
-constexpr size_t kChunk = 64;                  // ESP.flash* need 4-byte aligned buffers and sizes
+constexpr uint32_t kFlashBase = 0x40200000UL;
+constexpr size_t kChunk = 64;
 
-// The last sector of the FS region. Layout (eagle.flash.4m2m.ld, pinned in platformio.ini): the sketch and OTA
-// staging are below _FS_start (esp8266_ota.cpp), the FS region is [_FS_start, _FS_end), and the EEPROM sector
-// (credentials at 0, OTA record at kOtaOffset) starts at _EEPROM_start, past _FS_end. So this sector overlaps
-// neither the EEPROM nor the OTA record.
 uint32_t loopAddr() {
     const uint32_t start = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&_FS_start)) - kFlashBase;
     const uint32_t end = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&_FS_end)) - kFlashBase;
     const uint32_t eeprom = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&_EEPROM_start)) - kFlashBase;
-    IOT_ASSERT(end >= start + kSector && end % kSector == 0U);  // eagle.flash.4m2m.ld (platformio.ini)
-    IOT_ASSERT(end <= eeprom);  // the FS region ends before the EEPROM sector
+    IOT_ASSERT(end >= start + kSector && end % kSector == 0U);
+    IOT_ASSERT(end <= eeprom);
     return end - kSector;
 }
 
 size_t chunkLen(size_t len, size_t off) { return len - off < kChunk ? len - off : kChunk; }
 
-// The stop record is the sector's only content: "LS" then its flag. Erased or torn flash has no "LS": nothing stored.
 bool loadLoop(void*, uint8_t* out, size_t cap, size_t& len) {
     IOT_ASSERT(out != nullptr);
     uint32_t buf[kChunk / 4] = {};
@@ -71,7 +67,6 @@ bool loadLoop(void*, uint8_t* out, size_t cap, size_t& len) {
     return true;
 }
 
-// Erase, write and read back (D-010: one sector; a torn write reads back as no record, so the loop runs).
 bool saveLoop(void*, const uint8_t* rec, size_t len) {
     IOT_ASSERT(rec != nullptr && len <= kStopRecordBytes);
     const uint32_t addr = loopAddr();
@@ -95,7 +90,7 @@ bool saveLoop(void*, const uint8_t* rec, size_t len) {
 }
 
 const LoopStore kStore = {nullptr, &loadLoop, &saveLoop};
-}  // namespace
+}
 
 Result loadCredentials(Credentials& out) {
     out = Credentials{};
@@ -103,7 +98,7 @@ Result loadCredentials(Credentials& out) {
     EEPROM.begin(kEepromBytes);
     EEPROM.get(0, r);
     (void)EEPROM.end();
-    r.c.deviceId[kIdLen] = '\0';  // an erased sector reads 0xFF
+    r.c.deviceId[kIdLen] = '\0';
     r.c.secret[kMaxSecret] = '\0';
     r.c.url[kMaxUrl] = '\0';
     if (r.magic != kMagic || checkCredentials(r.c) != Result::Ok) {
@@ -129,11 +124,17 @@ Result loadCa(char (&out)[kMaxCaPem]) {
     EEPROM.begin(kEepromBytes);
     EEPROM.get(kCaOffset, r);
     (void)EEPROM.end();
-    r.pem[kMaxCaPem - 1] = '\0';  // an erased sector reads 0xFF
+    r.pem[kMaxCaPem - 1] = '\0';
     const bool ok = r.magic == kCaMagic && r.pem[0] != '\0';
     memcpy(out, r.pem, sizeof out);
     out[0] = ok ? out[0] : '\0';
     return ok ? Result::Ok : Result::Invalid;
+}
+
+bool trustCa(BearSSL::X509List& list, const char* caPem) {
+    IOT_ASSERT(caPem == nullptr || caPem[0] != '\0');
+    IOT_ASSERT(sizeof kCaDer > 4U);
+    return caPem != nullptr ? list.append(caPem) : list.append(kCaDer, sizeof kCaDer);
 }
 
 Result saveCa(const char* pem) {
@@ -153,10 +154,10 @@ Result saveCa(const char* pem) {
 void clearCredentials() {
     (void)write(Record{});
     (void)saveCa("");
-    (void)ESP.flashEraseSector(loopAddr() / kSector);  // a factory reset drops the loop, as on ESP32
+    (void)ESP.flashEraseSector(loopAddr() / kSector);
 }
 
 const LoopStore& loopStore() { return kStore; }
 
-}  // namespace esp8266
-}  // namespace iot
+}
+}

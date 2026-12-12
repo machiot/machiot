@@ -60,9 +60,7 @@ func newCmdCmd() *cobra.Command {
 	return cmd
 }
 
-// awaitAck polls the command until its status leaves pending or d runs out.
 // ponytail: polling every 200 ms is fine for one CLI command; LISTEN on an
-// ack channel if something ever waits on many.
 func awaitAck(ctx context.Context, cmds *commands.Service, orgID string, c commands.Command, d time.Duration) (commands.Command, error) {
 	ctx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
@@ -77,7 +75,7 @@ func awaitAck(ctx context.Context, cmds *commands.Service, orgID string, c comma
 		got, err := cmds.Get(ctx, orgID, c.ID)
 		if err != nil {
 			if ctx.Err() != nil {
-				continue // the select above reports the timeout
+				continue
 			}
 			return c, err
 		}
@@ -87,8 +85,6 @@ func awaitAck(ctx context.Context, cmds *commands.Service, orgID string, c comma
 	}
 }
 
-// printAck prints the ack and, for an ok command that names a pin, the pin's
-// reported state. Any status but ok is returned as an error.
 func printAck(ctx context.Context, out io.Writer, ps *pins.Service, orgID string, c commands.Command) error {
 	line := "ack: " + string(c.Status)
 	if c.Reason != "" {

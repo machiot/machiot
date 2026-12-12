@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-// A release that publishes no digest and no checksums.txt is never accepted:
-// the installer runs elevated.
 func TestDownloadRefusesUnverified(t *testing.T) {
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +61,6 @@ func TestDownloadHTTPError(t *testing.T) {
 	}
 }
 
-// While a check runs it may replace the release, so no download may start.
 func TestNoDownloadDuringCheck(t *testing.T) {
 	svc := New(Options{CurrentVersion: "0.1.0", Platform: Platform{GOOS: "windows", GOARCH: "amd64"}})
 	defer svc.Close()
@@ -90,8 +87,6 @@ func TestInstallNotReady(t *testing.T) {
 	}
 }
 
-// The loop checks once after startDelay, then every CheckEvery, until ctx ends;
-// disabled, it never contacts GitHub.
 func TestStartLoop(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -103,7 +98,7 @@ func TestStartLoop(t *testing.T) {
 	ReleasesURL, startDelay = srv.URL, time.Millisecond
 
 	off := New(Options{Enabled: false, CheckEvery: 5 * time.Millisecond})
-	<-off.StartLoop(context.Background()) // closed at once: no loop
+	<-off.StartLoop(context.Background())
 
 	svc := New(Options{Enabled: true, CheckEvery: 5 * time.Millisecond, CurrentVersion: "0.1.0"})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -113,7 +108,7 @@ func TestStartLoop(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	cancel()
-	<-done // the loop has stopped: no check in flight, and the deferred restore races nothing
+	<-done
 	if hits.Load() < 3 {
 		t.Fatalf("checks = %d, want the first and periodic ones", hits.Load())
 	}

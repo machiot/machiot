@@ -12,18 +12,14 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// argon2id parameters: OWASP's minimum (19 MiB, 2 passes, 1 lane). They are
-// written into every hash, so raising them later only affects new hashes.
 const (
-	argonMemory  = 19 * 1024 // KiB
+	argonMemory  = 19 * 1024
 	argonTime    = 2
 	argonThreads = 1
 	argonKeyLen  = 32
 	argonSaltLen = 16
 
-	// Caps on the parameters VerifyPassword accepts from a stored hash, so a
-	// corrupt or hostile row cannot make one check allocate gigabytes.
-	argonMaxMemory  = 256 * 1024 // KiB
+	argonMaxMemory  = 256 * 1024
 	argonMaxTime    = 10
 	argonMaxThreads = 16
 	argonMaxKeyLen  = 64
@@ -33,9 +29,7 @@ var b64 = base64.RawStdEncoding
 
 var errBadHash = errors.New("users: malformed password hash")
 
-// argonSlots caps the argon2 computations running at once.
 // ponytail: global cap, bounds memory at slots x 19 MiB; per-account queues if
-// logins start waiting here.
 var argonSlots = make(chan struct{}, 2*runtime.GOMAXPROCS(0))
 
 func argonKey(pw string, salt []byte, t, m uint32, p uint8, n uint32) []byte {
@@ -44,8 +38,6 @@ func argonKey(pw string, salt []byte, t, m uint32, p uint8, n uint32) []byte {
 	return argon2.IDKey([]byte(pw), salt, t, m, p, n)
 }
 
-// HashPassword returns the argon2id hash of pw as a PHC string:
-// $argon2id$v=19$m=19456,t=2,p=1$<salt>$<key>.
 func HashPassword(pw string) (string, error) {
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -56,8 +48,6 @@ func HashPassword(pw string) (string, error) {
 		argon2.Version, argonMemory, argonTime, argonThreads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
-// VerifyPassword reports whether pw matches hash, using the parameters stored
-// in hash. A malformed hash is an error, not a mismatch.
 func VerifyPassword(hash, pw string) (bool, error) {
 	parts := strings.Split(hash, "$")
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {

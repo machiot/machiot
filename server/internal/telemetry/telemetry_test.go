@@ -33,7 +33,6 @@ type fixture struct {
 	now      time.Time
 }
 
-// setup provisions one device and creates the partitions around t0.
 func setup(t *testing.T, maxKeys int) *fixture {
 	t.Helper()
 	pool := storetest.New(t)
@@ -58,7 +57,6 @@ func setup(t *testing.T, maxKeys int) *fixture {
 	return f
 }
 
-// service is a fresh Service on the same database, as after a restart.
 func (f *fixture) service(maxKeys int) *Service {
 	s := NewService(f.pool, config.Telemetry{Retention: 90 * 24 * time.Hour, MaxKeysPerDevice: maxKeys})
 	s.Now = func() time.Time { return f.now }
@@ -121,11 +119,11 @@ func TestIngestStoresReadingsAndHealth(t *testing.T) {
 func TestIngestRejectsReservedAndBadKeys(t *testing.T) {
 	f := setup(t, 256)
 	for _, tm := range []msg.Telem{
-		{R: []msg.Reading{{K: "sys.rssi", V: 1}}},              // reserved for the server
-		{R: []msg.Reading{{K: "adc 34", V: 1}}},                // space
-		{R: []msg.Reading{{K: "", V: 1}}},                      // empty
-		{H: map[string]float64{"a/b": 1}},                      // slash
-		{R: []msg.Reading{{K: strings.Repeat("a", 65), V: 1}}}, // too long
+		{R: []msg.Reading{{K: "sys.rssi", V: 1}}},
+		{R: []msg.Reading{{K: "adc 34", V: 1}}},
+		{R: []msg.Reading{{K: "", V: 1}}},
+		{H: map[string]float64{"a/b": 1}},
+		{R: []msg.Reading{{K: strings.Repeat("a", 65), V: 1}}},
 	} {
 		if err := f.s.Ingest(ctx, f.org, f.dev, t0, tm); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%+v: %v, want ErrInvalid", tm, err)
@@ -148,7 +146,7 @@ func TestIngestClampsTimestamps(t *testing.T) {
 		got = append(got, r.ts.UTC())
 	}
 	slices.SortFunc(got, time.Time.Compare)
-	want := []time.Time{t0.Add(-time.Hour), t0, t0} // 48 h ago and 1 h ahead become now
+	want := []time.Time{t0.Add(-time.Hour), t0, t0}
 	if !slices.EqualFunc(got, want, time.Time.Equal) {
 		t.Fatalf("ts = %v, want %v", got, want)
 	}
@@ -166,10 +164,9 @@ func TestIngestCapsKeysPerDevice(t *testing.T) {
 	if err := f.s.Ingest(ctx, f.org, f.dev, t0, r("c", "a", "b")); err != nil {
 		t.Fatal(err)
 	}
-	if got := keys(f.rows(t)); !slices.Equal(got, []string{"a", "b"}) { // new keys are admitted in sorted order
+	if got := keys(f.rows(t)); !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("after the first message: %v, want [a b]", got)
 	}
-	// A restarted server reads the known keys back from telemetry_keys.
 	again := f.service(2)
 	if err := again.Ingest(ctx, f.org, f.dev, t0, r("a", "d")); err != nil {
 		t.Fatal(err)
@@ -211,12 +208,11 @@ func TestIngestAtKeepsMillisecondsAndClamps(t *testing.T) {
 	err := f.s.IngestAt(ctx, f.org, f.dev, env, []Sample{
 		{T: a, Values: map[string]float64{"k": 1.5}},
 		{T: b, Values: map[string]float64{"k": 2.5}},
-		{T: t0.Add(-48 * time.Hour), Values: map[string]float64{"k": 3.5}}, // a bad clock: stored at env
+		{T: t0.Add(-48 * time.Hour), Values: map[string]float64{"k": 3.5}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The envelope is an hour ahead too, so the sample falls back to now.
 	if err := f.s.IngestAt(ctx, f.org, f.dev, t0.Add(time.Hour), []Sample{
 		{T: t0.Add(2 * time.Hour), Values: map[string]float64{"k": 4.5}},
 	}); err != nil {
@@ -233,7 +229,7 @@ func TestIngestAtKeepsMillisecondsAndClamps(t *testing.T) {
 	if n := testutil.ToFloat64(f.s.Collectors()[0]); n != 4 {
 		t.Fatalf("rows counter = %v, want 4", n)
 	}
-	e := <-events // one event per sample, in order
+	e := <-events
 	if tel, ok := e.Data.(live.Telemetry); !ok || tel.TS != a.Unix() || tel.Values["k"] != 1.5 {
 		t.Fatalf("first event = %+v", e)
 	}
@@ -265,20 +261,19 @@ func partitions(t *testing.T, f *fixture) []string {
 }
 
 func TestPartitionsCreateAndDrop(t *testing.T) {
-	f := setup(t, 256) // t0 is 1 March 10:00 UTC, so 24 h earlier is in February
+	f := setup(t, 256)
 	if got, want := partitions(t, f), []string{"telemetry_y2026m02", "telemetry_y2026m03", "telemetry_y2026m04"}; !slices.Equal(got, want) {
 		t.Fatalf("at t0: %v, want %v", got, want)
 	}
-	if err := f.s.Partitions(ctx); err != nil { // idempotent
+	if err := f.s.Partitions(ctx); err != nil {
 		t.Fatal(err)
 	}
-	// 15 June with 90 days of retention: keep partitions ending after 17 March.
 	f.now = time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
 	if err := f.s.Partitions(ctx); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"telemetry_y2026m03", "telemetry_y2026m04", "telemetry_y2026m06", "telemetry_y2026m07"}
 	if got := partitions(t, f); !slices.Equal(got, want) {
-		t.Fatalf("on 15 June: %v, want %v", got, want) // February dropped; May was never needed
+		t.Fatalf("on 15 June: %v, want %v", got, want)
 	}
 }

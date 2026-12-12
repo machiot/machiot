@@ -57,7 +57,7 @@ it('refuses a loop that emits telemetry while Telemetry is off, until it is on',
   server({ graph: { ...doorLamp, nodes: [...doorLamp.nodes, { id: 'count', type: 'EMIT_TELEM', x: 240, y: 200 }] } })
   renderApp('/devices/d1/firmware')
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Build in the saved loop' }))
-  await userEvent.click(box('Pins')) // the pins conflict goes; Telemetry is still on
+  await userEvent.click(box('Pins'))
   expect(screen.queryByRole('list', { name: 'Conflicts' })).not.toBeInTheDocument()
   await userEvent.click(box('Telemetry'))
   expect(screen.getByRole('list', { name: 'Conflicts' })).toHaveTextContent('the build needs Telemetry on')

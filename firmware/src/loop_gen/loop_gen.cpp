@@ -1,5 +1,3 @@
-// The loop of a build without a recipe: no nodes. fwbuild replaces this file with a
-// recipe's generated source (loopfmt.Generate, namespace iot::loop::gen).
 #include <iot_loop_lib.h>
 
 namespace iot {
@@ -15,6 +13,6 @@ void run(const Inputs&, Ctx& c) {
     c.booted = true;
 }
 
-}  // namespace gen
-}  // namespace loop
-}  // namespace iot
+}
+}
+}

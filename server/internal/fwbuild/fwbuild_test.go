@@ -72,7 +72,7 @@ func TestReadyChecksTheVersionOnce(t *testing.T) {
 	if err := c.Ready(context.Background()); !errors.As(err, &mm) || mm.Builder != "1.1.0" || mm.Server != "1.2.0" {
 		t.Fatalf("err = %v", err)
 	}
-	f.version = "1.2.0" // fwbuild upgraded: the next call sees it
+	f.version = "1.2.0"
 	for range 3 {
 		if err := c.Ready(context.Background()); err != nil {
 			t.Fatal(err)

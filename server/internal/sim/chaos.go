@@ -12,24 +12,21 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// Chaos makes a simulated device misbehave (docs/testing.md, chaos modes).
-// The zero value is a well-behaved device.
 type Chaos struct {
-	DropLink  time.Duration // drop the link and reconnect every DropLink (±50 %)
-	ClockSkew time.Duration // added to every uplink's ts (may be negative)
-	Replay    bool          // every 10th uplink also resends an earlier non-hello uplink, byte for byte
-	Duplicate bool          // every uplink is sent twice
-	SlowLink  time.Duration // delay before every uplink
-	Flood     int           // extra state uplinks per second
+	DropLink  time.Duration
+	ClockSkew time.Duration
+	Replay    bool
+	Duplicate bool
+	SlowLink  time.Duration
+	Flood     int
 }
 
 const (
 	replayEvery  = 10
-	replayWindow = 32    // earlier uplinks a replay can pick from
-	maxFlood     = 10000 // state uplinks per second
+	replayWindow = 32
+	maxFlood     = 10000
 )
 
-// ParseChaos reads --chaos: comma-separated modes, each optionally =value.
 func ParseChaos(spec string) (Chaos, error) {
 	var c Chaos
 	if strings.TrimSpace(spec) == "" {
@@ -82,8 +79,6 @@ type sentUplink struct {
 	b []byte
 }
 
-// emit sends one encoded uplink through the chaos modes. The caller holds
-// mu, so slow-link stalls the whole device, as a slow serial link would.
 func (s *Sim) emit(t msg.Type, b []byte) {
 	c := s.o.Chaos
 	if c.SlowLink > 0 {
@@ -106,7 +101,6 @@ func (s *Sim) emit(t msg.Type, b []byte) {
 	}
 }
 
-// startLoops runs drop-link, flood, telemetry, stats and OTA until stopLoops.
 func (s *Sim) startLoops() {
 	c := s.o.Chaos
 	ctx, cancel := context.WithCancel(context.Background())
@@ -152,7 +146,6 @@ func (s *Sim) dropLinks(ctx context.Context) {
 	}
 }
 
-// relinkLocked reconnects until it works or ctx ends. The caller holds s.link.
 func (s *Sim) relinkLocked(ctx context.Context) {
 	for !s.up && ctx.Err() == nil {
 		if err := s.connect(); err != nil {
@@ -178,15 +171,13 @@ func (s *Sim) flood(ctx context.Context) {
 		}
 		pins := s.Pins()
 		s.mu.Lock()
-		if s.ready { // before the hello reply, the gateway would close the session
+		if s.ready {
 			s.sendLocked(uplink(msg.TypeState, msg.State{Pins: pins}))
 		}
 		s.mu.Unlock()
 	}
 }
 
-// telemetry sends one telem every TelemetryEvery: a sim.temp reading and
-// rssi and heap health values, each with a little noise.
 func (s *Sim) telemetry(ctx context.Context) {
 	t := time.NewTicker(s.o.TelemetryEvery)
 	defer t.Stop()
@@ -204,15 +195,13 @@ func (s *Sim) telemetry(ctx context.Context) {
 		for _, e := range s.dev.LoopTelem() {
 			tm.R = append(tm.R, msg.Reading{K: "loop." + strconv.Itoa(e.Node), V: float64(e.V)})
 		}
-		if s.ready { // before the hello reply, the gateway would close the session
+		if s.ready {
 			s.sendLocked(uplink(msg.TypeTelem, tm))
 		}
 		s.mu.Unlock()
 	}
 }
 
-// stats sends a task-manager report every StatsEvery. The numbers are
-// plausible for an ESP32 and stay under every alert threshold.
 func (s *Sim) stats(ctx context.Context) {
 	t := time.NewTicker(s.o.StatsEvery)
 	defer t.Stop()
@@ -233,7 +222,7 @@ func (s *Sim) stats(ctx context.Context) {
 			Health: &msg.HealthStats{Up: uint32(time.Since(s.booted).Seconds()), Reset: "power_on"},
 		}
 		s.mu.Lock()
-		if s.ready { // before the hello reply, the gateway would close the session
+		if s.ready {
 			s.sendLocked(uplink(msg.TypeStats, st))
 		}
 		s.mu.Unlock()

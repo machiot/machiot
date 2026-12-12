@@ -29,11 +29,9 @@ type fixture struct {
 	org  string
 	deps api.Deps
 	x    dispatcher
-	n    int // users created, for unique emails
+	n    int
 }
 
-// newFixture returns the API services on a fresh database. Services the MCP
-// tests never reach (telemetry, OTA, alerts) stay nil.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	pool := storetest.New(t)
@@ -55,7 +53,6 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{org: org.ID, deps: d, x: newDispatcher(d)}
 }
 
-// token adds a user with role and returns "Bearer <secret>" for a token with scopes.
 func (f *fixture) token(t *testing.T, role string, scopes ...string) string {
 	t.Helper()
 	f.n++
@@ -78,7 +75,6 @@ func (f *fixture) token(t *testing.T, role string, scopes ...string) string {
 	return "Bearer " + secret
 }
 
-// device provisions a device and returns its ID.
 func (f *fixture) device(t *testing.T, name string) string {
 	t.Helper()
 	tok, err := f.deps.Devices.CreateToken(ctx, f.org, "esp32-devkit", name)

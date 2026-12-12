@@ -14,8 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// rebootDelay stands for the device's reboot. It also keeps the ota.start
-// ack ahead of the next hello on the server.
 const rebootDelay = 200 * time.Millisecond
 
 type otaJob struct {
@@ -25,7 +23,6 @@ type otaJob struct {
 	SHA256 string `json:"sha256"`
 }
 
-// queueOTA hands an accepted ota.start to the ota loop. The caller holds mu.
 func (s *Sim) queueOTA(e msg.Envelope, ack msg.Ack) {
 	c, err := msg.Body[msg.Cmd](e)
 	if err != nil || c.N != "ota.start" || ack.S != msg.StatusOK {
@@ -33,11 +30,11 @@ func (s *Sim) queueOTA(e msg.Envelope, ack msg.Ack) {
 	}
 	var j otaJob
 	if err := json.Unmarshal(c.A, &j); err != nil {
-		return // devicemodel already checked the arguments
+		return
 	}
 	select {
 	case s.otaReq <- j:
-	default: // devicemodel answers busy while an update runs
+	default:
 	}
 }
 
@@ -51,7 +48,7 @@ func (s *Sim) ota(ctx context.Context) {
 				s.log.Warn("ota: download failed; staying on the running image", "err", err)
 				s.mu.Lock()
 				// ponytail: a failed download resets the whole device model, so pins are lost; keep them if a test needs that.
-				s.dev = newDevice(s.o) // clears the busy flag, like a firmware abort
+				s.dev = newDevice(s.o)
 				s.mu.Unlock()
 				continue
 			}
@@ -85,8 +82,6 @@ func (s *Sim) download(ctx context.Context, j otaJob) error {
 	return nil
 }
 
-// reboot comes back as a freshly booted device running ver, or the old
-// version with OTARollback, as if the new image never checked in.
 func (s *Sim) reboot(ctx context.Context, ver string) {
 	select {
 	case <-ctx.Done():

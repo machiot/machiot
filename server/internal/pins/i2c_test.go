@@ -58,14 +58,12 @@ func TestBusDesiredAndReported(t *testing.T) {
 		t.Fatalf("reported bus = %+v, want %+v and not pending", b, on)
 	}
 
-	// A refused bus keeps its err. The device has answered, so it is not pending.
 	refused := &msg.I2CBus{SDA: 21, SCL: 22, HZ: 400000, Err: msg.ReasonBusError}
 	reportBus(t, s, org, dev, refused)
 	if b := busOf(t, s, org, dev); b.Pending() || b.Reported == nil || !reflect.DeepEqual(*b.Reported, *refused) {
 		t.Fatalf("refused bus = %+v, want %+v and not pending", b, refused)
 	}
 
-	// Off: the desired bus goes, the reported one stays until the next state.
 	setBus(t, pool, org, dev, nil)
 	if got, want := desiredJSON(t, s, org, dev), `{"pins":[],"config":{}}`; got != want {
 		t.Fatalf("desired after off = %s, want %s", got, want)

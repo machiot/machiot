@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// The secret is created once and then reused: regenerating it would lock the
-// owner out of an existing database.
 func TestLoadSecretIsStable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db_secret")
 	first, err := loadSecret(path)
@@ -31,8 +29,6 @@ func TestLoadSecretIsStable(t *testing.T) {
 	}
 }
 
-// The CA is made once and kept (devices trust it); the server certificate
-// chains to it, and the CA fits the firmware's serial setup line.
 func TestDesktopTLS(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
@@ -40,7 +36,7 @@ func TestDesktopTLS(t *testing.T) {
 		t.Fatal(err)
 	}
 	caPEM, _ := os.ReadFile(filepath.Join(dir, "ca.pem"))
-	if n := base64.StdEncoding.EncodedLen(len(pemDER(caPEM))); n > 768 { // kMaxCaB64 in iot_provision.h
+	if n := base64.StdEncoding.EncodedLen(len(pemDER(caPEM))); n > 768 {
 		t.Fatalf("CA is %d base64 characters, the firmware takes 768", n)
 	}
 	if err := desktopTLS(dir, true, now); err != nil {
@@ -66,5 +62,20 @@ func TestDesktopTLS(t *testing.T) {
 	}
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "localhost"}); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestFreePortUnique(t *testing.T) {
+	var d Desktop
+	seen := map[uint32]bool{}
+	for range 50 {
+		p, err := d.freePort()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if seen[p] {
+			t.Fatalf("port %d handed out twice", p)
+		}
+		seen[p] = true
 	}
 }

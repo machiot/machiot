@@ -11,10 +11,8 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-const partitionPrefix = "telemetry_y" // telemetry_y2026m03 holds March 2026, UTC
+const partitionPrefix = "telemetry_y"
 
-// partitionLock serialises partition DDL across nodes: two nodes racing
-// CREATE TABLE ... PARTITION OF would abort startup.
 const partitionLock = 0x74656c65
 
 func monthStart(t time.Time) time.Time {
@@ -22,10 +20,6 @@ func monthStart(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
 }
 
-// Partitions creates the partitions for the months of now-24h (the oldest
-// ts Ingest accepts), now, and next month, and drops every partition whose
-// month ended at least telemetry.retention ago. Partitions not named
-// telemetry_yYYYYmMM are left alone.
 func (s *Service) Partitions(ctx context.Context) error {
 	now := s.Now().UTC()
 	cur := monthStart(now)
@@ -60,7 +54,6 @@ func (s *Service) Partitions(ctx context.Context) error {
 				continue
 			}
 			// ponytail: DROP takes a brief lock on the parent; upgrade path is
-			// DETACH PARTITION ... CONCURRENTLY, then DROP.
 			if _, err := tx.Exec(ctx, "DROP TABLE "+pgx.Identifier{n}.Sanitize()); err != nil {
 				return fmt.Errorf("telemetry: drop partition: %w", err)
 			}

@@ -10,7 +10,6 @@ const look: Record<TargetState, { cls: string; label: string }> = {
   failed: { cls: 'bg-destructive', label: 'Failed' },
 }
 
-// The kit has no popover, so the per-target detail is a tooltip (hover and keyboard focus).
 export function StatusDot({ state, list, labels }: { state: TargetState; list: TargetStatus[]; labels: string[] }) {
   return (
     <Tooltip>

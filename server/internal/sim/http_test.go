@@ -14,9 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// startFake starts a sim on a fake HTTP polling server. Hello POSTs are
-// counted in hellos (caller-owned, so handlers may read it before startFake
-// returns) and answered; other POSTs go to post, GETs /commands go to get.
 func startFake(t *testing.T, hellos *atomic.Int32, post, get http.HandlerFunc) *Sim {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -53,8 +50,6 @@ func answer(w http.ResponseWriter, code int, body string) {
 	_, _ = w.Write([]byte(body))
 }
 
-// pauseThenEmpty answers an empty poll after a short pause, so the poller
-// keeps running without spinning.
 func pauseThenEmpty(w http.ResponseWriter, r *http.Request) {
 	select {
 	case <-r.Context().Done():
@@ -63,15 +58,12 @@ func pauseThenEmpty(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// A hello that replaces the session while a poll is open is not a reason for
-// another hello: the sender already started the new session.
 func TestPollDoesNotRehelloAfterOwnHello(t *testing.T) {
 	var sent, polling, pollAnswered atomic.Bool
 	var hellos atomic.Int32
 	s := startFake(t, &hellos,
-		func(w http.ResponseWriter, _ *http.Request) { // the first uplink gets 409: start a new session
+		func(w http.ResponseWriter, _ *http.Request) {
 			if sent.CompareAndSwap(false, true) {
-				// Only once a poll is open, so the new hello lands while it waits.
 				for deadline := time.Now().Add(5 * time.Second); !polling.Load() && time.Now().Before(deadline); {
 					time.Sleep(time.Millisecond)
 				}
@@ -80,7 +72,7 @@ func TestPollDoesNotRehelloAfterOwnHello(t *testing.T) {
 			}
 			_, _ = w.Write([]byte("[]"))
 		},
-		func(w http.ResponseWriter, r *http.Request) { // the first poll: wait for the new hello, then 409
+		func(w http.ResponseWriter, r *http.Request) {
 			polling.Store(true)
 			deadline := time.Now().Add(5 * time.Second)
 			for hellos.Load() < 2 && time.Now().Before(deadline) {
@@ -101,8 +93,6 @@ func TestPollDoesNotRehelloAfterOwnHello(t *testing.T) {
 	}
 }
 
-// A 409 session_closed with no hello since the poll began means the server
-// closed the session: send one hello.
 func TestPollRehellosOnceOnUnexplained409(t *testing.T) {
 	var polled atomic.Bool
 	var hellos atomic.Int32
@@ -125,8 +115,6 @@ func TestPollRehellosOnceOnUnexplained409(t *testing.T) {
 	}
 }
 
-// A server whose max_wait is below 30 s rejects wait=30; the poller halves
-// the wait until the server accepts it, and keeps the reduced value.
 func TestPollHalvesWaitOnInvalidWait(t *testing.T) {
 	gets := make(chan string, 16)
 	startFake(t, new(atomic.Int32),

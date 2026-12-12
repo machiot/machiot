@@ -20,29 +20,23 @@ import { bytes, duration, metric, When } from '@/lib/format'
 
 type Limit = { min_ms: number; max_ms: number }
 
-// Each tile shows the first of its keys the device has; sys.rssi is what older firmware sent.
 const vitals: { keys: string[]; label: string; icon: LucideIcon }[] = [
   { keys: ['sys.loop.cpu'], label: 'CPU load', icon: Cpu },
   { keys: ['sys.mem.free'], label: 'Free memory', icon: MemoryStick },
   { keys: ['sys.net.rssi', 'sys.rssi'], label: 'Wi-Fi signal', icon: Wifi },
   { keys: ['sys.health.up'], label: 'Uptime', icon: Clock },
 ]
-// 6b: groups come from hello.metrics, which the server does not store; show the keys the device has.
 const graphs = [
   { label: 'CPU load', keys: ['sys.loop.cpu'] },
   { label: 'Memory', keys: ['sys.mem.free', 'sys.mem.min'] },
   { label: 'Network latency', keys: ['sys.net.rtt', 'sys.net.clat'] },
   { label: 'Wi-Fi signal', keys: ['sys.net.rssi'] },
 ]
-// Stats keys (6b) are drawn by the graphs above; any other key gets a chart of its own.
 const statsKey = /^sys\.(task|loop|mem|net|health)\./
 const cols = ['avg', 'max', 'ovr', 'per'] as const
-/** taskName turns sample_inputs into "Sample inputs". */
 const taskName = (n: string) => n.charAt(0).toUpperCase() + n.slice(1).replace(/_/g, ' ')
-/** signal names an RSSI the way phones do. */
 const signal = (dbm: number) => (dbm >= -55 ? 'Excellent' : dbm >= -67 ? 'Good' : dbm >= -75 ? 'Fair' : 'Weak')
 
-/** HealthPage is one device's vitals, tasks, events and (without Grafana) charts. */
 export function HealthPage({ id }: { id: string }) {
   const { data: keys } = useSuspenseQuery(telemetryKeysQuery(useOrgId(), id))
   const charts = !useSession().grafana
@@ -53,13 +47,11 @@ export function HealthPage({ id }: { id: string }) {
         <Tasks deviceId={id} keys={keys} />
         <Events deviceId={id} />
       </div>
-      {/* With Grafana the Charts tab draws these. */}
       {charts && <Charts deviceId={id} keys={keys} />}
     </div>
   )
 }
 
-/** Vitals shows the latest stats report as tiles; live stats events update them. */
 function Vitals({ deviceId, keys }: { deviceId: string; keys: string[] }) {
   const shown = vitals.flatMap((v) => {
     const key = v.keys.find((k) => keys.includes(k))
@@ -137,7 +129,6 @@ function Tasks({ deviceId, keys }: { deviceId: string; keys: string[] }) {
   )
 }
 
-/** TaskRow shows a task's latest report; live stats events append to its series. */
 function TaskRow({ deviceId, name, limit }: { deviceId: string; name: string; limit?: Limit }) {
   // ponytail: one request per task; fetch all task keys in one call if devices run many tasks.
   const { data } = useQuery(seriesQuery(useOrgId(), deviceId, cols.map((c) => `sys.task.${name}.${c}`), 900))
@@ -157,7 +148,6 @@ function TaskRow({ deviceId, name, limit }: { deviceId: string; name: string; li
   )
 }
 
-/** PeriodControl sets task.<name>.period within the board profile's bounds and shows the outcome. */
 function PeriodControl({ deviceId, name, limit }: { deviceId: string; name: string; limit: Limit }) {
   const orgId = useOrgId()
   const send = useSendCommand(deviceId)
@@ -165,12 +155,10 @@ function PeriodControl({ deviceId, name, limit }: { deviceId: string; name: stri
   const { data: cmd } = useQuery({ ...commandQuery(orgId, deviceId, cmdId), enabled: cmdId !== '' })
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    // Native min/max; the firmware rejects out_of_range anyway.
     if (!e.currentTarget.reportValidity()) return
     const v = Number(new FormData(e.currentTarget).get('v'))
     send.mutate({ name: 'config.set', args: { k: `task.${name}.period`, v } }, { onSuccess: (c) => setCmdId(c.id) })
   }
-  // No stored desired config yet (6b), so an expired config.set is simply lost.
   const outcome =
     !cmd || cmd.status === 'pending'
       ? ''
@@ -212,7 +200,6 @@ function PeriodControl({ deviceId, name, limit }: { deviceId: string; name: stri
   )
 }
 
-/** Events is the device's alert timeline, open alerts flagged. */
 function Events({ deviceId }: { deviceId: string }) {
   const orgId = useOrgId()
   const qc = useQueryClient()
@@ -220,7 +207,6 @@ function Events({ deviceId }: { deviceId: string }) {
   const { data: alerts = [] } = useQuery(alertsQuery(orgId, deviceId))
   const ack = useMutation({
     mutationFn: ackAlert,
-    // The live `alert` event does the same; this covers a dropped socket.
     onSuccess: () => qc.invalidateQueries({ queryKey: alertsKey(orgId, deviceId) }),
   })
   const open = alerts.filter((a) => !a.acked_at).length
@@ -283,7 +269,6 @@ function Events({ deviceId }: { deviceId: string }) {
   )
 }
 
-/** Charts draws the stats graphs and every other key; only shown without Grafana. */
 function Charts({ deviceId, keys }: { deviceId: string; keys: string[] }) {
   const [range, setRange] = useState(3600)
   // ponytail: the first 10 other keys (the API's per-request cap), one chart each; add a key picker when devices send more.

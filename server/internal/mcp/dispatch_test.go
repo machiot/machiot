@@ -34,8 +34,6 @@ func TestResult(t *testing.T) {
 	}
 }
 
-// A panicking route, an unknown path, a wrong method and a bad path all get
-// a flat {code, message, details} error instead of crashing or plain text.
 func TestDispatchErrorsAreFlatJSON(t *testing.T) {
 	x := routesDispatcher([]httpserver.Route{
 		{Method: http.MethodGet, Pattern: "/boom", Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") })},

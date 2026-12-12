@@ -7,7 +7,6 @@ import { hasRole } from '@/app/session'
 import { SecurityPage } from './SecurityPage'
 import { SettingsPage } from './SettingsPage'
 
-// No loader: the page needs only the session, which the guard has loaded.
 export const settingsRoute = createRoute({
   getParentRoute: () => authedRoute,
   path: '/settings',
@@ -19,7 +18,6 @@ export const securityRoute = createRoute({
   path: '/security',
   loader: async ({ context: { queryClient } }) => {
     const s = (await queryClient.ensureQueryData(meQuery))!
-    // Non-admins get a 403 here; the page tells them instead.
     if (!hasRole(s, 'admin')) return
     const orgId = s.user.org_id
     await Promise.all([

@@ -1,6 +1,3 @@
-// Package pins stores desired and reported pin state (docs/protocol.md §6.1).
-// The server is the authority for desired state, the device for reported
-// state. Every write checks the device belongs to the organisation.
 package pins
 
 import (
@@ -20,8 +17,6 @@ import (
 
 var ErrNotFound = errors.New("device not found")
 
-// Pin is one pin's desired and reported state. Mode is the desired mode, ""
-// when nothing is desired. Value is the desired output value or PWM duty.
 type Pin struct {
 	Pin           int
 	Mode          msg.Mode
@@ -32,8 +27,6 @@ type Pin struct {
 	UpdatedAt     time.Time
 }
 
-// Pending reports whether the device has not yet reported the desired mode
-// or value, so a dashboard can show the pin as "pending".
 func (p Pin) Pending() bool {
 	if p.Mode == "" {
 		return false
@@ -44,18 +37,14 @@ func (p Pin) Pending() bool {
 	return p.Value != nil && (p.ReportedValue == nil || *p.ReportedValue != *p.Value)
 }
 
-// Service reads and writes pin state.
 type Service struct {
-	pool *pgxpool.Pool
-	// Live receives pin changes; nil publishes nothing.
-	Live *live.Hub
-	// Events receives bus changes; nil records nothing.
+	pool   *pgxpool.Pool
+	Live   *live.Hub
 	Events *audit.Log
 }
 
 func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
 
-// List returns the device's stored pins in pin order.
 func (s *Service) List(ctx context.Context, orgID, deviceID string) ([]Pin, error) {
 	var out []Pin
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -83,13 +72,12 @@ func (s *Service) List(ctx context.Context, orgID, deviceID string) ([]Pin, erro
 	return out, nil
 }
 
-// Desired returns the full desired state sent in the server hello.
 func (s *Service) Desired(ctx context.Context, orgID, deviceID string) (msg.Desired, error) {
 	list, err := s.List(ctx, orgID, deviceID)
 	if err != nil {
 		return msg.Desired{}, err
 	}
-	var d msg.Desired // encodes as {"pins":[],"config":{}} when empty
+	var d msg.Desired
 	for _, p := range list {
 		if p.Mode == "" {
 			continue
@@ -103,10 +91,10 @@ func (s *Service) Desired(ctx context.Context, orgID, deviceID string) (msg.Desi
 	err = store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		b, err := GetBus(ctx, tx, orgID, deviceID)
 		if err != nil || b.Desired == nil {
-			return err // nil leaves i2c out: the bus is off (protocol §3.2)
+			return err
 		}
 		d.I2C = b.Desired
-		d.I2C.Jobs, err = streamJobs(ctx, tx, orgID, deviceID) // none: jobs is left out
+		d.I2C.Jobs, err = streamJobs(ctx, tx, orgID, deviceID)
 		return err
 	})
 	if err != nil {
@@ -115,8 +103,6 @@ func (s *Service) Desired(ctx context.Context, orgID, deviceID string) (msg.Desi
 	return d, nil
 }
 
-// Report stores a full state snapshot: pins missing from st lose their
-// reported mode and value.
 func (s *Service) Report(ctx context.Context, orgID, deviceID string, st msg.State) error {
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE pins SET reported_mode = NULL, reported_value = NULL, updated_at = now()
@@ -137,7 +123,6 @@ func (s *Service) Report(ctx context.Context, orgID, deviceID string, st msg.Sta
 	return nil
 }
 
-// ReportValue stores one reported value, as sent in an event.
 func (s *Service) ReportValue(ctx context.Context, orgID, deviceID string, pin, v int) error {
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		return SetReported(ctx, tx, orgID, deviceID, pin, "", &v)
@@ -149,8 +134,6 @@ func (s *Service) ReportValue(ctx context.Context, orgID, deviceID string, pin, 
 	return nil
 }
 
-// SetDesired records a desired change for one pin inside tx. A nil value or
-// failSafe keeps the stored one, except that a mode change clears both.
 func SetDesired(ctx context.Context, tx pgx.Tx, orgID, deviceID string, pin int, mode msg.Mode, value, failSafe *int) error {
 	tag, err := tx.Exec(ctx, `INSERT INTO pins (org_id, device_id, pin, mode, desired_value, failsafe_value)
 		SELECT org_id, id, $3::int, $4::text, $5::int, $6::int FROM devices WHERE id = $2 AND org_id = $1
@@ -168,16 +151,12 @@ func SetDesired(ctx context.Context, tx pgx.Tx, orgID, deviceID string, pin int,
 	return written(tag.RowsAffected(), err)
 }
 
-// SetDesiredValue sets the desired value of a pin inside tx, only when the
-// pin's stored desired mode is already mode. Otherwise it writes nothing.
 func SetDesiredValue(ctx context.Context, tx pgx.Tx, orgID, deviceID string, pin int, mode msg.Mode, value int) error {
 	_, err := tx.Exec(ctx, `UPDATE pins SET desired_value = $5, updated_at = now()
 		WHERE device_id = $1 AND org_id = $2 AND pin = $3 AND mode = $4`, deviceID, orgID, pin, string(mode), value)
 	return err
 }
 
-// SetReported records reported state for one pin inside tx. An empty mode or
-// nil value keeps the stored one.
 func SetReported(ctx context.Context, tx pgx.Tx, orgID, deviceID string, pin int, mode msg.Mode, value *int) error {
 	var m *string
 	if mode != "" {
@@ -193,12 +172,7 @@ func SetReported(ctx context.Context, tx pgx.Tx, orgID, deviceID string, pin int
 	return written(tag.RowsAffected(), err)
 }
 
-// RollBack sets one pin's desired state back to its reported state inside tx,
-// after the device refused a command. It does nothing once the desired state
-// is no longer mode (and *value, when value is not nil): a newer command
-// changed it, and that one stands.
 func RollBack(ctx context.Context, tx pgx.Tx, orgID, deviceID string, pin int, mode msg.Mode, value *int) error {
-	// The fail-safe belongs to the refused mode; it goes with it (SET reads the old row).
 	_, err := tx.Exec(ctx, `UPDATE pins SET mode = reported_mode, desired_value = reported_value,
 			failsafe_value = CASE WHEN mode IS DISTINCT FROM reported_mode THEN NULL ELSE failsafe_value END,
 			updated_at = now()

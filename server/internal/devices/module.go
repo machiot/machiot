@@ -12,7 +12,6 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// Module provides the registry and the provisioning route.
 var Module = fx.Module("devices",
 	fx.Provide(
 		func(pool *pgxpool.Pool, cfg config.Config, ev *audit.Log) *Service {

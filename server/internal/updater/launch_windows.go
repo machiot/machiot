@@ -9,8 +9,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// launchInstaller starts the Windows setup executable via ShellExecuteW so UAC
-// elevation is handled cleanly without ERROR_ELEVATION_REQUIRED.
 func launchInstaller(path string, kind AssetKind) (launched bool, hint string, err error) {
 	if kind != AssetInstaller {
 		return false, fmt.Sprintf("Extract %s and replace machiotd.exe.", path), openFolder(filepath.Dir(path))

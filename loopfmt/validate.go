@@ -7,8 +7,6 @@ import (
 	"github.com/machiot/machiot/profiles"
 )
 
-// NodeError is one Validate failure. Node is -1 for a whole-program error.
-// Reason is the ack reason the device rejects the loop with (protocol §4).
 type NodeError struct {
 	Node   int    `json:"node"`
 	Reason string `json:"reason"`
@@ -22,7 +20,6 @@ func (e NodeError) Error() string {
 	return fmt.Sprintf("node %d: %s", e.Node, e.Msg)
 }
 
-// Errors is every failure Validate found.
 type Errors []NodeError
 
 func (es Errors) Error() string {
@@ -33,7 +30,6 @@ func (es Errors) Error() string {
 	return strings.Join(s, "; ")
 }
 
-// limitNames are the node kinds each limit counts, for messages, in check order.
 var limitNames = []struct {
 	l    Limit
 	name string
@@ -48,8 +44,8 @@ var limitNames = []struct {
 type validator struct {
 	nodes []Node
 	prof  profiles.Profile
-	pins  map[int]pinUse // first node to use each pin
-	i2c   bool           // the program has I2C_RD or I2C_WR nodes
+	pins  map[int]pinUse
+	i2c   bool
 	errs  Errors
 }
 
@@ -58,18 +54,14 @@ type pinUse struct {
 	node int
 }
 
-// fail records an invalid error.
 func (v *validator) fail(node int, format string, a ...any) {
 	v.failR(node, "invalid", format, a...)
 }
 
-// failR records an error with its rejection reason.
 func (v *validator) failR(node int, reason, format string, a ...any) {
 	v.errs = append(v.errs, NodeError{Node: node, Reason: reason, Msg: fmt.Sprintf(format, a...)})
 }
 
-// Validate checks a decoded program for board p. It returns nil
-// or Errors listing every failure: node errors in node order, then program errors.
 func Validate(nodes []Node, p profiles.Profile) error {
 	v := &validator{nodes: nodes, prof: p, pins: map[int]pinUse{}, i2c: UsesI2C(nodes)}
 	counts := map[Limit]int{}
@@ -173,7 +165,6 @@ func (v *validator) params(i int, nd Node, info OpInfo) {
 	}
 }
 
-// target checks an I2C node's p0 (addr | reg<<8 | fmt<<16) and that the board has a bus.
 func (v *validator) target(i int, nd Node) {
 	if !v.prof.HasCap("i2c") || v.prof.I2C == nil {
 		v.failR(i, "unsupported", "board %s has no I2C bus", v.prof.ID)
@@ -196,7 +187,6 @@ func (v *validator) target(i int, nd Node) {
 	}
 }
 
-// dispTarget checks an I2C_DISP node's p0 (addr | driver<<8 | line<<12) and that the board has a bus.
 func (v *validator) dispTarget(i int, nd Node) {
 	if !v.prof.HasCap("i2c") || v.prof.I2C == nil {
 		v.failR(i, "unsupported", "board %s has no I2C bus", v.prof.ID)
@@ -219,8 +209,6 @@ func (v *validator) dispTarget(i int, nd Node) {
 	}
 }
 
-// dispBacklight checks that an HD44780 node's backlight matches the earlier nodes on the same LCD:
-// the backlight is one setting for the whole display.
 func (v *validator) dispBacklight(i int, nd Node) {
 	addr, drv, _ := UnpackI2CDisp(nd.P[0])
 	if drv != I2CDispHD44780 {
@@ -237,8 +225,6 @@ func (v *validator) dispBacklight(i int, nd Node) {
 	}
 }
 
-// PinMode is the pin.mode the node needs on the pin in its p0, or "" when the
-// node uses no pin.
 func PinMode(nd Node) string {
 	info, _ := Lookup(nd.Op)
 	switch info.Pin {
@@ -299,7 +285,6 @@ func (v *validator) pin(i int, nd Node, info OpInfo) {
 	}
 }
 
-// busPin reports whether p is in any of the board's SDA/SCL pairs: the device may start the bus on the first.
 func (v *validator) busPin(p int) bool {
 	if v.prof.I2C == nil {
 		return false

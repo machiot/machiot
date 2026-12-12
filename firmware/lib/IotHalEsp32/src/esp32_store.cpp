@@ -14,7 +14,7 @@ bool loadLoop(void*, uint8_t* out, size_t cap, size_t& len) {
     IOT_ASSERT(out != nullptr);
     Preferences p;
     if (!p.begin(kNs, true)) {
-        return false;  // namespace absent: nothing stored
+        return false;
     }
     const size_t n = p.getBytesLength(kLoopKey);
     const bool ok = n > 0U && n <= cap && p.getBytes(kLoopKey, out, cap) == n;
@@ -25,7 +25,6 @@ bool loadLoop(void*, uint8_t* out, size_t cap, size_t& len) {
     return ok;
 }
 
-// One NVS blob write: NVS writes the new entry before erasing the old, so a failure keeps the old record.
 bool saveLoop(void*, const uint8_t* rec, size_t len) {
     IOT_ASSERT(rec != nullptr && len <= kStopRecordBytes);
     Preferences p;
@@ -38,13 +37,13 @@ bool saveLoop(void*, const uint8_t* rec, size_t len) {
 }
 
 const LoopStore kStore = {nullptr, &loadLoop, &saveLoop};
-}  // namespace
+}
 
 Result loadCredentials(Credentials& out) {
     out = Credentials{};
     Preferences p;
     if (!p.begin(kNs, true)) {
-        return Result::Invalid;  // namespace absent: never provisioned
+        return Result::Invalid;
     }
     const bool ok = p.getString("id", out.deviceId, sizeof out.deviceId) > 0 &&
                     p.getString("secret", out.secret, sizeof out.secret) > 0 &&
@@ -109,5 +108,5 @@ void clearCredentials() {
 
 const LoopStore& loopStore() { return kStore; }
 
-}  // namespace esp32
-}  // namespace iot
+}
+}

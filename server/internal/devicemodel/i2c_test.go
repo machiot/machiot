@@ -11,7 +11,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// busESP32 returns an ESP32 with the bus running on 21/22 at 400 kHz.
 func busESP32(t *testing.T) *Device {
 	t.Helper()
 	d := newESP32(t)
@@ -32,9 +31,9 @@ func TestApplyI2C(t *testing.T) {
 
 	tests := []struct {
 		name string
-		prof *profiles.Profile // nil: esp32-devkit
+		prof *profiles.Profile
 		want *msg.I2CBus
-		pins string // after Apply; pins 21 and 4 start as outputs
+		pins string
 	}{
 		{"on", nil, &msg.I2CBus{SDA: 21, SCL: 22, HZ: 400000},
 			`[{"p":4,"m":"output","v":0,"fs":0}]`},
@@ -100,7 +99,7 @@ func TestI2CScan(t *testing.T) {
 	d := busESP32(t)
 	d.SetChip(0x76, []byte{0x60})
 	d.SetChip(0x3C, nil)
-	d.SetChip(0x03, nil) // reserved address: never probed
+	d.SetChip(0x03, nil)
 	got := d.Handle(cmd(id(1), "i2c.scan", `{}`), now)
 	wantAck(t, got, msg.StatusOK, "")
 	if string(got.D) != `{"found":[60,118]}` {
@@ -159,11 +158,9 @@ func TestI2CXfer(t *testing.T) {
 	off := newESP32(t)
 	off.SetChip(0x3C, nil)
 	wantAck(t, off.Handle(cmd(id(1), "i2c.xfer", `{"a":60,"ops":[{"r":1}]}`), now), msg.StatusRejected, msg.ReasonUnsupported)
-	// The bus check comes first, so bad arguments on a stopped bus are unsupported too.
 	wantAck(t, off.Handle(cmd(id(2), "i2c.xfer", `{"a":7}`), now), msg.StatusRejected, msg.ReasonUnsupported)
 }
 
-// jobsOf decodes a JSON job list.
 func jobsOf(t *testing.T, s string) []msg.I2CJob {
 	t.Helper()
 	var j []msg.I2CJob
@@ -180,8 +177,8 @@ func TestApplyI2CJobs(t *testing.T) {
 		name    string
 		bus     msg.I2CBus
 		jobs    string
-		jobsErr msg.Reason // reported
-		running int        // jobs in the table
+		jobsErr msg.Reason
+		running int
 		busUp   bool
 	}{
 		{"accepted", on, ads, "", 1, true},
@@ -214,7 +211,7 @@ func TestApplyI2CJobs(t *testing.T) {
 	})
 }
 
-const t0 int64 = 1795430400000 // device clock, Unix ms
+const t0 int64 = 1795430400000
 
 func esp32Profile(t *testing.T) profiles.Profile {
 	t.Helper()
@@ -225,8 +222,6 @@ func esp32Profile(t *testing.T) profiles.Profile {
 	return p
 }
 
-// streaming returns a device on profile p with a chip at 72 answering 7FF0 and
-// the given jobs accepted.
 func streaming(t *testing.T, p profiles.Profile, jobs string) *Device {
 	t.Helper()
 	d := New(p)
@@ -238,7 +233,6 @@ func streaming(t *testing.T, p profiles.Profile, jobs string) *Device {
 	return d
 }
 
-// ticks calls Tick at t0 + each offset and returns the bodies sent, as JSON.
 func ticks(d *Device, connected bool, offsets ...int64) []string {
 	var out []string
 	for _, o := range offsets {
@@ -294,7 +288,7 @@ func TestTickSendsBeforeTheEnvelopeIsFull(t *testing.T) {
 
 func TestTickSendsAFullBuffer(t *testing.T) {
 	d := streaming(t, esp32Profile(t), `[{"j":72,"a":72,"every":100,"ops":[{"r":2}]}]`)
-	d.jobs[0].Every = 10 // past the checks, to fill 16 samples in under 1 s
+	d.jobs[0].Every = 10
 	var offsets []int64
 	for o := int64(0); o < 150; o += 10 {
 		offsets = append(offsets, o)

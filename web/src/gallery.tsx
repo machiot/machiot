@@ -1,4 +1,3 @@
-// Dev-only widget gallery: every panel widget on dummy data. Open /gallery.html under `npm run dev`.
 // ponytail: fetch is stubbed in-memory, no server needed; state resets on reload.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
@@ -64,7 +63,6 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return json(200, { truncated: false, series: url.searchParams.getAll('key').map((k) => series(k, from, to, phase)) })
   }
   if ((m = p.match(/^\/api\/v1\/devices\/(\w+)\/commands$/))) {
-    // A command lands at once: the pin reports what was asked.
     const { name, args } = await req.json()
     const pn = pins[m[1]]?.find((x) => x.pin === args.p)
     if (pn) pn.value = pn.reported_value = name === 'pwm.set' ? args.duty : args.v

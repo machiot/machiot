@@ -16,7 +16,7 @@ class FakeBoard:
             ("Wi-Fi password (empty for open): ", "pass1234"),
             ("Server URL: ", "http://192.168.1.10:8443"),
             ("Token: ", "tok"),
-            ("CA certificate (base64, empty for built-in): ", ""),
+            ("CA certificate (base64, empty for built-in): ", "MIIBca=="),
         ]
         self.refuse = refuse
         self.out = b""
@@ -56,14 +56,14 @@ class FakeBoard:
 class SetupTest(unittest.TestCase):
     def test_answers_every_prompt_and_returns_the_device_id(self):
         board = FakeBoard()
-        got = setup_device.setup(setup_device.Console(board), "home", "pass1234", "http://192.168.1.10:8443", "tok")
+        got = setup_device.setup(setup_device.Console(board), "home", "pass1234", "http://192.168.1.10:8443", "tok", "MIIBca==")
         self.assertEqual(got, "01JDEVICE")
-        self.assertEqual(board.sent, ["s", "home", "pass1234", "http://192.168.1.10:8443", "tok", ""])
+        self.assertEqual(board.sent, ["s", "home", "pass1234", "http://192.168.1.10:8443", "tok", "MIIBca=="])
 
     def test_stops_when_the_board_refuses_an_answer(self):
         board = FakeBoard(refuse="Server URL")
         with self.assertRaises(SystemExit) as e:
-            setup_device.setup(setup_device.Console(board), "home", "pass1234", "http://192.168.1.10:8443", "tok")
+            setup_device.setup(setup_device.Console(board), "home", "pass1234", "http://192.168.1.10:8443", "tok", "")
         self.assertIn("Server URL", str(e.exception.code))
 
 
@@ -76,7 +76,7 @@ class EnvFileTest(unittest.TestCase):
             try:
                 setup_device.load_env_file(f)
                 self.assertEqual(os.environ["T_SSID"], "home net")
-                self.assertNotIn("T_PASS", os.environ)  # empty: asked for instead
+                self.assertNotIn("T_PASS", os.environ)
                 self.assertEqual(os.environ["T_KEPT"], "env")
                 self.assertEqual(os.environ["T_URL"], "http://a:1/?x=y")
             finally:

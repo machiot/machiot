@@ -25,7 +25,7 @@ void testMathSaturates() {
     TEST_ASSERT_EQUAL_INT32(0, op::div(7, 0));
     TEST_ASSERT_EQUAL_INT32(INT32_MAX, op::div(INT32_MIN, -1));
     TEST_ASSERT_EQUAL_INT32(50, op::map(500, pack(0, 1000), pack(0, 100)));
-    TEST_ASSERT_EQUAL_INT32(7, op::map(3, pack(5, 5), pack(7, 9)));  // a == b gives c
+    TEST_ASSERT_EQUAL_INT32(7, op::map(3, pack(5, 5), pack(7, 9)));
     TEST_ASSERT_EQUAL_INT32(1, op::land(1, 2));
     TEST_ASSERT_EQUAL_INT32(0, op::land(1, 2, 0));
     TEST_ASSERT_EQUAL_INT32(0, op::lxor(1, 1));
@@ -35,8 +35,8 @@ void testMathSaturates() {
 void testTonAcrossRollover() {
     op::Timer s{};
     TEST_ASSERT_EQUAL_INT32(0, op::ton(s, 1, 100, 0xFFFFFFF0U));
-    TEST_ASSERT_EQUAL_INT32(0, op::ton(s, 1, 100, 0x53U));  // 99 ms later
-    TEST_ASSERT_EQUAL_INT32(1, op::ton(s, 1, 100, 0x54U));  // 100 ms later
+    TEST_ASSERT_EQUAL_INT32(0, op::ton(s, 1, 100, 0x53U));
+    TEST_ASSERT_EQUAL_INT32(1, op::ton(s, 1, 100, 0x54U));
     TEST_ASSERT_EQUAL_INT32(0, op::ton(s, 0, 100, 0x55U));
 }
 
@@ -44,7 +44,7 @@ void testOutputsWriteOnChange() {
     static Ctx c{};
     c = Ctx{};
     op::Out s{};
-    TEST_ASSERT_EQUAL_INT32(0, op::dout(s, c, 3, 2, 0));  // the first scan always writes
+    TEST_ASSERT_EQUAL_INT32(0, op::dout(s, c, 3, 2, 0));
     TEST_ASSERT_EQUAL_UINT8(1, c.out.writeCount);
     TEST_ASSERT_EQUAL_UINT8(2, c.out.writes[0].pin);
     c.out.writeCount = 0;
@@ -65,7 +65,7 @@ void testParamsAndRemotes() {
     const Meta m{0x1234U, 2, nodes, names, nullptr};
     TEST_ASSERT_NULL(iot::loop::nameOf(m, 0));
     TEST_ASSERT_EQUAL_STRING("far", iot::loop::nameOf(m, 1));
-    TEST_ASSERT_NULL(iot::loop::nameOf(m, 2));  // past count
+    TEST_ASSERT_NULL(iot::loop::nameOf(m, 2));
     TEST_ASSERT_NULL(iot::loop::nameOf(Meta{0, 2, nodes, nullptr, nullptr}, 1));
     static Ctx c{};
     iot::loop::start(c, m);
@@ -80,7 +80,7 @@ void testParamsAndRemotes() {
     TEST_ASSERT_EQUAL_INT32(3, op::remote(c.remotes[0], -1));
     iot::loop::unlink(c);
     TEST_ASSERT_EQUAL_INT32(-1, op::remote(c.remotes[0], -1));
-    TEST_ASSERT_EQUAL_INT32(3, c.remotes[0].v);  // hold: the last value stays
+    TEST_ASSERT_EQUAL_INT32(3, c.remotes[0].v);
     TEST_ASSERT_TRUE(iot::loop::setRemote(c, m, 1, 0, true) == iot::loop::Reason::OutOfRange);
 }
 
@@ -89,7 +89,7 @@ void testTickWaitsForBoot() {
     c = Ctx{};
     op::Tick s{};
     TEST_ASSERT_EQUAL_INT32(1, op::boot(c));
-    TEST_ASSERT_EQUAL_INT32(0, op::tick(s, c, 10, 100));  // the first scan starts the period
+    TEST_ASSERT_EQUAL_INT32(0, op::tick(s, c, 10, 100));
     c.booted = true;
     TEST_ASSERT_EQUAL_INT32(0, op::boot(c));
     TEST_ASSERT_EQUAL_INT32(0, op::tick(s, c, 109, 100));
@@ -114,8 +114,8 @@ void testI2cWriteOnChange() {
     TEST_ASSERT_EQUAL_UINT8(2, c.out.i2cCount);
     TEST_ASSERT_EQUAL_UINT8(3, c.out.i2c[0].node);
     TEST_ASSERT_EQUAL_INT32(65535, c.out.i2c[0].v);
-    TEST_ASSERT_EQUAL_INT32(0, op::i2cw(s, c, 3, -5, 255));  // clamped to 0
-    TEST_ASSERT_EQUAL_INT32(0, op::i2cw(s, c, 3, 0, 255));   // unchanged: no entry
+    TEST_ASSERT_EQUAL_INT32(0, op::i2cw(s, c, 3, -5, 255));
+    TEST_ASSERT_EQUAL_INT32(0, op::i2cw(s, c, 3, 0, 255));
     TEST_ASSERT_EQUAL_UINT8(3, c.out.i2cCount);
 }
 
@@ -132,7 +132,7 @@ void testI2cCodec() {
     TEST_ASSERT_EQUAL_INT32(0xFF88, iot::loop::i2cDecode(2, be));
     TEST_ASSERT_EQUAL_INT32(-120, iot::loop::i2cDecode(3, be));
     TEST_ASSERT_EQUAL_INT32(0x88FF, iot::loop::i2cDecode(4, be));
-    TEST_ASSERT_EQUAL_INT32(-30465, iot::loop::i2cDecode(5, be));  // 0x88FF as int16
+    TEST_ASSERT_EQUAL_INT32(-30465, iot::loop::i2cDecode(5, be));
 
     uint8_t out[3] = {};
     const Node wbe{static_cast<uint8_t>(Op::I2cWr), 0x00, {0, kUnused, kUnused}, {0x48 | (1 << 8) | (2 << 16), 0}};
@@ -150,7 +150,7 @@ void testI2cCodec() {
     TEST_ASSERT_EQUAL_HEX8(0xA5, out[0]);
 }
 
-}  // namespace
+}
 
 void runLoopLibTests() {
     RUN_TEST(testMathSaturates);

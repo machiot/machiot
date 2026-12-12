@@ -12,7 +12,6 @@ import { useConfirm } from '@/hooks/use-confirm'
 
 export const statusText = (s: string) => s.replace('_', ' ')
 const bad = (s: string) => s === 'rolled_back' || s === 'failed'
-// Failures read as errors, running work as info, everything else stays neutral.
 export const statusVariant = (s: string) => (bad(s) ? 'error' : s === 'running' ? 'info' : 'outline')
 
 export function RolloutProgress({ r }: { r: Rollout }) {
@@ -33,9 +32,7 @@ export function RolloutPage({ id }: { id: string }) {
     mutationFn: () => cancelRollout(id),
     onSuccess: (x) => {
       qc.setQueryData(rolloutKey(orgId, id), x)
-      // Queued jobs became cancelled; no event says so for every one of them.
       void qc.invalidateQueries({ queryKey: jobsKey(orgId, id), exact: true })
-      // The list shows the rollout's status and counts.
       void qc.invalidateQueries({ queryKey: rolloutsKey(orgId), exact: true })
     },
   })

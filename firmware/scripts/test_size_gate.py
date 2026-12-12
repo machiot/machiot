@@ -48,14 +48,14 @@ class SizeGateTest(unittest.TestCase):
         same = size_gate.parse(log(45875, 786432))
         self.assertEqual(size_gate.check(head, same, False)[0], 0)
         smaller = size_gate.parse(log(45875, 700000))
-        self.assertEqual(size_gate.check(head, smaller, False)[0], 2)  # +12 % flash
+        self.assertEqual(size_gate.check(head, smaller, False)[0], 2)
         self.assertEqual(size_gate.check(head, smaller, True)[0], 0)
-        self.assertEqual(size_gate.check(head, {}, False)[0], 0)  # no baseline
+        self.assertEqual(size_gate.check(head, {}, False)[0], 0)
 
     def test_budget(self):
-        big = size_gate.parse(log(45875, 1200000))  # 61 % of the slot, over the 58 % budget
-        self.assertEqual(size_gate.check(big, {}, True)[0], 1)  # approval does not waive it
-        self.assertEqual(size_gate.check({}, {}, False)[0], 1)  # budgeted env missing
+        big = size_gate.parse(log(45875, 1200000))
+        self.assertEqual(size_gate.check(big, {}, True)[0], 1)
+        self.assertEqual(size_gate.check({}, {}, False)[0], 1)
 
     def test_table(self):
         code, table = size_gate.check(size_gate.parse(HEAD), {}, False)
@@ -82,7 +82,6 @@ class SizeGateTest(unittest.TestCase):
             self.assertLessEqual(ram, std_ram)
 
     def test_loop_budgets_equal_standard(self):
-        # A loop build swaps pins for the loop; it gets the same ceiling as the full direct build.
         for b in ("esp32", "esp8266"):
             self.assertEqual(size_gate.BUDGETS[f"{b}-loop"], size_gate.BUDGETS[f"{b}-standard"])
 
@@ -90,11 +89,11 @@ class SizeGateTest(unittest.TestCase):
         head = size_gate.parse(HEAD.replace("Processing esp32-standard (", "Processing fw-esp32 ("))
         one = {"fw-esp32": head["fw-esp32"]}
         self.assertEqual(size_gate.check(one, {}, False, {"fw-esp32": (58.0, 50.0)})[0], 0)
-        self.assertEqual(size_gate.check(one, {}, False, {"fw-esp32": (39.0, 50.0)})[0], 1)  # flash is 40 %
+        self.assertEqual(size_gate.check(one, {}, False, {"fw-esp32": (39.0, 50.0)})[0], 1)
 
     def test_esp8266_ram_budget(self):
         over = size_gate.parse(HEAD.replace("used 49152 bytes from 81920", "used 70900 bytes from 81920"))
-        self.assertEqual(size_gate.check(over, {}, True)[0], 1)  # 86.56 % > 86.5 %
+        self.assertEqual(size_gate.check(over, {}, True)[0], 1)
 
 
 if __name__ == "__main__":

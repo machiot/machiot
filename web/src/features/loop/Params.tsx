@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-/** ParamsPanel sets the stored loop's PARAM values, live on the device in either mode; a viewer sees them read-only. */
 export function ParamsPanel({ deviceId, loop, canEdit }: { deviceId: string; loop: Loop; canEdit: boolean }) {
   if (!loop.params.length) return null
   return (

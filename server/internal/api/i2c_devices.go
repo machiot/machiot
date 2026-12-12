@@ -18,8 +18,6 @@ import (
 	"github.com/machiot/machiot/server/internal/pins"
 )
 
-// i2cDeviceJSON is a device attached to a board's I2C bus.
-// StreamMS is null when the chip does not stream.
 type i2cDeviceJSON struct {
 	Addr      int       `json:"addr"`
 	Driver    string    `json:"driver"`
@@ -33,13 +31,11 @@ func toI2CDevice(a pins.Attached) i2cDeviceJSON {
 	return i2cDeviceJSON{Addr: a.Addr, Driver: a.Driver, Inited: a.Inited, StreamMS: a.StreamMS, Range: a.Range, CreatedAt: a.CreatedAt}
 }
 
-// attachedError writes the reply for an Attach, Detach or AttachedAt error.
 func attachedError(w http.ResponseWriter, d Deps, err error) {
 	switch {
 	case errors.Is(err, pins.ErrNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such device or I2C device")
 	case errors.Is(err, pins.ErrAttachInvalid):
-		// The text names the bad address or driver.
 		httpserver.WriteError(w, http.StatusUnprocessableEntity, "invalid_device", err.Error())
 	case errors.Is(err, pins.ErrAddrTaken):
 		httpserver.WriteError(w, http.StatusConflict, "addr_taken", "an I2C device is already attached at that address")
@@ -91,7 +87,6 @@ func attachI2CDevice(d Deps) http.Handler {
 			httpserver.WriteError(w, http.StatusUnprocessableEntity, "invalid_device", "board "+dev.Board+" has no I2C bus")
 			return
 		}
-		// A missing addr or driver is 0 or "", which Attach refuses as invalid.
 		a, err := d.Pins.Attach(r.Context(), dev.OrgID, dev.ID, req.Addr, req.Driver)
 		if err != nil {
 			attachedError(w, d, err)
@@ -101,7 +96,6 @@ func attachI2CDevice(d Deps) http.Handler {
 	})
 }
 
-// addrParam is the {addr} path value; false when it is not a number.
 func addrParam(r *http.Request) (int, bool) {
 	addr, err := strconv.Atoi(chi.URLParam(r, "addr"))
 	return addr, err == nil
@@ -126,8 +120,6 @@ func detachI2CDevice(d Deps) http.Handler {
 	})
 }
 
-// streamRequest changes a stream. A field left out keeps its value; a null
-// stream_ms stops the stream, so stream_ms stays raw to tell null from absent.
 type streamRequest struct {
 	StreamMS json.RawMessage `json:"stream_ms"`
 	Range    *int            `json:"range"`
@@ -160,7 +152,7 @@ func patchI2CDevice(d Deps) http.Handler {
 			internal(w, d.Log, "load board", err)
 			return
 		}
-		maxXfer := 0 // a board without a bus cannot turn one on, so it never streams
+		maxXfer := 0
 		if p.I2C != nil {
 			maxXfer = p.I2C.MaxXfer
 		}
@@ -173,7 +165,6 @@ func patchI2CDevice(d Deps) http.Handler {
 	})
 }
 
-// streamError writes the reply for a SetStream error.
 func streamError(w http.ResponseWriter, d Deps, err error) {
 	switch {
 	case errors.Is(err, pins.ErrStreamInvalid):
@@ -183,15 +174,12 @@ func streamError(w http.ResponseWriter, d Deps, err error) {
 	case errors.Is(err, pins.ErrBusOff):
 		httpserver.WriteError(w, http.StatusConflict, "bus_off", "turn the I2C bus on first")
 	case errors.Is(err, pins.ErrJobLimit):
-		// The text names the limit, such as rate.
 		httpserver.WriteError(w, http.StatusUnprocessableEntity, "job_limit", err.Error())
 	default:
 		attachedError(w, d, err)
 	}
 }
 
-// findAttached answers 404 (or 500) and false unless {id} is a device of the
-// caller's organisation with a device attached at {addr}.
 func findAttached(w http.ResponseWriter, r *http.Request, d Deps) (devices.Device, pins.Attached, bool) {
 	dev, ok := findDevice(w, r, d)
 	if !ok {
@@ -212,15 +200,9 @@ func findAttached(w http.ResponseWriter, r *http.Request, d Deps) (devices.Devic
 
 type textRequest struct {
 	Lines     []string `json:"lines"`
-	Backlight *bool    `json:"backlight"` // LCD only; nil is on
+	Backlight *bool    `json:"backlight"`
 }
 
-// sendI2CText draws lines on an attached SSD1306 or HD44780 LCD (docs/i2c.md).
-// An LCD text is one command; it re-inits the LCD first until an init
-// has acked, and always when lines is empty (Clear). An SSD1306 frame
-// becomes one i2c.xfer command, or more when one would exceed the board's
-// max_envelope. Each goes through commands.Create, so the bus and size checks
-// apply. If a later Create fails, the earlier commands stay queued.
 func sendI2CText(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req textRequest
@@ -243,16 +225,13 @@ func sendI2CText(d Deps) http.Handler {
 		var args []json.RawMessage
 		switch a.Driver {
 		case "hd44780":
-			var arg json.RawMessage
-			arg, err = hd44780.Command(a.Addr, req.Lines, !a.Inited || len(req.Lines) == 0, req.Backlight == nil || *req.Backlight, p.I2C.MaxXfer)
-			args = []json.RawMessage{arg}
+			args, err = hd44780.Commands(a.Addr, req.Lines, !a.Inited || len(req.Lines) == 0, req.Backlight == nil || *req.Backlight, p.I2C.MaxXfer, p.Limits.MaxEnvelope)
 		case "ssd1306":
 			args, err = ssd1306.Commands(a.Addr, req.Lines, !a.Inited, p.I2C.MaxXfer, p.Limits.MaxEnvelope)
 		default:
 			err = errors.New("the device at that address is not a display")
 		}
 		if err != nil {
-			// The text says which line or how many lines.
 			httpserver.WriteError(w, http.StatusUnprocessableEntity, "invalid_text", err.Error())
 			return
 		}

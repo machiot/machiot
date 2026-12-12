@@ -1,5 +1,3 @@
-// Package commands stores server-to-device commands and tracks each one until
-// it is acked or expires (docs/protocol.md §6.2).
 package commands
 
 import (
@@ -23,20 +21,14 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// NewChannel is the Postgres notification channel for new commands. The
-// payload is the device ID.
 const NewChannel = "command_new"
 
-// Pending is the status of a command that is neither acked nor expired.
 const Pending msg.Status = "pending"
 
 var ErrNotFound = errors.New("command or device not found")
 
-// ErrFeatureAbsent: the device's running image left out the module this command needs; it
-// would ack unsupported. REST answers 409 feature_absent.
 var ErrFeatureAbsent = errors.New("the device's firmware was built without this feature")
 
-// capFor is the hello cap a command needs; "" for commands every build has.
 func capFor(name string) string {
 	switch {
 	case name == "pwm.set":
@@ -53,7 +45,6 @@ func capFor(name string) string {
 	return ""
 }
 
-// needCaps refuses name when caps, the device's hello caps, lack the feature it needs.
 func needCaps(name string, caps []string) error {
 	if c := capFor(name); c != "" && !slices.Contains(caps, c) {
 		return fmt.Errorf("%w: %s needs %s", ErrFeatureAbsent, name, c)
@@ -61,7 +52,6 @@ func needCaps(name string, caps []string) error {
 	return nil
 }
 
-// Command is a stored command and its outcome.
 type Command struct {
 	ID, OrgID, DeviceID, Name string
 	Args                      json.RawMessage
@@ -76,7 +66,6 @@ type Command struct {
 	SentAt                    *time.Time
 }
 
-// cols are read as text where pgx's jsonb handling would add surprises.
 const cols = `id, org_id, device_id, name, args::text, status, reason, result::text,
 	exp, created_by, created_at, acked_at, attempts, sent_at`
 
@@ -93,7 +82,6 @@ func scan(row pgx.Row) (Command, error) {
 	return c, err
 }
 
-// compact removes the spaces Postgres puts in jsonb text output.
 func compact(s string) json.RawMessage {
 	var b bytes.Buffer
 	if json.Compact(&b, []byte(s)) != nil {
@@ -102,7 +90,6 @@ func compact(s string) json.RawMessage {
 	return b.Bytes()
 }
 
-// New describes a command to create. TTL 0 means commands.default_ttl.
 type New struct {
 	Name      string
 	Args      json.RawMessage
@@ -110,16 +97,11 @@ type New struct {
 	CreatedBy string
 }
 
-// Service creates and tracks commands.
 type Service struct {
-	pool *pgxpool.Pool
-	cfg  config.Commands
-	now  func() time.Time
-	// Live receives command status changes; nil publishes nothing.
-	Live *live.Hub
-	// OnAck, when set, sees the ack of every serviceOnly command inside the
-	// ack's transaction (validate refuses these, so report skips them). The
-	// func it returns, if any, runs after the commit. Set by the loop service.
+	pool  *pgxpool.Pool
+	cfg   config.Commands
+	now   func() time.Time
+	Live  *live.Hub
 	OnAck func(ctx context.Context, tx pgx.Tx, c Command) (func(), error)
 }
 
@@ -127,10 +109,6 @@ func NewService(pool *pgxpool.Pool, cfg config.Commands) *Service {
 	return &Service{pool: pool, cfg: cfg, now: time.Now}
 }
 
-// Create validates and stores a command for an active device of orgID,
-// records the desired pin state it asks for, and notifies NewChannel when
-// the transaction commits. ErrInvalid for a malformed command, ErrDevice for
-// one the device's board, bus or envelope limit forbids.
 func (s *Service) Create(ctx context.Context, orgID, deviceID string, n New) (Command, error) {
 	a, args, err := validate(n.Name, n.Args)
 	if err != nil {
@@ -140,7 +118,7 @@ func (s *Service) Create(ctx context.Context, orgID, deviceID string, n New) (Co
 	if err != nil {
 		return Command{}, fmt.Errorf("commands: create: %w", err)
 	}
-	exp := s.now().Add(ttl).Truncate(time.Second) // envelopes carry exp in whole seconds
+	exp := s.now().Add(ttl).Truncate(time.Second)
 	var c Command
 	err = store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		p, bus, caps, err := board(ctx, tx, orgID, deviceID)
@@ -157,7 +135,7 @@ func (s *Service) Create(ctx context.Context, orgID, deviceID string, n New) (Co
 			return err
 		}
 		if err := fitsEnvelope(c, p.Limits.MaxEnvelope); err != nil {
-			return err // rolls back the insert and its notification
+			return err
 		}
 		return desire(ctx, tx, orgID, deviceID, n.Name, a)
 	})
@@ -168,11 +146,8 @@ func (s *Service) Create(ctx context.Context, orgID, deviceID string, n New) (Co
 	return c, nil
 }
 
-// i2cTTL is the expiry of i2c.* commands: a late scan is no use.
 const i2cTTL = 10 * time.Second
 
-// ttl is the command's time to live. 0 means commands.default_ttl, or i2cTTL
-// for i2c.*, which may not live longer than that either.
 func (s *Service) ttl(name string, ttl time.Duration) (time.Duration, error) {
 	limit := s.cfg.MaxTTL
 	if strings.HasPrefix(name, "i2c.") {
@@ -190,8 +165,6 @@ func (s *Service) ttl(name string, ttl time.Duration) (time.Duration, error) {
 	return ttl, nil
 }
 
-// insert queues one command for an active device of orgID and notifies the
-// gateway on commit. ErrNotFound when the device is not one.
 func (s *Service) insert(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string, args []byte, exp time.Time, createdBy string) (Command, error) {
 	c, err := scan(tx.QueryRow(ctx, `INSERT INTO commands (id, org_id, device_id, name, args, exp, created_by)
 		SELECT $1::text, org_id, id, $4::text, $5::jsonb, $6::timestamptz, $7::text FROM devices
@@ -207,9 +180,6 @@ func (s *Service) insert(ctx context.Context, tx pgx.Tx, orgID, deviceID, name s
 	return c, err
 }
 
-// CreateOTA queues ota.start for an OTA rollout, inside the rollout's
-// transaction, with commands.default_ttl. args are not checked: the rollout
-// builds them from a verified image (protocol §4).
 func (s *Service) CreateOTA(ctx context.Context, tx pgx.Tx, orgID, deviceID string, args json.RawMessage, createdBy string) (Command, error) {
 	exp := s.now().Add(s.cfg.DefaultTTL).Truncate(time.Second)
 	c, err := s.insert(ctx, tx, orgID, deviceID, "ota.start", args, exp, createdBy)
@@ -219,9 +189,6 @@ func (s *Service) CreateOTA(ctx context.Context, tx pgx.Tx, orgID, deviceID stri
 	return c, nil
 }
 
-// CreateLoop queues a loop.* command for the loop service, inside its
-// transaction, with commands.default_ttl. args are not checked: the service
-// built them from a compiled loop.
 func (s *Service) CreateLoop(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string, args json.RawMessage, createdBy string) (Command, error) {
 	if name != "loop.param" && name != "loop.run" && name != "loop.stop" && name != "loop.force" && name != "loop.tune" {
 		return Command{}, fmt.Errorf("commands: %s is not a loop command", name)
@@ -237,7 +204,6 @@ func (s *Service) CreateLoop(ctx context.Context, tx pgx.Tx, orgID, deviceID, na
 	return c, nil
 }
 
-// checkCaps refuses a loop command to a device whose image left out the loop feature.
 func checkCaps(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string) error {
 	_, _, caps, err := board(ctx, tx, orgID, deviceID)
 	if err != nil {
@@ -246,11 +212,8 @@ func checkCaps(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string) err
 	return needCaps(name, caps)
 }
 
-// LoopInTTL is how long a relayed loop.in lives: a late value is dropped
-// rather than applied.
 const LoopInTTL = 5 * time.Second
 
-// CreateLoopIn queues one relayed loop.in inside tx, with exp LoopInTTL ahead.
 func (s *Service) CreateLoopIn(ctx context.Context, tx pgx.Tx, orgID, deviceID string, args json.RawMessage, createdBy string) (Command, error) {
 	if err := checkCaps(ctx, tx, orgID, deviceID, "loop.in"); err != nil {
 		return Command{}, fmt.Errorf("commands: create loop.in: %w", err)
@@ -263,8 +226,6 @@ func (s *Service) CreateLoopIn(ctx context.Context, tx pgx.Tx, orgID, deviceID s
 	return c, nil
 }
 
-// publish tells the organisation's live sockets that c changed and, for a
-// pin command, that the device's pins changed too.
 func (s *Service) publish(c Command) {
 	s.Live.Publish(c.OrgID, live.Event{Type: live.TypeCommand, DeviceID: c.DeviceID,
 		Data: live.CommandStatus{ID: c.ID, Status: c.Status, Reason: c.Reason}})
@@ -273,11 +234,6 @@ func (s *Service) publish(c Command) {
 	}
 }
 
-// desire records the desired pin state a command asks for, so an offline
-// device converges on reconnect even if the command itself expires. Only
-// pin.mode changes the desired mode; pin.write and pwm.set set the value of a
-// pin already desired in that mode, so a command the device rejects cannot
-// change what hello pushes.
 func desire(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string, a Args) error {
 	switch name {
 	case "pin.write":
@@ -291,10 +247,8 @@ func desire(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string, a Args
 	return nil
 }
 
-// MaxList is how many commands List returns.
 const MaxList = 50
 
-// List returns the device's newest MaxList commands, newest first.
 // ponytail: no paging; add ?before=<id> like the security log if users ask.
 func (s *Service) List(ctx context.Context, orgID, deviceID string) ([]Command, error) {
 	out := []Command{}
@@ -328,7 +282,6 @@ func (s *Service) List(ctx context.Context, orgID, deviceID string) ([]Command, 
 	return out, nil
 }
 
-// Get returns one command of orgID.
 func (s *Service) Get(ctx context.Context, orgID, id string) (Command, error) {
 	var c Command
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {

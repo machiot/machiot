@@ -1,4 +1,3 @@
-// Package loops compiles, stores and deploys device loops. See docs/loop.md, Graph.
 package loops
 
 import (
@@ -11,14 +10,11 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// Graph is the editor's loop: nodes and the wires between them.
 type Graph struct {
 	Nodes []GraphNode `json:"nodes"`
 	Wires []Wire      `json:"wires"`
 }
 
-// GraphNode is one editor node. Type is an opcode name from
-// spec/loop/opcodes.json; Params are its named parameters (docs/loop.md).
 type GraphNode struct {
 	ID     string                     `json:"id"`
 	Type   string                     `json:"type"`
@@ -28,15 +24,12 @@ type GraphNode struct {
 	Y      float64                    `json:"y"`
 }
 
-// Wire connects node From's output to input Port of node To.
 type Wire struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	Port int    `json:"port"`
 }
 
-// Source is where a REMOTE node's value comes from: a pin or an emit node
-// (by graph id) of another device.
 type Source struct {
 	Device string `json:"device"`
 	Pin    *int   `json:"pin,omitempty"`
@@ -63,24 +56,18 @@ func (s *Source) UnmarshalJSON(raw []byte) error {
 	return msg.StrictUnmarshalReject(raw, (*plain)(s))
 }
 
-// ParseGraph decodes the editor's JSON. Keys are case-sensitive, and unknown
-// keys fail.
 func ParseGraph(raw []byte) (Graph, error) {
 	var g Graph
 	err := json.Unmarshal(raw, &g)
 	return g, err
 }
 
-// Error is one compile failure. Node is the graph node id, empty for the
-// whole graph. Reason is the rejection reason a device would give for the graph
-// (protocol §4).
 type Error struct {
 	Node   string `json:"node,omitempty"`
 	Reason string `json:"reason"`
 	Msg    string `json:"msg"`
 }
 
-// Errors is every failure of one compile.
 type Errors []Error
 
 func (es Errors) Error() string {
@@ -94,7 +81,6 @@ func (es Errors) Error() string {
 	return strings.Join(parts, "; ")
 }
 
-// byName is the opcode table by graph node type.
 var byName = func() map[string]loopfmt.OpInfo {
 	m := make(map[string]loopfmt.OpInfo, len(loopfmt.Ops))
 	for _, o := range loopfmt.Ops {
@@ -103,13 +89,11 @@ var byName = func() map[string]loopfmt.OpInfo {
 	return m
 }()
 
-// Input is a pin the loop reads (DIN, AIN, T_EDGE, T_THRESH): loop.force can press it.
 type Input struct {
 	Pin    int32 `json:"pin"`
-	Analog bool  `json:"analog"` // 0..4095; else 0 or 1
+	Analog bool  `json:"analog"`
 }
 
-// InputsOf lists the pins g reads, in node order; a pin read twice is listed once.
 func InputsOf(g Graph) []Input {
 	out := []Input{}
 	for _, gn := range g.Nodes {
@@ -130,8 +114,6 @@ func invalid(node, format string, a ...any) Error {
 	return Error{Node: node, Reason: "invalid", Msg: fmt.Sprintf(format, a...)}
 }
 
-// check validates the graph's shape and returns, per node, the graph index
-// wired to each input (-1 for none).
 func check(g Graph) ([][3]int, Errors) {
 	if len(g.Nodes) == 0 {
 		return nil, Errors{invalid("", "a loop needs at least one node")}

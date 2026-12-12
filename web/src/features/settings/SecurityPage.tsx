@@ -26,7 +26,6 @@ function SecurityLog() {
   const orgId = useOrgId()
   const { data, hasNextPage, fetchNextPage, isFetchingNextPage } = useSuspenseInfiniteQuery(securityQuery(orgId))
   const { data: users } = useSuspenseQuery(usersQuery(orgId))
-  // A deleted user shows as their ID.
   const email = new Map(users.map((u) => [u.id, u.email]))
   const who = (id?: string) => (id ? (email.get(id) ?? id) : '')
   const events = data.pages.flatMap((p) => p.events)
@@ -85,7 +84,6 @@ function SecurityLog() {
   )
 }
 
-/** Subject links rollouts, images and devices to their pages; users show their email. */
 function Subject({ e, text }: { e: SecurityEvent; text: string }) {
   const id = e.subject_id
   if (!id) return null

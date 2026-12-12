@@ -5,8 +5,6 @@
 namespace iot {
 namespace {
 
-// No storage: the loop stays stopped (a Runtime without a store never runs the device loop) and every
-// commit fails, so loop.run and loop.stop ack error storage.
 bool noLoad(void*, uint8_t* out, size_t cap, size_t& len) {
     if (cap < kStopRecordBytes) {
         return false;
@@ -16,7 +14,7 @@ bool noLoad(void*, uint8_t* out, size_t cap, size_t& len) {
 }
 bool noSave(void*, const uint8_t*, size_t) { return false; }
 
-}  // namespace
+}
 
 const LoopStore kNoLoopStore = {nullptr, noLoad, noSave};
 
@@ -36,4 +34,4 @@ bool loopStopped(const LoopStore& s) {
            rec[2] == 1U;
 }
 
-}  // namespace iot
+}

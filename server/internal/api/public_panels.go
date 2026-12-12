@@ -2,9 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +11,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -35,109 +31,15 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// The public routes carry no session: the token in the path picks the panel, and an unlock
-// cookie, scoped to that path, lifts the visitor to the password level.
 const (
 	publicCookie = "machiot_panel"
-	unlockTTL    = 12 * time.Hour
-	maxFails     = 10
-	lockFor      = 15 * time.Minute
 )
 
-// lockout counts failed unlocks per link and IP; the tenth locks the pair out for lockFor.
-// ponytail: in memory, one mutex, swept on each failure; a restart forgets lockouts. Move it to
-// the database if machiotd ever runs as several replicas.
-type lockout struct {
-	mu    sync.Mutex
-	fails map[string]*strike
-}
-
-type strike struct {
-	n     int
-	last  time.Time
-	until time.Time
-}
-
-// wait is how long key must still wait; 0 when it may try.
-func (l *lockout) wait(key string, now time.Time) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if s := l.fails[key]; s != nil && now.Before(s.until) {
-		return s.until.Sub(now)
-	}
-	return 0
-}
-
-func (l *lockout) fail(key string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.strike(key, now)
-}
-
-// take reserves an attempt before the slow hash runs, so parallel guesses cannot all pass the
-// check first. It returns the wait when key is locked out; otherwise it counts the attempt as a
-// failure, which clear undoes on success.
-func (l *lockout) take(key string, now time.Time) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if s := l.fails[key]; s != nil && now.Before(s.until) {
-		return s.until.Sub(now)
-	}
-	l.strike(key, now)
-	return 0
-}
-
-func (l *lockout) strike(key string, now time.Time) {
-	for k, s := range l.fails {
-		if now.Sub(s.last) > lockFor && !now.Before(s.until) {
-			delete(l.fails, k)
-		}
-	}
-	s := l.fails[key]
-	if s == nil {
-		s = &strike{}
-		l.fails[key] = s
-	}
-	s.n++
-	s.last = now
-	if s.n >= maxFails {
-		s.n, s.until = 0, now.Add(lockFor)
-	}
-}
-
-func (l *lockout) clear(key string) {
-	l.mu.Lock()
-	delete(l.fails, key)
-	l.mu.Unlock()
-}
-
-// cookieMAC signs an unlock of one panel at one epoch until exp. The key is the password hash:
-// it survives restarts and needs no new secret, and a new password both changes it and bumps the epoch.
-func cookieMAC(sh panels.Shared, exp int64) string {
-	m := hmac.New(sha256.New, []byte(sh.PwHash))
-	fmt.Fprintf(m, "%s|%d|%d", sh.ID, sh.Epoch, exp)
-	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
-}
-
-// unlocked reports whether r carries a valid, unexpired unlock cookie for sh.
 func unlocked(r *http.Request, sh panels.Shared, now time.Time) bool {
-	if sh.PwHash == "" {
-		return false
-	}
 	c, err := r.Cookie(publicCookie)
-	if err != nil {
-		return false
-	}
-	exp, mac, ok := strings.Cut(c.Value, ".")
-	n, err := strconv.ParseInt(exp, 10, 64)
-	if !ok || err != nil || now.Unix() >= n {
-		return false
-	}
-	return hmac.Equal([]byte(mac), []byte(cookieMAC(sh, n)))
+	return err == nil && panels.Unlocked(sh, c.Value, now)
 }
 
-// shared loads the panel behind {token} and whether the visitor has unlocked it. A missing,
-// regenerated or fully hidden link has answered 404 link_gone when ok is false.
 func shared(w http.ResponseWriter, r *http.Request, d Deps) (sh panels.Shared, open, ok bool) {
 	sh, err := d.Panels.ByToken(r.Context(), chi.URLParam(r, "token"))
 	if errors.Is(err, panels.ErrNotFound) {
@@ -151,7 +53,6 @@ func shared(w http.ResponseWriter, r *http.Request, d Deps) (sh panels.Shared, o
 	return sh, unlocked(r, sh, time.Now()), true
 }
 
-// publicWidgets is the visitor's widgets, with slider and number ranges filled in.
 func publicWidgets(ctx context.Context, d Deps, sh panels.Shared, open bool) ([]panels.PublicWidget, error) {
 	ws := sh.Widgets(open)
 	out := panels.Public(ws)
@@ -168,8 +69,6 @@ func publicWidgets(ctx context.Context, d Deps, sh panels.Shared, open bool) ([]
 	return out, nil
 }
 
-// bounds is a control's value range: 0..1000, narrowed to every param target's range, as the
-// builder's useBounds does. A loop that is gone narrows nothing.
 func bounds(ctx context.Context, d Deps, org string, w panels.Widget) (int64, int64, error) {
 	lo, hi := int64(0), int64(1000)
 	for _, t := range w.Targets {
@@ -212,7 +111,7 @@ func getPublicPanel(d Deps, reads *httpserver.Limiter) http.Handler {
 	})
 }
 
-func unlockPublicPanel(d Deps, locks *lockout, reads *httpserver.Limiter) http.Handler {
+func unlockPublicPanel(d Deps, locks *panels.Lockout, reads *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !reads.Take(httpserver.ClientIP(r.Context()), time.Now()) {
 			reads.Refuse(w)
@@ -235,7 +134,7 @@ func unlockPublicPanel(d Deps, locks *lockout, reads *httpserver.Limiter) http.H
 		token := chi.URLParam(r, "token")
 		key := token + "|" + httpserver.ClientIP(r.Context())
 		now := time.Now()
-		if wait := locks.take(key, now); wait > 0 {
+		if wait := locks.Take(key, now); wait > 0 {
 			mins, unit := int(math.Ceil(wait.Minutes())), "minutes"
 			if mins == 1 {
 				unit = "minute"
@@ -256,18 +155,16 @@ func unlockPublicPanel(d Deps, locks *lockout, reads *httpserver.Limiter) http.H
 			httpserver.WriteError(w, http.StatusUnauthorized, "wrong_password", "Wrong password")
 			return
 		}
-		locks.clear(key)
-		exp := now.Add(unlockTTL).Unix()
+		locks.Clear(key)
 		http.SetCookie(w, &http.Cookie{
-			Name: publicCookie, Value: fmt.Sprintf("%d.%s", exp, cookieMAC(sh, exp)),
-			Path: "/api/v1/public/panels/" + token, MaxAge: int(unlockTTL.Seconds()),
+			Name: publicCookie, Value: panels.UnlockCookie(sh, now),
+			Path: "/api/v1/public/panels/" + token, MaxAge: int(panels.UnlockTTL.Seconds()),
 			HttpOnly: true, Secure: !d.Cfg.Server.DevMode, SameSite: http.SameSiteStrictMode,
 		})
 		w.WriteHeader(http.StatusNoContent)
 	})
 }
 
-// option reads one of w's options, or def when it is unset or of another type.
 func option[T any](w panels.Widget, key string, def T) T {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(w.Options, &m) != nil {
@@ -285,18 +182,13 @@ type actIn struct {
 	Release bool   `json:"release"`
 }
 
-// send is one target's share of an action. duty marks a button's pwm target; sliders and
-// number inputs always send pwm.set and need a PWM pin, as useTargetStatus pinProblem does.
 type send struct {
 	i       int
 	value   int64
 	duty    bool
-	release bool // a momentary button let go: a loop input pin goes back to the hardware
+	release bool
 }
 
-// plan turns one act request into what the widget allows: a switch takes 0 or 1, a button
-// sends its scene (or, when momentary, the opposite on release), a slider or number input
-// takes one value in its range. The error is for the visitor.
 func plan(w panels.Widget, in actIn, lo, hi int64) ([]send, error) {
 	var out []send
 	switch w.Type {
@@ -320,7 +212,7 @@ func plan(w panels.Widget, in actIn, lo, hi int64) ([]send, error) {
 			}
 			v := *t.Value
 			if in.Release {
-				v = 1 // the opposite of the press, as Button.tsx sends it
+				v = 1
 				if t.PWM || *t.Value != 0 {
 					v = 0
 				}
@@ -340,8 +232,6 @@ func plan(w panels.Widget, in actIn, lo, hi int64) ([]send, error) {
 	return out, nil
 }
 
-// perform sends one target's share and returns "" or a message for the visitor. Messages
-// name no device and never pass on an internal error. Controls never change pin modes.
 func perform(ctx context.Context, d Deps, org, by, typ string, t panels.Target, s send) string {
 	if t.Param != "" {
 		if s.value < math.MinInt32 || s.value > math.MaxInt32 {
@@ -399,8 +289,6 @@ func perform(ctx context.Context, d Deps, org, by, typ string, t panels.Target, 
 	return "could not send"
 }
 
-// force presses a pin the device's loop reads (loop.force), as the physical input would.
-// done is false when the loop does not read the pin: perform then writes it as an output.
 func force(ctx context.Context, d Deps, org, by string, t panels.Target, s send) (string, bool) {
 	l, err := d.Loops.Get(ctx, org, t.Device)
 	if errors.Is(err, loops.ErrNotFound) {
@@ -411,7 +299,10 @@ func force(ctx context.Context, d Deps, org, by string, t panels.Target, s send)
 		return "could not send", true
 	}
 	var g loops.Graph
-	_ = json.Unmarshal(l.Graph, &g)
+	if err := json.Unmarshal(l.Graph, &g); err != nil {
+		d.Log.Error("public act: stored loop graph does not parse", "device", l.DeviceID, "err", err)
+		return "could not send", true
+	}
 	if !slices.ContainsFunc(loops.InputsOf(g), func(in loops.Input) bool { return in.Pin == int32(*t.Pin) }) {
 		return "", false
 	}
@@ -428,7 +319,7 @@ func force(ctx context.Context, d Deps, org, by string, t panels.Target, s send)
 	case err == nil:
 		return "", true
 	case errors.Is(err, commands.ErrFeatureAbsent):
-		return "", false // a direct build: the pin is its own
+		return "", false
 	case errors.Is(err, loops.ErrOutOfRange):
 		return "the device does not take this value", true
 	case errors.Is(err, loops.ErrNotFound):
@@ -441,7 +332,6 @@ func force(ctx context.Context, d Deps, org, by string, t panels.Target, s send)
 func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		now := time.Now()
-		// The IP goes first: a refused IP must not spend the link's shared budget.
 		if !perIP.Take(httpserver.ClientIP(r.Context()), now) {
 			perIP.Refuse(w)
 			return
@@ -494,10 +384,8 @@ func actPublicPanel(d Deps, perLink, perIP *httpserver.Limiter) http.Handler {
 	})
 }
 
-// maxLivePerIP caps open public live sockets per client IP.
 const maxLivePerIP = 5
 
-// connCap counts open public sockets per IP.
 // ponytail: in memory per process; several replicas each allow maxLivePerIP.
 type connCap struct {
 	mu sync.Mutex
@@ -525,15 +413,11 @@ func (c *connCap) release(ip string) {
 	}
 }
 
-// liveValue is one ref's current value. V is nil until the device has reported one;
-// presence and loop targets are 1 (online, running) or 0.
 type liveValue struct {
 	V      *float64 `json:"v"`
 	Online bool     `json:"online"`
 }
 
-// publicFrame is one public live message. The first, and one every liveEvery, holds every ref;
-// the rest hold the refs an event changed.
 type publicFrame struct {
 	Values map[string]liveValue `json:"values"`
 }
@@ -543,7 +427,6 @@ type refTarget struct {
 	t   panels.Target
 }
 
-// targetsOf groups the visitor's targets by device; the socket follows exactly these devices.
 func targetsOf(ws []panels.Widget) map[string][]refTarget {
 	m := map[string][]refTarget{}
 	for _, w := range ws {
@@ -563,15 +446,24 @@ func b2f(b bool) float64 {
 	return 0
 }
 
-// deviceValues reads the current value of every target on one device into out.
-// ponytail: telemetry reads the last 15 minutes raw and keeps the last point; add a
-// latest-value query to telemetry if public panels with many sockets show up in profiles.
 func deviceValues(ctx context.Context, d Deps, org, dev string, rts []refTarget, out map[string]liveValue) error {
 	dv, err := d.Devices.Get(ctx, org, dev)
 	if err != nil && !errors.Is(err, devices.ErrNotFound) {
 		return err
 	}
 	online := err == nil && dv.Online
+	var keys []string
+	for _, rt := range rts {
+		if rt.t.Telemetry != "" && !slices.Contains(keys, rt.t.Telemetry) {
+			keys = append(keys, rt.t.Telemetry)
+		}
+	}
+	var latest map[string]float64
+	if len(keys) > 0 {
+		if latest, err = d.Telemetry.Latest(ctx, org, dev, keys, time.Now().Add(-15*time.Minute)); err != nil {
+			return err
+		}
+	}
 	var ps []pins.Pin
 	var lp *loops.Loop
 	for _, rt := range rts {
@@ -607,13 +499,8 @@ func deviceValues(ctx context.Context, d Deps, org, dev string, rts []refTarget,
 				}
 			}
 		case t.Telemetry != "":
-			now := time.Now()
-			series, _, err := d.Telemetry.Query(ctx, org, dev, []string{t.Telemetry}, now.Add(-15*time.Minute), now, 0)
-			if err != nil {
-				return err
-			}
-			if len(series) > 0 && len(series[0].Points) > 0 {
-				v.V = num(series[0].Points[len(series[0].Points)-1].V)
+			if x, ok := latest[t.Telemetry]; ok {
+				v.V = num(x)
 			}
 		}
 		out[rt.ref] = v
@@ -621,7 +508,6 @@ func deviceValues(ctx context.Context, d Deps, org, dev string, rts []refTarget,
 	return nil
 }
 
-// telemetryValues maps one telemetry or stats event onto the refs that read its keys.
 func telemetryValues(rts []refTarget, data any) map[string]liveValue {
 	out := map[string]liveValue{}
 	tm, ok := data.(live.Telemetry)
@@ -642,8 +528,6 @@ func writeFrame(ctx context.Context, c *websocket.Conn, vals map[string]liveValu
 	return wsjson.Write(ctx, c, publicFrame{Values: vals})
 }
 
-// livePublicPanel streams the visitor's refs only. A change to the panel, its sharing or the
-// visitor's cookie closes the socket with 1008; the page then refetches the panel and reconnects.
 func livePublicPanel(d Deps, reads *httpserver.Limiter, conns *connCap) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := httpserver.ClientIP(r.Context())
@@ -664,14 +548,13 @@ func livePublicPanel(d Deps, reads *httpserver.Limiter, conns *connCap) http.Han
 		byDev := targetsOf(ws)
 		events, stop := d.Hub.Follow(sh.OrgID, slices.Collect(maps.Keys(byDev))...)
 		defer stop()
-		c, err := websocket.Accept(w, r, nil) // same-origin only, like /api/v1/live
+		c, err := websocket.Accept(w, r, nil)
 		if err != nil {
 			return
 		}
 		defer c.CloseNow()
 		ctx := c.CloseRead(r.Context())
 		token := chi.URLParam(r, "token")
-		// still re-reads the link: same epoch, same served levels, same unlock state, same widgets.
 		still := func() bool {
 			now, err := d.Panels.ByToken(ctx, token)
 			return err == nil && now.Epoch == sh.Epoch && now.Display == sh.Display && now.Controls == sh.Controls &&
@@ -732,7 +615,6 @@ func livePublicPanel(d Deps, reads *httpserver.Limiter, conns *connCap) http.Han
 					c.Close(websocket.StatusPolicyViolation, "link changed")
 					return
 				}
-				// A full frame each tick catches anything an event missed, such as a dropped event.
 				if !snapshot() {
 					return
 				}
@@ -745,8 +627,6 @@ var chartRanges = map[string]time.Duration{
 	"15m": 15 * time.Minute, "1h": time.Hour, "6h": 6 * time.Hour, "24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour,
 }
 
-// seriesPublicPanel serves one allowed chart over its own range option (default 1h), raw up to
-// 15 minutes and about 240 buckets beyond, like the web app's stepFor.
 func seriesPublicPanel(d Deps, reads *httpserver.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !reads.Take(httpserver.ClientIP(r.Context()), time.Now()) {

@@ -37,7 +37,6 @@ function Users() {
     mutationFn: ({ id, role }: { id: string; role: Role }) => setUserRole(id, role),
     onSettled: (_u, _e, v) => {
       void refresh()
-      // A transfer makes the caller an admin.
       if (v.role === 'owner') void qc.invalidateQueries({ queryKey: meKey })
     },
   })
@@ -51,7 +50,6 @@ function Users() {
   const drop = async (u: User) => {
     if (await confirm.ask({ title: `Delete ${u.email}?`, description: 'Their sessions and API tokens end.', action: 'Delete', destructive: true })) remove.mutate(u.id)
   }
-  // Only the owner can transfer ownership (4c3); the server checks every rule again.
   const options: Role[] = me.user.role === 'owner' ? [...roles, 'owner'] : roles
   const error = change.error ?? remove.error
 
@@ -80,7 +78,6 @@ function Users() {
           </TableHeader>
           <TableBody>
             {users.map((u) => {
-              // Nobody acts on themselves, and the owner changes only by transfer.
               const fixed = u.id === me.user.id || u.role === 'owner'
               return (
                 <TableRow key={u.id}>

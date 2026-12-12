@@ -29,11 +29,10 @@ func TestLoginEvents(t *testing.T) {
 	if _, _, err := s.Login(ctx, "ev@example.com", pw, ""); err != nil {
 		t.Fatal(err)
 	}
-	evs, err := s.Events.List(ctx, org, "", 3) // the two login events, then user_added
+	evs, err := s.Events.List(ctx, org, "", 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Newest first; the unknown email left no row (it has no organisation).
 	if len(evs) != 3 || evs[0].Kind != audit.LoginSucceeded || evs[1].Kind != audit.LoginFailed || evs[2].Kind != audit.UserAdded {
 		t.Fatalf("events: %+v", evs)
 	}
@@ -42,7 +41,6 @@ func TestLoginEvents(t *testing.T) {
 	}
 }
 
-// A page that is exactly full has no next: next only means more rows exist.
 func TestEventsNextOnlyWhenMore(t *testing.T) {
 	ctx := context.Background()
 	s, org := testService(t)

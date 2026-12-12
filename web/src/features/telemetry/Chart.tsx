@@ -30,7 +30,6 @@ export function RangeSelect({ value, onChange }: { value: number; onChange: (ran
   )
 }
 
-/** Chart draws the given keys of one device over the last `range` seconds. */
 export function Chart({ deviceId, keys, range, label }: { deviceId: string; keys: string[]; range: number; label: string }) {
   const { data, error } = useQuery(seriesQuery(useOrgId(), deviceId, keys, range))
   if (error)

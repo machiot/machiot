@@ -13,10 +13,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Attached is a device on the I²C bus. Inited is true once
-// the display acked its power-on sequence since the device last said hello.
-// StreamMS is the stream period, nil when the chip does not stream; Range is
-// the ADS1115 PGA code.
 type Attached struct {
 	Addr      int
 	Driver    string
@@ -27,9 +23,7 @@ type Attached struct {
 }
 
 var (
-	// ErrAddrTaken means a device is already attached at that address.
-	ErrAddrTaken = errors.New("I2C address taken")
-	// ErrAttachInvalid means an address outside 8-119 or an unknown driver.
+	ErrAddrTaken     = errors.New("I2C address taken")
 	ErrAttachInvalid = errors.New("invalid I2C device")
 )
 
@@ -41,7 +35,6 @@ func scanAttached(row pgx.Row) (Attached, error) {
 	return a, err
 }
 
-// Attach records driver at addr on an active device of orgID.
 func (s *Service) Attach(ctx context.Context, orgID, deviceID string, addr int, driver string) (Attached, error) {
 	if addr < 8 || addr > 119 {
 		return Attached{}, fmt.Errorf("pins: attach: %w: address %d is outside 8-119", ErrAttachInvalid, addr)
@@ -79,8 +72,6 @@ func (s *Service) Attach(ctx context.Context, orgID, deviceID string, addr int, 
 	return a, nil
 }
 
-// Detach removes the device at addr. The display keeps what it shows; a
-// stream ends, so its job leaves desired state.
 func (s *Service) Detach(ctx context.Context, orgID, deviceID string, addr int) error {
 	var driver string
 	var streamed *int
@@ -105,7 +96,6 @@ func (s *Service) Detach(ctx context.Context, orgID, deviceID string, addr int) 
 	return nil
 }
 
-// ListAttached returns the device's attached devices in address order.
 func (s *Service) ListAttached(ctx context.Context, orgID, deviceID string) ([]Attached, error) {
 	out := []Attached{}
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -130,7 +120,6 @@ func (s *Service) ListAttached(ctx context.Context, orgID, deviceID string) ([]A
 	return out, nil
 }
 
-// AttachedAt returns the device attached at addr, or ErrNotFound.
 func (s *Service) AttachedAt(ctx context.Context, orgID, deviceID string, addr int) (Attached, error) {
 	var a Attached
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -148,16 +137,12 @@ func (s *Service) AttachedAt(ctx context.Context, orgID, deviceID string, addr i
 	return a, nil
 }
 
-// SetInited marks the display at addr inited if it has driver, inside tx. Nothing attached
-// there is not an error: the init write may go to any address.
 func SetInited(ctx context.Context, tx pgx.Tx, orgID, deviceID string, addr int, driver string) error {
 	_, err := tx.Exec(ctx, `UPDATE device_i2c_devices SET inited = true
 		WHERE org_id = $1 AND device_id = $2 AND addr = $3 AND driver = $4`, orgID, deviceID, addr, driver)
 	return err
 }
 
-// ResetInited clears inited for every device attached to deviceID, so the
-// next text sends the power-on sequence again.
 func (s *Service) ResetInited(ctx context.Context, orgID, deviceID string) error {
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE device_i2c_devices SET inited = false

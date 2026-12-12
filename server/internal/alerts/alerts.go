@@ -1,5 +1,3 @@
-// Package alerts raises, lists and acknowledges device alerts computed from
-// task-manager stats (docs/firmware/task-manager.md, "Alerts").
 package alerts
 
 import (
@@ -21,31 +19,25 @@ import (
 	"github.com/machiot/machiot/server/internal/telemetry"
 )
 
-// Kind is what an alert is about.
 type Kind string
 
 const (
-	KindTaskOverrun Kind = "task_overrun" // subject: the task name
+	KindTaskOverrun Kind = "task_overrun"
 	KindLowMemory   Kind = "low_memory"
 	KindWatchdog    Kind = "watchdog"
 	KindAssertion   Kind = "assertion"
-	KindLoopFault   Kind = "loop_fault"   // subject: "budget" or "assert"
-	KindLoopInvalid Kind = "loop_invalid" // the stored loop did not load
-	KindI2CRead     Kind = "i2c_read"     // subject: the chip address, such as 0x48
+	KindLoopFault   Kind = "loop_fault"
+	KindLoopInvalid Kind = "loop_invalid"
+	KindI2CRead     Kind = "i2c_read"
 )
 
-// OverrunThreshold is taskman.overrun_alert's default.
-//
 // ponytail: the server does not know a device's configured value until
-// desired configuration is stored (in the device_config table); read it from there when that lands.
 const OverrunThreshold = 5
 
-// MaxPage is the largest number of alerts List returns.
 const MaxPage = 100
 
 var ErrNotFound = errors.New("alerts: not found")
 
-// Alert is one raised condition of a device.
 type Alert struct {
 	ID        string     `json:"id"`
 	DeviceID  string     `json:"device_id"`
@@ -58,7 +50,6 @@ type Alert struct {
 	AckedBy   string     `json:"acked_by,omitempty"`
 }
 
-// Service raises, lists and acknowledges alerts. A nil *Service raises nothing.
 type Service struct {
 	Events *live.Hub
 	pool   *pgxpool.Pool
@@ -81,15 +72,11 @@ func scan(r pgx.Row) (Alert, error) {
 	return a, err
 }
 
-// Check raises the alerts st calls for, at most one open alert per device,
-// kind and subject. Call it before the stats are stored. Nil-safe.
 func (s *Service) Check(ctx context.Context, d devices.Device, st msg.Stats) error {
 	if s == nil {
 		return nil
 	}
 	var found []Alert
-	// Only the first MaxStatsTasks tasks with a storable name count, so a
-	// device cannot raise unbounded alerts or put arbitrary text in Subject.
 	for _, t := range st.Tasks[:min(len(st.Tasks), telemetry.MaxStatsTasks)] {
 		if t.N == "" || !telemetry.ValidKey("sys.task."+t.N+".ovr") {
 			continue
@@ -121,12 +108,12 @@ func (s *Service) Check(ctx context.Context, d devices.Device, st msg.Stats) err
 				err := tx.QueryRow(ctx, `SELECT value FROM telemetry WHERE org_id = $1 AND device_id = $2 AND key = $3
 					ORDER BY ts DESC LIMIT 1`, d.OrgID, d.ID, c.key).Scan(&prev)
 				if errors.Is(err, pgx.ErrNoRows) {
-					continue // first report: nothing to compare with
+					continue
 				}
 				if err != nil {
 					return err
 				}
-				if float64(c.v) > prev { // a reboot resets the counter; that is not an increase
+				if float64(c.v) > prev {
 					found = append(found, Alert{Kind: c.kind, Value: float64(c.v),
 						Message: fmt.Sprintf("%s rose from %.0f to %d", c.what, prev, c.v)})
 				}
@@ -154,8 +141,6 @@ func (s *Service) Check(ctx context.Context, d devices.Device, st msg.Stats) err
 	return nil
 }
 
-// insert stores a as open, unless one of its device, kind and subject is
-// already open; ok is false then.
 func insert(ctx context.Context, tx pgx.Tx, orgID string, a *Alert) (ok bool, err error) {
 	a.ID = ulid.Make().String()
 	err = tx.QueryRow(ctx, `INSERT INTO alerts (id, org_id, device_id, kind, subject, value, message)
@@ -168,8 +153,6 @@ func insert(ctx context.Context, tx pgx.Tx, orgID string, a *Alert) (ok bool, er
 	return err == nil, err
 }
 
-// Raise stores one alert a device reported directly (a loop fault) and
-// publishes it. An open alert of the same device, kind and subject wins.
 func (s *Service) Raise(ctx context.Context, orgID string, a Alert) error {
 	if s == nil {
 		return nil
@@ -190,8 +173,6 @@ func (s *Service) Raise(ctx context.Context, orgID string, a Alert) error {
 	return nil
 }
 
-// List returns orgID's alerts, newest first, optionally of one device, only
-// open ones, and before the ID given. limit is capped at MaxPage.
 func (s *Service) List(ctx context.Context, orgID, deviceID string, openOnly bool, before string, limit int) ([]Alert, error) {
 	if limit < 1 || limit > MaxPage {
 		limit = MaxPage
@@ -216,14 +197,10 @@ func (s *Service) List(ctx context.Context, orgID, deviceID string, openOnly boo
 	return out, nil
 }
 
-// Ack acknowledges alert id of orgID. The first acknowledgement wins; repeating
-// it changes nothing.
 func (s *Service) Ack(ctx context.Context, orgID, id, userID string) (Alert, error) {
 	var a Alert
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		var err error
-		// The SET list reads the old acked_at in both expressions, because
-		// Postgres evaluates every SET expression against the row before the update.
 		a, err = scan(tx.QueryRow(ctx, `UPDATE alerts
 			SET acked_by = CASE WHEN acked_at IS NULL THEN $3 ELSE acked_by END, acked_at = coalesce(acked_at, now())
 			WHERE org_id = $1 AND id = $2 RETURNING `+cols, orgID, id, userID))

@@ -17,7 +17,6 @@ import { specs } from './widgets/registry'
 type Level = PanelSharing['display']
 const levels: [Level, string][] = [['everyone', 'Everyone'], ['password', 'Password'], ['hidden', 'Hidden']]
 
-/** operated lists every target a visitor could operate, as "dev_a pin 4, dev_b PWM 5". */
 export function operated(widgets: PanelWidget[], name: (id: string) => string): string {
   const all = widgets
     .filter((w) => specs[w.type]?.kind === 'control')
@@ -25,7 +24,6 @@ export function operated(widgets: PanelWidget[], name: (id: string) => string): 
   return [...new Set(all)].join(', ')
 }
 
-/** SharingSettings is the panel's public link (admin+). Changes apply at once, not on Save, to the saved panel. */
 export function SharingSettings({ id }: { id: string }) {
   const orgId = useOrgId()
   const qc = useQueryClient()
@@ -46,8 +44,8 @@ export function SharingSettings({ id }: { id: string }) {
     try {
       setError(undefined)
       qc.setQueryData(sharingKey(orgId, id), await f())
-      void qc.invalidateQueries({ queryKey: panelsKey(orgId), exact: true }) // sidebar badges
-      void qc.invalidateQueries({ queryKey: panelKey(orgId, id), exact: true }) // header badges
+      void qc.invalidateQueries({ queryKey: panelsKey(orgId), exact: true })
+      void qc.invalidateQueries({ queryKey: panelKey(orgId, id), exact: true })
       return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not change sharing')
@@ -57,7 +55,6 @@ export function SharingSettings({ id }: { id: string }) {
     }
   }
 
-  // clamp keeps a stored level the server cap has since lowered from being re-sent (and rejected).
   const clamp = (k: 'display' | 'controls'): Level => (s.cap === 'off' || (k === 'controls' && s.cap === 'view') ? 'hidden' : s[k])
 
   async function save(next: Partial<SharingBody>): Promise<boolean> {

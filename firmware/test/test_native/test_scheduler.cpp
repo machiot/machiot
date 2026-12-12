@@ -9,7 +9,6 @@ namespace {
 
 using iot::Result;
 
-// Records the order tasks ran in: 'a' or 'b'.
 struct Log {
     char order[16];
     uint8_t n;
@@ -23,7 +22,6 @@ void taskB(void* c, uint32_t) {
     if (l.n < sizeof l.order) l.order[l.n++] = 'b';
 }
 
-// A fake micros() clock that each Job advances by its cost when it runs.
 struct Clock {
     uint32_t us;
 };
@@ -44,11 +42,11 @@ void testAddTaskRules() {
     Log l{};
     TEST_ASSERT_TRUE(s.addTask("", 0, 100, taskA, &l) == Result::Invalid);
     TEST_ASSERT_TRUE(s.addTask("a_name_that_is_far_too_long", 0, 100, taskA, &l) == Result::Invalid);
-    TEST_ASSERT_TRUE(s.addTask("sample_inputs", 4, 500, taskA, &l) == Result::Invalid);  // profile: 5-1000 ms
+    TEST_ASSERT_TRUE(s.addTask("sample_inputs", 4, 500, taskA, &l) == Result::Invalid);
     TEST_ASSERT_TRUE(s.addTask("sample_inputs", 1001, 500, taskA, &l) == Result::Invalid);
     TEST_ASSERT_TRUE(s.addTask("sample_inputs", 10, 500, taskA, &l) == Result::Ok);
-    TEST_ASSERT_TRUE(s.addTask("sample_inputs", 10, 500, taskB, &l) == Result::Invalid);  // duplicate
-    TEST_ASSERT_TRUE(s.addTask("blink", 1, 100, taskB, &l) == Result::Ok);  // not in the profile: fixed period
+    TEST_ASSERT_TRUE(s.addTask("sample_inputs", 10, 500, taskB, &l) == Result::Invalid);
+    TEST_ASSERT_TRUE(s.addTask("blink", 1, 100, taskB, &l) == Result::Ok);
     TEST_ASSERT_TRUE(s.addTask("nofn", 0, 100, nullptr, &l) == Result::Invalid);
     TEST_ASSERT_EQUAL_UINT32(1, testsupport::takeAsserts());
     s.freeze();
@@ -69,11 +67,11 @@ void testTickRunsDueTasksInOrder() {
     Log l{};
     TEST_ASSERT_TRUE(s.addTask("sample_inputs", 10, 500, taskA, &l) == Result::Ok);
     TEST_ASSERT_TRUE(s.addTask("transport", 0, 1000, taskB, &l) == Result::Ok);
-    TEST_ASSERT_EQUAL_UINT8(0, s.tick(1000));  // not frozen yet
+    TEST_ASSERT_EQUAL_UINT8(0, s.tick(1000));
     TEST_ASSERT_EQUAL_UINT32(1, testsupport::takeAsserts());
     s.freeze();
-    TEST_ASSERT_EQUAL_UINT8(2, s.tick(1000));  // the first tick runs every task
-    TEST_ASSERT_EQUAL_UINT8(1, s.tick(1009));  // only the every-tick task
+    TEST_ASSERT_EQUAL_UINT8(2, s.tick(1000));
+    TEST_ASSERT_EQUAL_UINT8(1, s.tick(1009));
     TEST_ASSERT_EQUAL_UINT8(2, s.tick(1010));
     TEST_ASSERT_EQUAL_UINT8(5, l.n);
     TEST_ASSERT_EQUAL_CHAR_ARRAY("abbab", l.order, 5);
@@ -85,9 +83,9 @@ void testTickSurvivesRollover() {
     TEST_ASSERT_TRUE(s.addTask("sample_inputs", 10, 500, taskA, &l) == Result::Ok);
     s.freeze();
     TEST_ASSERT_EQUAL_UINT8(1, s.tick(0xFFFFFFFAU));
-    TEST_ASSERT_EQUAL_UINT8(0, s.tick(0xFFFFFFFFU));  // 5 ms later
-    TEST_ASSERT_EQUAL_UINT8(0, s.tick(3));            // 9 ms later, across the wrap
-    TEST_ASSERT_EQUAL_UINT8(1, s.tick(4));            // 10 ms later
+    TEST_ASSERT_EQUAL_UINT8(0, s.tick(0xFFFFFFFFU));
+    TEST_ASSERT_EQUAL_UINT8(0, s.tick(3));
+    TEST_ASSERT_EQUAL_UINT8(1, s.tick(4));
 }
 
 void testSetPeriod() {
@@ -98,10 +96,10 @@ void testSetPeriod() {
     uint32_t per = 0;
     TEST_ASSERT_TRUE(s.period("sample_inputs", per));
     TEST_ASSERT_EQUAL_UINT32(10, per);
-    TEST_ASSERT_TRUE(s.setPeriod("sample_inputs.period", 13, 50));  // a name inside a config key
+    TEST_ASSERT_TRUE(s.setPeriod("sample_inputs.period", 13, 50));
     TEST_ASSERT_TRUE(s.period("sample_inputs", per));
     TEST_ASSERT_EQUAL_UINT32(50, per);
-    TEST_ASSERT_FALSE(s.setPeriod("telemetry", 9, 60000));  // in the profile, not registered
+    TEST_ASSERT_FALSE(s.setPeriod("telemetry", 9, 60000));
     TEST_ASSERT_FALSE(s.period("telemetry", per));
     TEST_ASSERT_EQUAL_UINT8(1, s.tick(0));
     TEST_ASSERT_EQUAL_UINT8(0, s.tick(49));
@@ -109,20 +107,20 @@ void testSetPeriod() {
 }
 
 void testMeasuresRunsAndOverruns() {
-    constexpr uint32_t kBase = 0xFFFFF000U;  // micros() wraps during the test
+    constexpr uint32_t kBase = 0xFFFFF000U;
     iot::Scheduler s(esp32());
     Clock clk{kBase};
     Job fast{&clk, 200};
     Job slow{&clk, 2000};
     s.setClock(&clockNow, &clk, 30000);
     TEST_ASSERT_TRUE(s.addTask("sample_inputs", 10, 500, work, &fast) == Result::Ok);
-    TEST_ASSERT_TRUE(s.addTask("transport", 0, 0, work, &slow) == Result::Ok);  // budget 0: exempt
+    TEST_ASSERT_TRUE(s.addTask("transport", 0, 0, work, &slow) == Result::Ok);
     s.freeze();
     TEST_ASSERT_EQUAL_UINT8(2, s.size());
 
     TEST_ASSERT_EQUAL_UINT8(2, s.tick(0));
-    fast.cost = 700;          // over the 500 us budget
-    clk.us = kBase + 12000;   // 2 ms late for the 10 ms period
+    fast.cost = 700;
+    clk.us = kBase + 12000;
     TEST_ASSERT_EQUAL_UINT8(2, s.tick(12));
 
     const iot::TaskReport a = s.report(0);
@@ -135,18 +133,18 @@ void testMeasuresRunsAndOverruns() {
     TEST_ASSERT_EQUAL_UINT32(10, a.periodMs);
     const iot::TaskReport b = s.report(1);
     TEST_ASSERT_EQUAL_UINT32(2000, b.maxUs);
-    TEST_ASSERT_EQUAL_UINT32(0, b.overruns);  // 2000 us, but no budget
+    TEST_ASSERT_EQUAL_UINT32(0, b.overruns);
     TEST_ASSERT_EQUAL_UINT32(0, b.jitterUs);
 
     const iot::LoopReport l = s.loopReport(clk.us);
-    TEST_ASSERT_EQUAL_UINT32(12000, l.minUs);  // one pass: tick(0) to tick(12)
+    TEST_ASSERT_EQUAL_UINT32(12000, l.minUs);
     TEST_ASSERT_EQUAL_UINT32(12000, l.avgUs);
     TEST_ASSERT_EQUAL_UINT32(12000, l.maxUs);
-    TEST_ASSERT_EQUAL_UINT8(33, l.cpu);  // 4900 us of tasks in 14700 us
+    TEST_ASSERT_EQUAL_UINT8(33, l.cpu);
 
     s.resetWindow(clk.us);
     const iot::TaskReport z = s.report(0);
-    TEST_ASSERT_TRUE(z.runs == 2U);  // since boot
+    TEST_ASSERT_TRUE(z.runs == 2U);
     TEST_ASSERT_EQUAL_UINT32(0, z.avgUs);
     TEST_ASSERT_EQUAL_UINT32(0, z.maxUs);
     TEST_ASSERT_EQUAL_UINT32(0, z.overruns);
@@ -160,21 +158,21 @@ void testWatchdogNearMiss() {
     iot::Scheduler s(esp32());
     Clock clk{0};
     Job j{&clk, 10};
-    s.setClock(&clockNow, &clk, 30);  // 80% of 30 ms = 24000 us
+    s.setClock(&clockNow, &clk, 30);
     TEST_ASSERT_TRUE(s.addTask("blink", 0, 100, work, &j) == Result::Ok);
     s.freeze();
     s.tick(0);
-    clk.us = 24000;  // a 24000 us pass is not over 80%
+    clk.us = 24000;
     s.tick(24);
     TEST_ASSERT_EQUAL_UINT32(0, s.nearMisses());
     clk.us = 50000;
     s.tick(50);
     TEST_ASSERT_EQUAL_UINT32(1, s.nearMisses());
     s.resetWindow(clk.us);
-    TEST_ASSERT_EQUAL_UINT32(1, s.nearMisses());  // since boot, not per window
+    TEST_ASSERT_EQUAL_UINT32(1, s.nearMisses());
 }
 
-}  // namespace
+}
 
 void runSchedulerTests() {
     RUN_TEST(testAddTaskRules);

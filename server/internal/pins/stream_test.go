@@ -93,15 +93,12 @@ func TestSetStream(t *testing.T) {
 	if d.I2C == nil || !reflect.DeepEqual(d.I2C.Jobs, want) {
 		t.Fatalf("desired i2c = %+v, want jobs %+v", d.I2C, want)
 	}
-	// Σ 1000000/every: 72 at 500 ms is 2000, 73 at 100 ms adds 10000; the
-	// limit is 10000 (protocol §3.2).
 	if _, err := s.SetStream(ctx, org, dev, maxXfer, 73, ptr(100), true, ptr(1)); !errors.Is(err, pins.ErrJobLimit) {
 		t.Fatalf("stream over the rate limit: %v, want ErrJobLimit", err)
 	}
 	if a, _ := s.AttachedAt(ctx, org, dev, 73); a.StreamMS != nil {
 		t.Fatalf("73 after the refused change = %+v, want not streaming", a)
 	}
-	// A range change on a chip that does not stream re-sends nothing.
 	if _, err := s.SetStream(ctx, org, dev, maxXfer, 73, nil, true, ptr(3)); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +134,7 @@ func TestSetStream(t *testing.T) {
 			details = append(details, e.Detail)
 		}
 	}
-	wantDetails := []string{ // newest first
+	wantDetails := []string{
 		"ads1115 at 73: every 1000 ms, range 3",
 		"ads1115 at 73: off, range 3",
 		"ads1115 at 72: every 500 ms, range 2",
@@ -147,8 +144,6 @@ func TestSetStream(t *testing.T) {
 	}
 }
 
-// A PATCH that leaves a field out keeps what is stored now, not what the
-// handler read before the row lock: a stale range must not undo a newer one.
 func TestSetStreamKeepsOmittedFields(t *testing.T) {
 	s, _, org, dev := setup(t)
 	p, err := profiles.Load("esp32-devkit")
@@ -161,7 +156,6 @@ func TestSetStreamKeepsOmittedFields(t *testing.T) {
 	if _, err := s.PutBus(ctx, org, dev, p, msg.I2CBus{SDA: 21, SCL: 22, HZ: 400000}); err != nil {
 		t.Fatal(err)
 	}
-	// PATCH {range: 2}, then PATCH {stream_ms: 250} that read the row before it.
 	if _, err := s.SetStream(ctx, org, dev, p.I2C.MaxXfer, 72, nil, false, ptr(2)); err != nil {
 		t.Fatal(err)
 	}

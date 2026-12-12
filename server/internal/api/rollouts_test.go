@@ -17,7 +17,7 @@ func TestRolloutRoutes(t *testing.T) {
 	if st != 201 {
 		t.Fatalf("upload: %d %v", st, fw)
 	}
-	a, b := f.device(t, "a"), f.device(t, "b") // offline, so their jobs stay queued
+	a, b := f.device(t, "a"), f.device(t, "b")
 	body := fmt.Sprintf(`{"firmware_id":%q,"devices":[%q,%q]}`, fw["id"], a, b)
 
 	if r := do(t, f.srv, "POST", "/api/v1/rollouts", viewer, body); r.status != 403 {

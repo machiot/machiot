@@ -42,7 +42,7 @@ void testArraySplitter() {
     std::string got;
     const std::string body = R"( [ {"t":"ack","p":{"s":"}{[\"x"}} , {"t":"cmd","p":{"a":[1,{"b":2}]}} ] )";
     s.reset();
-    for (char c : body) {  // one byte at a time: every chunk boundary
+    for (char c : body) {
         s.feed(&c, 1, inbox);
     }
     drain(inbox, got);
@@ -59,14 +59,14 @@ void testArraySplitter() {
     got.clear();
     s.reset();
     s.feed("[{\"t\":", 6, inbox);
-    s.reset();  // a failed request leaves half an object; the next one starts clean
+    s.reset();
     s.feed("[{\"t\":\"a\"}]", 11, inbox);
     drain(inbox, got);
     TEST_ASSERT_EQUAL_STRING(R"({"t":"a"}|)", got.c_str());
     TEST_ASSERT_EQUAL_UINT32(1, s.dropped());
 }
 
-}  // namespace
+}
 
 void runHttpTests() {
     RUN_TEST(testEndpointUrl);

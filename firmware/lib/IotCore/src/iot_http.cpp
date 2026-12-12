@@ -18,7 +18,7 @@ Result endpointUrl(const char* base, const char* suffix, char (&out)[kMaxUrl + 1
     if (n > 0 && n <= kMaxUrl && base[n - 1] == '/') {
         --n;
     }
-    if (n + s > kMaxUrl) {  // also catches a base longer than kMaxUrl
+    if (n + s > kMaxUrl) {
         return Result::Invalid;
     }
     memcpy(out, base, n);
@@ -56,15 +56,13 @@ void ArraySplitter::emit(Inbox& inbox) {
     if (overflow_) {
         ++dropped_;
     } else {
-        (void)inbox.push(buf_, len_);  // a full inbox counts its own drop
+        (void)inbox.push(buf_, len_);
     }
     len_ = 0;
     overflow_ = false;
 }
 
 // ponytail: a top-level element that is not an object (a string holding '{') would confuse the
-// splitter. The server only sends envelope objects, and the parser rejects what comes out.
-// Track strings at depth 1 if another server ever sends mixed arrays.
 void ArraySplitter::feed(const char* data, size_t len, Inbox& inbox) {
     IOT_ASSERT(data != nullptr || len == 0);
     for (size_t i = 0; i < len; ++i) {
@@ -78,7 +76,7 @@ void ArraySplitter::feed(const char* data, size_t len, Inbox& inbox) {
             } else if (depth_ == 1 && c == ']') {
                 depth_ = 0;
             }
-            continue;  // commas, whitespace and anything else between objects
+            continue;
         }
         append(c);
         if (inString_) {
@@ -103,4 +101,4 @@ void ArraySplitter::feed(const char* data, size_t len, Inbox& inbox) {
     IOT_ASSERT(depth_ < 2 || len_ > 0);
 }
 
-}  // namespace iot
+}

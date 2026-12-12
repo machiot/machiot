@@ -15,21 +15,14 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// ResyncChannel is the Postgres notification channel for a desired change
-// that no command carries: the I²C bus. The payload is the device ID. The
-// gateway closes that device's session, so the hello reply of its next
-// connection carries the new desired state (protocol §3.2, §6.1).
 const ResyncChannel = "device_resync"
 
-// ErrBusInvalid means a bus setting the board cannot run, or one that would
-// take a pin that has a desired mode.
 var ErrBusInvalid = errors.New("invalid I2C bus")
 
 func badBus(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrBusInvalid, fmt.Sprintf(format, a...))
 }
 
-// checkBus checks want against the board profile p.
 func checkBus(p profiles.Profile, want msg.I2CBus) error {
 	if !p.HasCap("i2c") || p.I2C == nil {
 		return badBus("board %s has no I2C bus", p.ID)
@@ -40,14 +33,11 @@ func checkBus(p profiles.Profile, want msg.I2CBus) error {
 	return nil
 }
 
-// PutBus turns the device's bus on at want, on board p. Neither pin may have
-// a desired mode other than input; a desired input (what the pin is anyway)
-// is cleared, so the server never sends a pin entry on a bus pin.
 func (s *Service) PutBus(ctx context.Context, orgID, deviceID string, p profiles.Profile, want msg.I2CBus) (Bus, error) {
 	if err := checkBus(p, want); err != nil {
 		return Bus{}, fmt.Errorf("pins: put bus: %w", err)
 	}
-	want.Err = "" // reported by the device, never desired
+	want.Err = ""
 	b, err := s.changeBus(ctx, orgID, deviceID, &want)
 	if err != nil {
 		return Bus{}, fmt.Errorf("pins: put bus: %w", err)
@@ -57,8 +47,6 @@ func (s *Service) PutBus(ctx context.Context, orgID, deviceID string, p profiles
 	return b, nil
 }
 
-// DeleteBus turns the device's bus off. The reported bus stays until the
-// device's next state, so the result is pending until then.
 func (s *Service) DeleteBus(ctx context.Context, orgID, deviceID string) (Bus, error) {
 	b, err := s.changeBus(ctx, orgID, deviceID, nil)
 	if err != nil {
@@ -68,12 +56,9 @@ func (s *Service) DeleteBus(ctx context.Context, orgID, deviceID string) (Bus, e
 	return b, nil
 }
 
-// changeBus stores want (nil: off) after the pin check, asks the gateway to
-// resync the device, and tells live sockets the pins changed.
 func (s *Service) changeBus(ctx context.Context, orgID, deviceID string, want *msg.I2CBus) (Bus, error) {
 	var b Bus
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
-		// The device row serialises this with a loop Save, which checks the bus and the bus pins.
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM devices WHERE id = $1 FOR UPDATE`, deviceID); err != nil {
 			return err
 		}
@@ -105,7 +90,7 @@ func (s *Service) changeBus(ctx context.Context, orgID, deviceID string, want *m
 				return err
 			}
 		}
-		if want == nil { // the bus off ends every stream
+		if want == nil {
 			var i2c bool
 			err := tx.QueryRow(ctx, `SELECT i2c FROM loops WHERE device_id = $1`, deviceID).Scan(&i2c)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -136,7 +121,6 @@ func (s *Service) changeBus(ctx context.Context, orgID, deviceID string, want *m
 	return b, nil
 }
 
-// OnBus maps each pin node (by slot) that uses pin b.SDA or b.SCL to that pin.
 func OnBus(nodes []loopfmt.Node, b msg.I2CBus) map[int]int {
 	out := map[int]int{}
 	for i, nd := range nodes {

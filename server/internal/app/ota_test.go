@@ -31,10 +31,7 @@ func until(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// TestOTAEndToEnd rolls 1.1.0 out to two simulated devices; the second one
-// reverts.
 func TestOTAEndToEnd(t *testing.T) {
-	// ota.start's URL comes from server.public_url, so listen first.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -58,8 +55,6 @@ func TestOTAEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The upload route is tested in 6c; store the image directly, in the
-	// directory the server reads.
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)

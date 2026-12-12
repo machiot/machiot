@@ -15,9 +15,9 @@ func TestLocal(t *testing.T) {
 	}{
 		{"127.0.0.1:8444", "localhost:8444", true},
 		{"127.0.0.1:8444", "127.0.0.1:8444", true},
-		{"127.0.0.1:8443", "localhost:8443", false},     // the device listener
-		{"192.168.1.5:8444", "192.168.1.5:8444", false}, // LAN
-		{"127.0.0.1:8444", "evil.example:8444", false},  // DNS rebinding
+		{"127.0.0.1:8443", "localhost:8443", false},
+		{"192.168.1.5:8444", "192.168.1.5:8444", false},
+		{"127.0.0.1:8444", "evil.example:8444", false},
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.Host = c.host

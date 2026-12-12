@@ -11,7 +11,7 @@ func TestBusRoutes(t *testing.T) {
 	f := testAPI(t)
 	viewer := f.token(t, users.Viewer, users.ScopeDevicesRead)
 	operator := f.token(t, users.Operator, users.ScopeDevicesRead, users.ScopeCommandsWrite)
-	id := f.device(t, "lab-1") // esp32-devkit: SDA 21, SCL 22
+	id := f.device(t, "lab-1")
 	path := "/api/v1/devices/" + id + "/i2c"
 	const missing = "/api/v1/devices/01NOSUCHDEVICE0000000000000/i2c"
 	send := func(body string) reply {

@@ -9,7 +9,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Terminal } from 'lucide-react'
 import { When } from '@/lib/format'
 
-/** By names who sent a command; rollouts link to their page. */
 function By({ by }: { by: string }) {
   const [kind, id] = by.split(':', 2)
   if (kind === 'rollout' && id) {

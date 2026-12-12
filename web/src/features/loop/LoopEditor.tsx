@@ -9,21 +9,12 @@ import { Inspector } from './Inspector'
 import { OpNodeView } from './OpNode'
 import { Palette } from './Palette'
 
-// Outside the component: a new nodeTypes object on each render makes React Flow remount every node.
 const nodeTypes = { op: OpNodeView }
-// The handle colours in OpNode: what each wire carries.
 const legend = [['bg-info', 'on / off'], ['bg-warning', 'number'], ['bg-muted-foreground', 'either'], ['bg-violet-500', 'remote link']] as const
 
-/**
- * LoopEditor is the canvas. It owns the nodes and wires, starting from graph (later changes to graph
- * are ignored: remount it with a key). onChange gets the graph after every change, including the first
- * render, and must be stable (a useState setter), or each call re-renders into another.
- */
 export function LoopEditor({ deviceId, boardId, graph, canEdit, busy, onChange, errors, values }: {
   deviceId: string; boardId: string; graph: Graph; canEdit: boolean; onChange?: (g: Graph) => void
-  /** busy locks the canvas while a save or deploy runs: its success remounts the editor, which would drop edits. */
   busy?: boolean
-  /** Display only, graph id → text: an error outlines the node, a value shows under its name. */
   errors?: Record<string, string>; values?: Record<string, string>
 }) {
   const [start] = useState(() => fromGraph(graph))
@@ -31,13 +22,11 @@ export function LoopEditor({ deviceId, boardId, graph, canEdit, busy, onChange, 
   const [nodes, setNodes, onNodesChange] = useNodesState<OpNode>(start.nodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState(start.edges)
   useEffect(() => onChange?.(toGraph(nodes, edges)), [nodes, edges, onChange])
-  // Decorated copies for React Flow only: the state nodes, toGraph and the inspector never see error or live.
   const shown = useMemo(
     () => nodes.map((n) => (errors?.[n.id] || values?.[n.id] !== undefined ? { ...n, data: { ...n.data, error: errors?.[n.id], live: values?.[n.id] } } : n)),
     [nodes, errors, values],
   )
 
-  // A new node lands selected, in a grid beside the others, so the inspector opens on it.
   const add = (type: string) =>
     edit && setNodes((ns) => [
       ...ns.map((n) => ({ ...n, selected: false })),

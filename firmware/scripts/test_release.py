@@ -79,7 +79,7 @@ class MatrixTest(Fixture):
         self.assertTrue(any("env:uno-standard" in e for e in errors))
 
     def test_check_wants_ci_to_build_every_env(self):
-        self.assertEqual(len(release.check(self.ini, self.profiles, self.workflow)), 1)  # only lost-standard
+        self.assertEqual(len(release.check(self.ini, self.profiles, self.workflow)), 1)
         self.ci("esp32-standard lost-standard old-standard")
         errors = release.check(self.ini, self.profiles, self.workflow)
         self.assertIn("missing ['uno-standard']", errors[-1])
@@ -113,7 +113,7 @@ class BuildTest(Fixture):
         out = self.tmp / "dist"
         release.build("1.2.3", out, ROWS, fw=self.tmp, run=run)
         self.assertEqual(flags, ["'-DIOT_FW_VERSION=\"1.2.3\"'"] * 2)
-        self.assertEqual(self.build_keys, ["", ""])  # a release build never embeds the build key
+        self.assertEqual(self.build_keys, ["", ""])
         self.assertTrue((out / "iot-firmware-1.2.3-esp32-standard.bin").is_file())
         self.assertTrue((out / "iot-firmware-1.2.3-uno-standard.bin").is_file())
         self.assertTrue((out / "iot-firmware-1.2.3-esp32-standard.factory.bin").read_bytes().startswith(b"factory"))

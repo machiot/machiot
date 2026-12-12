@@ -9,15 +9,15 @@ namespace iot {
 namespace esp32 {
 
 namespace {
-constexpr uint32_t kTtlMs = 60000U;   // a DHCP move is picked up within a minute
-constexpr uint32_t kQueryMs = 1500U;  // under the transport's 2 s connect timeout
-constexpr size_t kSuffixLen = 6;      // ".local"
+constexpr uint32_t kTtlMs = 60000U;
+constexpr uint32_t kQueryMs = 1500U;
+constexpr size_t kSuffixLen = 6;
 
 bool started = false;
 char cachedHost[kMaxHost + 1] = {};
 char cachedIp[kMaxIp + 1] = {};
 uint32_t cachedAtMs = 0;
-}  // namespace
+}
 
 bool resolveLocal(const Url& u, char (&out)[kMaxIp + 1]) {
     if (!kMdns || u.tls() || !isLocalHost(u.host) || WiFi.status() != WL_CONNECTED) {
@@ -30,7 +30,7 @@ bool resolveLocal(const Url& u, char (&out)[kMaxIp + 1]) {
             started = MDNS.begin(me != nullptr ? me : "iot");
         }
         char name[kMaxHost + 1] = {};
-        memcpy(name, u.host, strlen(u.host) - kSuffixLen);  // queryHost wants the name without ".local"
+        memcpy(name, u.host, strlen(u.host) - kSuffixLen);
         const IPAddress ip = started ? MDNS.queryHost(name, kQueryMs) : IPAddress();
         if (static_cast<uint32_t>(ip) == 0) {
             if (kLog) {
@@ -56,5 +56,5 @@ const char* localUrl(const char* url, char* buf, size_t cap) {
     return buf;
 }
 
-}  // namespace esp32
-}  // namespace iot
+}
+}

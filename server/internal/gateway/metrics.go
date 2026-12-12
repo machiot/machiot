@@ -6,12 +6,10 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// stats are one Gateway's counters, so tests with several gateways never
-// share counts. No label names a device or an organisation.
 type stats struct {
-	received   *prometheus.CounterVec // by type, within the rate limit
-	dropped    *prometheus.CounterVec // by reason
-	i2cDropped *prometheus.CounterVec // i2c samples, by reason
+	received   *prometheus.CounterVec
+	dropped    *prometheus.CounterVec
+	i2cDropped *prometheus.CounterVec
 }
 
 func newStats() stats {
@@ -28,8 +26,6 @@ func newStats() stats {
 	}
 }
 
-// typeLabel bounds the label values: a device chooses e.T, so unknown
-// types share "other".
 func typeLabel(t msg.Type) string {
 	switch t {
 	case msg.TypeHello, msg.TypeState, msg.TypeEvent, msg.TypeAck, msg.TypeTelem, msg.TypeStats, msg.TypeI2C:
@@ -38,9 +34,6 @@ func typeLabel(t msg.Type) string {
 	return "other"
 }
 
-// Collectors returns machiotd_devices_connected, machiotd_device_messages_total,
-// machiotd_device_messages_dropped_total and machiotd_i2c_samples_dropped_total, in
-// that order.
 func (g *Gateway) Collectors() []prometheus.Collector {
 	connected := prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Name: "machiotd_devices_connected", Help: "Devices with a current session, on every transport.",

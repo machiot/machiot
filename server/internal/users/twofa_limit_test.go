@@ -12,8 +12,6 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// enrol2FA adds ada as an admin with 2FA on and returns the secret. Its
-// enable code is for the current step, so later codes must be for others.
 func enrol2FA(t *testing.T, s *Service, org string, now time.Time) []byte {
 	t.Helper()
 	ctx := context.Background()
@@ -45,7 +43,6 @@ func TestTOTPFailLimitLogin(t *testing.T) {
 	wrong := totpCode(secret, now.Unix()/totpPeriod+5)
 	good := totpCode(secret, now.Unix()/totpPeriod+1)
 
-	// A wrong password does not spend the account's code budget.
 	for range 5 {
 		if _, _, err := s.Login(ctx, tfaEmail, "wrong password!!", wrong); !errors.Is(err, ErrInvalidCredentials) {
 			t.Fatalf("wrong password: %v", err)
@@ -76,7 +73,6 @@ func TestTOTPFailLimitDisable(t *testing.T) {
 	wrong := totpCode(secret, now.Unix()/totpPeriod+5)
 	good := totpCode(secret, now.Unix()/totpPeriod+1)
 
-	// Wrong password and wrong code both spend the budget.
 	if err := s.DisableTOTP(ctx, sess, "wrong password!!", wrong); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: %v", err)
 	}
@@ -128,7 +124,7 @@ func TestTOTPRoutesLimitedByAPILimit(t *testing.T) {
 	defer srv.Close()
 	tok, csrf := login(t, srv, tfaEmail)
 	for _, path := range []string{"/api/v1/auth/2fa/enable", "/api/v1/auth/2fa/disable"} {
-		s.APILimit = httpserver.NewLimiter(1, 1) // each route on its own bucket
+		s.APILimit = httpserver.NewLimiter(1, 1)
 		if r := call(t, srv, "POST", path, tok, csrf, `{"password":"`+pw+`","code":"000000"}`); r.status == http.StatusTooManyRequests {
 			t.Fatalf("%s first request limited: %d %v", path, r.status, r.body)
 		}

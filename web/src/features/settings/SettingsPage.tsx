@@ -52,7 +52,6 @@ function CodeField({ id }: { id: string }) {
 function TwoFactor({ enabled }: { enabled: boolean }) {
   const qc = useQueryClient()
   const refresh = () => qc.invalidateQueries({ queryKey: meKey })
-  // The key stays in this result until the first code is accepted; gcTime 0 drops it on unmount.
   const setup = useMutation({ mutationFn: setupTOTP, gcTime: 0 })
   const enable = useMutation({ mutationFn: enableTOTP, onSuccess: async () => { await refresh(); setup.reset() } })
   const disable = useMutation({
@@ -104,7 +103,6 @@ function TwoFactor({ enabled }: { enabled: boolean }) {
             e.preventDefault()
             enable.mutate(String(new FormData(e.currentTarget).get('code')))
           }}>
-            {/* Dark on white in both themes, so phones can scan it. */}
             <div
               role="img"
               aria-label="QR code for your authenticator app"

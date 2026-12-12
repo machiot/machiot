@@ -32,11 +32,8 @@ var (
 	ErrOutOfRange   = errors.New("value is outside the parameter's range")
 )
 
-// StateLegacy is the reported state of a device that runs VM firmware: redeploy needed.
-const StateLegacy = "legacy" // hello came from VM firmware: redeploy needed
+const StateLegacy = "legacy"
 
-// Value is one PARAM node's bounds and current value. A loop's Values are in
-// PARAM order, so a Value's index is its loop.param index.
 type Value struct {
 	Name    string `json:"name"`
 	Value   int32  `json:"value"`
@@ -45,23 +42,21 @@ type Value struct {
 	Max     int32  `json:"max"`
 }
 
-// Loop is a device's saved loop. Run is the desired state; Reported* is what
-// the device said in its last hello or ack.
 type Loop struct {
 	DeviceID      string
 	Graph         json.RawMessage
-	Run           bool // desired: run or stop
+	Run           bool
 	Params        []Value
-	Slots         map[string]int // graph id → slot: event n; an unnamed emit's telemetry key loop.<slot>
-	SourceID      string         // %08x of the generated source with its tunable params blank, as hello.loop.id
-	Tune          []loopfmt.Tune // the tunable params: loop.tune changes them on a device running SourceID
-	FirmwareID    *string        // the image last deployed from this graph; nil: edited since
+	Slots         map[string]int
+	SourceID      string
+	Tune          []loopfmt.Tune
+	FirmwareID    *string
 	ReportedID    string
-	ReportedState string // run, stop, fault, legacy; "" before the first hello
-	ReportedR     string // the fault reason
+	ReportedState string
+	ReportedR     string
 	UpdatedBy     string
 	UpdatedAt     time.Time
-	Warnings      Errors // from the save that returned it; not stored
+	Warnings      Errors
 }
 
 const loopCols = `device_id, graph::text, desired_run, params::text, slots::text, source_id, firmware_id,
@@ -78,7 +73,7 @@ func scanLoop(row pgx.Row) (Loop, error) {
 		return Loop{}, err
 	}
 	var b bytes.Buffer
-	if json.Compact(&b, []byte(graph)) == nil { // jsonb text output has spaces
+	if json.Compact(&b, []byte(graph)) == nil {
 		graph = b.String()
 	}
 	l.Graph = json.RawMessage(graph)
@@ -90,16 +85,12 @@ func scanLoop(row pgx.Row) (Loop, error) {
 	return l, json.Unmarshal([]byte(slots), &l.Slots)
 }
 
-// Service stores each device's loop and queues the loop.* commands that carry
-// it to the device.
 type Service struct {
-	pool *pgxpool.Pool
-	cmds *commands.Service
-	// Audit receives every write; nil records nothing.
-	Audit *audit.Log
-	Live  *live.Hub // set by the app; nil publishes nothing
-	// Alerts receives loop faults; nil raises nothing.
-	Alerts *alerts.Service // set by the app; nil raises nothing
+	pool   *pgxpool.Pool
+	cmds   *commands.Service
+	Audit  *audit.Log
+	Live   *live.Hub
+	Alerts *alerts.Service
 }
 
 func NewService(pool *pgxpool.Pool, cmds *commands.Service) *Service {
@@ -108,7 +99,6 @@ func NewService(pool *pgxpool.Pool, cmds *commands.Service) *Service {
 	return s
 }
 
-// Get returns the device's loop, ErrNotFound when it has none.
 func (s *Service) Get(ctx context.Context, orgID, deviceID string) (Loop, error) {
 	var l Loop
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -125,7 +115,6 @@ func (s *Service) Get(ctx context.Context, orgID, deviceID string) (Loop, error)
 	return l, nil
 }
 
-// Check compiles g for the device without storing anything (?dry_run=1).
 func (s *Service) Check(ctx context.Context, orgID, deviceID string, g Graph) (Compiled, error) {
 	var c Compiled
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -139,10 +128,6 @@ func (s *Service) Check(ctx context.Context, orgID, deviceID string, g Graph) (C
 	return c, nil
 }
 
-// Save compiles g for the device's board and stores it with its links. A change of shape reaches the
-// device in firmware; a change of tunable params alone (docs/loop.md, Tuning) keeps the source id, and
-// a device running that build gets loop.tune now. A bad graph returns Errors and stores
-// nothing. firmware_id is kept only when the source id is unchanged.
 func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by string) (Loop, error) {
 	graph, err := json.Marshal(g)
 	if err != nil {
@@ -150,7 +135,6 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 	}
 	var l Loop
 	err = store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
-		// The device row serialises Save with turning the bus off (pins changeBus): one sees the other's result.
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM devices WHERE id = $1 FOR UPDATE`, deviceID); err != nil {
 			return err
 		}
@@ -196,7 +180,6 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 		var was bytes.Buffer
 		if l.ReportedID == l.SourceID && l.ReportedState != StateLegacy &&
 			(json.Compact(&was, []byte(oldTune)) != nil || was.String() != string(tune)) {
-			// The device runs this build: retune it now. Hello resends it on every connection.
 			if err := s.queue(ctx, tx, orgID, deviceID, "loop.tune", tuneOf(l), by); err != nil &&
 				!errors.Is(err, commands.ErrFeatureAbsent) {
 				return err
@@ -211,7 +194,6 @@ func (s *Service) Save(ctx context.Context, orgID, deviceID string, g Graph, by 
 	return l, nil
 }
 
-// PinsOf lists the pins the loop's pin nodes use, ascending.
 func PinsOf(nodes []loopfmt.Node) []int32 {
 	var out []int32
 	for _, nd := range nodes {
@@ -226,9 +208,6 @@ func PinsOf(nodes []loopfmt.Node) []int32 {
 	return out
 }
 
-// compileFor compiles g for an active device of orgID, then checks every
-// REMOTE source is a device of orgID. Under RLS a device of another
-// organisation is invisible, so it reads as missing.
 func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph) (Compiled, error) {
 	var board string
 	err := tx.QueryRow(ctx, `SELECT board_profile FROM devices WHERE id = $1 AND org_id = $2 AND status = 'active'`,
@@ -266,13 +245,13 @@ func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph)
 	for id, i := range c.Slots {
 		ids[i] = id
 	}
-	if b := bus.Desired; b != nil { // the bus owns its pins (protocol §3.2)
+	if b := bus.Desired; b != nil {
 		on := pins.OnBus(c.Nodes, *b)
-		for _, i := range slices.Sorted(maps.Keys(on)) { // node order, so the errors are stable
+		for _, i := range slices.Sorted(maps.Keys(on)) {
 			errs = append(errs, Error{Node: ids[i], Reason: string(msg.ReasonReservedPin),
 				Msg: fmt.Sprintf("pin %d is on the I2C bus; turn the bus off or pick another pin", on[i])})
 		}
-	} else if loopfmt.UsesI2C(c.Nodes) { // the server never turns the bus on itself
+	} else if loopfmt.UsesI2C(c.Nodes) {
 		for i, nd := range c.Nodes {
 			if nd.Op == loopfmt.OpI2cRd || nd.Op == loopfmt.OpI2cWr || nd.Op == loopfmt.OpI2cDisp {
 				errs = append(errs, Error{Node: ids[i], Reason: "bus_off", Msg: "turn the device's I2C bus on first (I2C tab)"})
@@ -280,8 +259,6 @@ func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph)
 		}
 	}
 	if len(c.Remotes) > 0 {
-		// Devices that already read deviceID, directly or through others. Its
-		// own links are about to be rebuilt, so they do not count.
 		rows, err := tx.Query(ctx, `WITH RECURSIVE reach(dev) AS (
 				SELECT dst_device FROM loop_links WHERE src_device = $1 AND dst_device <> $1
 				UNION
@@ -311,8 +288,6 @@ func compileFor(ctx context.Context, tx pgx.Tx, orgID, deviceID string, g Graph)
 	return c, nil
 }
 
-// StoredSource compiles the device's stored graph inside tx for a loop deploy. ErrNotFound when the
-// device has no stored loop. (Named StoredSource: Source is the REMOTE link type.)
 func StoredSource(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Compiled, error) {
 	var raw []byte
 	err := tx.QueryRow(ctx, `SELECT graph::text FROM loops WHERE device_id = $1 AND org_id = $2`, deviceID, orgID).Scan(&raw)
@@ -330,8 +305,6 @@ func StoredSource(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Compi
 	if err != nil {
 		return Compiled{}, err
 	}
-	// A newer server can generate different code from the same graph: store its id, or MarkDeployed
-	// never matches and the loop stays "pending deploy" until it is saved again.
 	tune, err := json.Marshal(c.Tune)
 	if err != nil {
 		return Compiled{}, err
@@ -343,15 +316,12 @@ func StoredSource(ctx context.Context, tx pgx.Tx, orgID, deviceID string) (Compi
 	return c, nil
 }
 
-// MarkDeployed records that the device runs the image firmwareID built from the stored graph,
-// unless the graph was saved again since (its source_id changed).
 func MarkDeployed(ctx context.Context, tx pgx.Tx, deviceID, firmwareID, sourceID string) error {
 	_, err := tx.Exec(ctx, `UPDATE loops SET firmware_id = $2 WHERE device_id = $1 AND source_id = $3`,
 		deviceID, firmwareID, sourceID)
 	return err
 }
 
-// storedParams locks the device's loop row and returns its values.
 func storedParams(ctx context.Context, tx pgx.Tx, deviceID string) ([]Value, error) {
 	var raw string
 	err := tx.QueryRow(ctx, `SELECT params::text FROM loops WHERE device_id = $1 FOR UPDATE`, deviceID).Scan(&raw)
@@ -365,8 +335,6 @@ func storedParams(ctx context.Context, tx pgx.Tx, deviceID string) ([]Value, err
 	return out, json.Unmarshal([]byte(raw), &out)
 }
 
-// keep takes each new PARAM's value from the old loop when a PARAM of the same
-// name had one inside the new range; otherwise the new default.
 func keep(ps []Param, old []Value) []Value {
 	out := make([]Value, len(ps))
 	for i, p := range ps {
@@ -380,7 +348,6 @@ func keep(ps []Param, old []Value) []Value {
 	return out
 }
 
-// link replaces the device's loop_links with one row per REMOTE.
 func link(ctx context.Context, tx pgx.Tx, orgID, deviceID string, remotes []Remote) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM loop_links WHERE dst_device = $1`, deviceID); err != nil {
 		return err
@@ -398,7 +365,6 @@ func link(ctx context.Context, tx pgx.Tx, orgID, deviceID string, remotes []Remo
 	return nil
 }
 
-// queue sends one loop.* command inside tx.
 func (s *Service) queue(ctx context.Context, tx pgx.Tx, orgID, deviceID, name string, args any, by string) error {
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -412,8 +378,6 @@ func (s *Service) queue(ctx context.Context, tx pgx.Tx, orgID, deviceID, name st
 	return nil
 }
 
-// SetRun stores whether the loop should run and queues loop.run or loop.stop. Hello resends it in
-// desired.loop.run (protocol §3.2).
 func (s *Service) SetRun(ctx context.Context, orgID, deviceID string, run bool, by string) (Loop, error) {
 	name, detail := "loop.stop", "stop"
 	if run {
@@ -439,8 +403,6 @@ func (s *Service) SetRun(ctx context.Context, orgID, deviceID string, run bool, 
 	return l, nil
 }
 
-// SetParam stores one PARAM value and queues loop.param. The value is sent
-// again in hello.desired.loop.params on every connection.
 func (s *Service) SetParam(ctx context.Context, orgID, deviceID, name string, v int32, by string) (Loop, error) {
 	var l Loop
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -475,14 +437,10 @@ func (s *Service) SetParam(ctx context.Context, orgID, deviceID, name string, v 
 		return Loop{}, fmt.Errorf("loops: set param: %w", err)
 	}
 	s.Audit.Record(ctx, audit.Event{OrgID: orgID, Kind: audit.LoopParamSet, SubjectID: deviceID, Detail: fmt.Sprintf("%s=%d", name, v)})
-	// No reported state (the stored one may be older than a device's fault in flight): open panels just refetch the loop.
 	s.Live.Publish(orgID, live.Event{Type: live.TypeLoop, DeviceID: deviceID})
 	return l, nil
 }
 
-// Force queues loop.force: the device reads v on input pin p in place of the hardware, as a
-// pressed button would read; v nil hands the pin back. The device forgets it on a loop restart
-// or a link loss, so nothing is stored.
 func (s *Service) Force(ctx context.Context, orgID, deviceID string, p int32, v *int32, by string) error {
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		var raw string
@@ -525,8 +483,6 @@ func (s *Service) Force(ctx context.Context, orgID, deviceID string, p int32, v 
 	return nil
 }
 
-// Delete drops the stored loop and stops the running one; a direct build reflash removes it.
-// A revoked device gets no command, but its row still goes.
 func (s *Service) Delete(ctx context.Context, orgID, deviceID, by string) error {
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `DELETE FROM loops WHERE device_id = $1 AND org_id = $2`, deviceID, orgID)
@@ -536,7 +492,6 @@ func (s *Service) Delete(ctx context.Context, orgID, deviceID, by string) error 
 		if tag.RowsAffected() == 0 {
 			return ErrNotFound
 		}
-		// A build without the loop feature has no loop to stop; the row still goes.
 		if err := s.queue(ctx, tx, orgID, deviceID, "loop.stop", map[string]any{}, by); err != nil &&
 			!errors.Is(err, ErrNotFound) && !errors.Is(err, commands.ErrFeatureAbsent) {
 			return err
@@ -550,8 +505,6 @@ func (s *Service) Delete(ctx context.Context, orgID, deviceID, by string) error 
 	return nil
 }
 
-// Desired is hello.desired.loop: whether to run and every PARAM value in PARAM
-// order. Nil when the device has no loop or runs VM firmware, so hello leaves the key out.
 func (s *Service) Desired(ctx context.Context, orgID, deviceID string) (*msg.LoopDesired, error) {
 	l, err := s.Get(ctx, orgID, deviceID)
 	if errors.Is(err, ErrNotFound) {
@@ -566,7 +519,6 @@ func (s *Service) Desired(ctx context.Context, orgID, deviceID string) (*msg.Loo
 	return desired(l), nil
 }
 
-// desired is hello.desired.loop for l: run, the tune when the device runs l's build, the PARAM values.
 func desired(l Loop) *msg.LoopDesired {
 	d := &msg.LoopDesired{Run: l.Run, Params: values(l.Params)}
 	if l.ReportedID == l.SourceID && len(l.Tune) > 0 {

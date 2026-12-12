@@ -1,4 +1,3 @@
-// Package users holds dashboard users, their roles and their sessions.
 package users
 
 import (
@@ -20,8 +19,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Role is a user's role in their organisation. Roles are ranked
-// owner > admin > operator > viewer (docs/security.md).
 type Role string
 
 const (
@@ -33,12 +30,10 @@ const (
 
 var rank = map[Role]int{Viewer: 1, Operator: 2, Admin: 3, Owner: 4}
 
-// AtLeast reports whether r is a known role ranked at or above min.
 func (r Role) AtLeast(min Role) bool {
 	return rank[r] > 0 && rank[min] > 0 && rank[r] >= rank[min]
 }
 
-// ParseRole returns the role named s.
 func ParseRole(s string) (Role, error) {
 	if r := Role(s); rank[r] > 0 {
 		return r, nil
@@ -46,8 +41,6 @@ func ParseRole(s string) (Role, error) {
 	return "", fmt.Errorf("%w %q (want owner, admin, operator or viewer)", ErrInvalidRole, s)
 }
 
-// Password length limits, in bytes. The upper bound caps the work one login
-// can cause.
 const (
 	MinPasswordLen = 12
 	MaxPasswordLen = 1024
@@ -62,7 +55,6 @@ var (
 	ErrInvalidCredentials = errors.New("invalid email or password")
 )
 
-// User is a dashboard user.
 type User struct {
 	ID          string    `json:"id"`
 	OrgID       string    `json:"org_id"`
@@ -72,40 +64,28 @@ type User struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-// Service manages users, sessions, 2FA and API tokens.
 type Service struct {
 	pool *pgxpool.Pool
 	ttl  time.Duration
-	now  func() time.Time // TOTP clock; tests replace it
+	now  func() time.Time
 
-	// Require2FA marks sessions of users without 2FA as SetupRequired
-	// (auth.require_2fa). Set it before serving requests.
 	Require2FA bool
 
-	// Grafana marks sessions so the web shows the Charts tab (grafana.url is set).
 	Grafana bool
 
-	// TOTPFails limits wrong 2FA codes (Login, DisableTOTP) and wrong passwords
-	// (DisableTOTP) per account; nil does not limit.
 	TOTPFails *httpserver.Limiter
 
-	// TokenFails limits failed API token lookups per IP; nil does not limit.
 	TokenFails *httpserver.Limiter
 
-	// APILimit limits Allow requests per API token or user; nil does not limit.
 	APILimit *httpserver.Limiter
 
-	// Events receives security events; nil records nothing.
 	Events *audit.Log
 }
 
-// NewService returns a service whose sessions last sessionTTL.
 func NewService(pool *pgxpool.Pool, sessionTTL time.Duration) *Service {
 	return &Service{pool: pool, ttl: sessionTTL, now: time.Now}
 }
 
-// Add creates a user in orgID. The email is trimmed and kept as given;
-// uniqueness ignores case.
 func (s *Service) Add(ctx context.Context, orgID, email, password string, role Role) (User, error) {
 	email = strings.TrimSpace(email)
 	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
@@ -141,16 +121,11 @@ func (s *Service) Add(ctx context.Context, orgID, email, password string, role R
 	return u, nil
 }
 
-// dummyHash is verified against when the email is unknown, so a miss costs
-// the same time as a wrong password.
 var dummyHash = sync.OnceValue(func() string {
 	h, _ := HashPassword("dummy password for timing")
 	return h
 })
 
-// Authenticate returns the user with this email and password. An unknown
-// email and a wrong password both return ErrInvalidCredentials. It runs in
-// store.System: the organisation is not known before the user is found.
 func (s *Service) Authenticate(ctx context.Context, email, password string) (User, error) {
 	if len(password) > MaxPasswordLen {
 		return User{}, ErrInvalidCredentials

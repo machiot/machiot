@@ -39,7 +39,6 @@ func TestTelemetryRoutes(t *testing.T) {
 		t.Fatalf("keys: %d %v", r.status, r.body)
 	}
 
-	// Both caps: 3 hours of 1 s buckets is 10800 points; 32 days is over the range cap.
 	past := now.Add(-3 * time.Hour).Format(time.RFC3339)
 	long := now.Add(-32 * 24 * time.Hour).Format(time.RFC3339)
 	for name, c := range map[string]struct {

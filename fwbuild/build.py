@@ -13,7 +13,7 @@ import size_gate  # noqa: E402
 
 GEN = pathlib.Path("src/loop_gen/loop_gen.cpp")
 TAIL = 4096
-TIMEOUT = 1800  # seconds; a cold ESP32 build is about 5 minutes
+TIMEOUT = 1800
 
 
 class BuildError(Exception):
@@ -41,19 +41,18 @@ def build(req, root=FIRMWARE, run=subprocess.run):
     key = root / ".pio" / "build_key.pem"
     if req.build_key is not None:
         key.write_text(req.build_key, encoding="utf-8")
-    # embed_ota_key.py: "" = no build key, so the image accepts the release key only.
     key_env = str(key) if req.build_key is not None else ""
     try:
         if req.loop_cpp is not None:
             gen.write_bytes(req.loop_cpp.encode("utf-8"))
-        # The version goes in through the environment, quoted the way release.py does it.
         flags = "'-DIOT_FW_VERSION=\"%s\"'" % req.version
-        if os.environ.get("FWBUILD_ALLOW_PLAINTEXT") == "1":  # dev stack only (docker-compose.dev.yml)
+        if os.environ.get("FWBUILD_ALLOW_PLAINTEXT") == "1":
             flags += " -DIOT_ALLOW_PLAINTEXT=1"
         p = run(["pio", "run", "-d", str(root), "-c", str(cfg), "-e", env],
                 env={**os.environ, "PLATFORMIO_BUILD_FLAGS": flags,
                      "IOT_OTA_BUILD_PUBKEY": key_env},
-                capture_output=True, text=True, timeout=TIMEOUT)
+                # stdin is server.py's EOF pipe, with a read pending; on Windows a child inheriting it hangs at start.
+                stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         raise BuildError(f"build timed out after {TIMEOUT} s") from None
     finally:
@@ -67,7 +66,6 @@ def build(req, root=FIRMWARE, run=subprocess.run):
     if code != 0:
         raise BuildError(log[-TAIL:])
     out = root / ".pio" / "build" / env
-    # ESP32: scripts/factory_image.py merges the bootloader and partitions in; an ESP8266 app is already for offset 0.
     factory = out / "factory.bin"
     image = (factory if req.factory and factory.exists() else out / "firmware.bin").read_bytes()
     if req.version.encode() + b"\0" not in image:

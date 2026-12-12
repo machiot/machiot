@@ -40,7 +40,6 @@ struct LoopRig {
     iot::Runtime rt{dev, sys.hal(), link.hal(), kInfo, store.hal()};
 };
 
-// The ESP32 layout: sample_inputs and loop on a second scheduler, run by rtTick().
 struct RtRig {
     testsupport::FakePins hw;
     testsupport::FakeSys sys;
@@ -73,7 +72,6 @@ void rtStep(RtRig& r, uint32_t ms) {
         r.rt.loop();
     }
 }
-// The last sent envelope of type t, or an empty document.
 template <typename R>
 JsonDocument lastOf(const R& r, const char* t) {
     JsonDocument d;
@@ -132,13 +130,13 @@ void testHelloOnConnect() {
     r.rt.loop();
     r.rt.loop();
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::AwaitHello);
-    TEST_ASSERT_EQUAL_size_t(1, r.link.sent.size());  // one hello per connection
+    TEST_ASSERT_EQUAL_size_t(1, r.link.sent.size());
     JsonDocument h = sentAt(r, 0);
     TEST_ASSERT_EQUAL_STRING("hello", text(h["t"]));
     TEST_ASSERT_EQUAL_INT(1, h["seq"].as<int>());
     TEST_ASSERT_EQUAL_STRING("esp32-devkit", text(h["b"]["board"]));
     TEST_ASSERT_EQUAL_STRING("power_on", text(h["b"]["reset"]));
-    feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9A", R"({"n":"ping"})"));  // before the server hello: no ack
+    feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9A", R"({"n":"ping"})"));
     TEST_ASSERT_EQUAL_size_t(1, r.link.sent.size());
     TEST_ASSERT_EQUAL_UINT32(3, r.sys.feeds);
 }
@@ -154,9 +152,9 @@ void testServerHelloAppliesI2c() {
     TEST_ASSERT_EQUAL_INT(21, static_cast<int>(r.i2c.lastSda));
     TEST_ASSERT_EQUAL_INT(22, static_cast<int>(r.i2c.lastScl));
     TEST_ASSERT_TRUE(static_cast<int64_t>(r.i2c.lastHz) == 400000);
-    TEST_ASSERT_EQUAL_UINT32(1, r.rt.stats().desiredRejected);  // pin 21 is a bus pin: reserved_pin
+    TEST_ASSERT_EQUAL_UINT32(1, r.rt.stats().desiredRejected);
     TEST_ASSERT_EQUAL_size_t(3, r.link.sent.size());
-    TEST_ASSERT_TRUE(sentAt(r, 1)["b"]["i2c"].isNull());  // the state before desired: bus off
+    TEST_ASSERT_TRUE(sentAt(r, 1)["b"]["i2c"].isNull());
     JsonDocument after = sentAt(r, 2);
     std::string bus;
     std::string pins;
@@ -165,7 +163,7 @@ void testServerHelloAppliesI2c() {
     TEST_ASSERT_EQUAL_STRING(R"({"sda":21,"scl":22,"hz":400000})", bus.c_str());
     TEST_ASSERT_EQUAL_STRING(R"([{"p":4,"m":"output","v":1,"fs":0}])", pins.c_str());
 
-    Rig bad;  // a speed the profile does not allow: refused, reported with err
+    Rig bad;
     start(bad);
     feed(bad, serverHello(R"({"i2c":{"sda":21,"scl":22,"hz":1000000}})"));
     TEST_ASSERT_FALSE(bad.dev.i2cBus().running());
@@ -178,12 +176,12 @@ void testServerHelloAppliesI2c() {
 
 void testServerHelloAppliesDesired() {
     Rig r;
-    r.sys.ms = 0xFFFFFC18U;  // 1000 ms before millis() wraps
+    r.sys.ms = 0xFFFFFC18U;
     start(r);
     feed(r, serverHello(R"({"pins":[{"p":4,"m":"output","v":1,"fs":0},{"p":6,"m":"output","v":1},7],)"
                         R"("config":{"inputs.debounce":50,"no.such.key":1}})"));
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Ready);
-    TEST_ASSERT_EQUAL_size_t(3, r.link.sent.size());  // hello, state before desired, state after
+    TEST_ASSERT_EQUAL_size_t(3, r.link.sent.size());
     JsonDocument before = sentAt(r, 1);
     TEST_ASSERT_EQUAL_STRING("state", text(before["t"]));
     TEST_ASSERT_EQUAL_INT(2, before["seq"].as<int>());
@@ -196,11 +194,11 @@ void testServerHelloAppliesDesired() {
     TEST_ASSERT_EQUAL_STRING(R"([{"p":4,"m":"output","v":1,"fs":0}])", pins.c_str());
     TEST_ASSERT_EQUAL_INT(50, after["b"]["config"]["inputs.debounce"].as<int>());
     TEST_ASSERT_EQUAL_INT32(1, r.hw.level[4]);
-    TEST_ASSERT_EQUAL_UINT32(3, r.rt.stats().desiredRejected);  // reserved pin 6, the bare 7, the unknown key
-    r.sys.ms += 1500U;                                          // wraps
+    TEST_ASSERT_EQUAL_UINT32(3, r.rt.stats().desiredRejected);
+    r.sys.ms += 1500U;
     r.rt.loop();
     TEST_ASSERT_TRUE(r.rt.nowSec() == kTime + 1);
-    feed(r, serverHello(""));  // a second server hello on the same connection changes nothing
+    feed(r, serverHello(""));
     TEST_ASSERT_EQUAL_size_t(3, r.link.sent.size());
 }
 
@@ -208,18 +206,18 @@ void testCommandsAndReboot() {
     Rig r;
     start(r);
     feed(r, serverHello(""));
-    TEST_ASSERT_EQUAL_size_t(2, r.link.sent.size());  // no desired: one state
+    TEST_ASSERT_EQUAL_size_t(2, r.link.sent.size());
     feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9A", R"({"n":"ping"})"));
     JsonDocument a = sentAt(r, 2);
     TEST_ASSERT_EQUAL_STRING("ack", text(a["t"]));
     TEST_ASSERT_EQUAL_INT(3, a["seq"].as<int>());
     TEST_ASSERT_EQUAL_STRING("01JC6Z7Q8M2W3X4Y5Z6A7B8C9A", text(a["b"]["ref"]));
     TEST_ASSERT_EQUAL_STRING("ok", text(a["b"]["s"]));
-    feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9B", R"({"n":"ping"})", R"(,"exp":1731052799)"));  // before server time
+    feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9B", R"({"n":"ping"})", R"(,"exp":1731052799)"));
     TEST_ASSERT_EQUAL_STRING("expired", text(sentAt(r, 3)["b"]["s"]));
     feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9C", R"({"n":"reboot"})"));
     TEST_ASSERT_EQUAL_STRING("ok", text(sentAt(r, 4)["b"]["s"]));
-    TEST_ASSERT_EQUAL_UINT32(0, r.sys.restarts);  // the ack goes out first
+    TEST_ASSERT_EQUAL_UINT32(0, r.sys.restarts);
     r.rt.loop();
     TEST_ASSERT_EQUAL_UINT32(1, r.sys.restarts);
     r.link.fail = true;
@@ -232,7 +230,7 @@ void testLinkLossFailSafe() {
     TEST_ASSERT_TRUE(r.dev.setPin(4, iot::PinState{true, iot::PinMode::Output, 1, true, 0}) == Result::Ok);
     r.hw.level[4] = 1;
     TEST_ASSERT_TRUE(r.rt.begin() == Result::Ok);
-    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[4]);  // failSafe at boot
+    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[4]);
     r.link.up = true;
     r.rt.loop();
     feed(r, serverHello(R"({"pins":[{"p":4,"m":"output","v":1,"fs":0}]})"));
@@ -242,18 +240,18 @@ void testLinkLossFailSafe() {
     r.rt.loop();
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Down);
     TEST_ASSERT_EQUAL_INT32(0, r.hw.level[4]);
-    feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9A", R"({"n":"pin.write","a":{"p":4,"v":1}})"));  // ignored while down
+    feed(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C9A", R"({"n":"pin.write","a":{"p":4,"v":1}})"));
     TEST_ASSERT_EQUAL_INT32(0, r.hw.level[4]);
-    r.sys.ms = 5000U;  // 5 s after boot: the next hello reports up = 5
+    r.sys.ms = 5000U;
     r.link.up = true;
     r.rt.loop();
     TEST_ASSERT_EQUAL_size_t(4, r.link.sent.size());
     JsonDocument h = sentAt(r, 3);
     TEST_ASSERT_EQUAL_STRING("hello", text(h["t"]));
-    TEST_ASSERT_EQUAL_INT(1, h["seq"].as<int>());  // seq restarts on each connection
+    TEST_ASSERT_EQUAL_INT(1, h["seq"].as<int>());
     TEST_ASSERT_EQUAL_INT(5, h["b"]["up"].as<int>());
     TEST_ASSERT_TRUE(firstId != text(h["id"]));
-    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[4]);  // not restored before the server hello
+    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[4]);
 }
 
 void testVersionRejected() {
@@ -262,14 +260,14 @@ void testVersionRejected() {
     const std::string helloId = text(sentAt(r, 0)["id"]);
     const std::string reject = R"(","s":"rejected","r":"unsupported_version"})";
     feed(r, env("ack", "01JC6Z7Q8M2W3X4Y5Z6A7B8C9D", R"({"ref":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9A)" + reject));
-    TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::AwaitHello);  // not our hello
+    TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::AwaitHello);
     r.rt.receive("{not json", 9);
     feed(r, R"({"v":2,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9A","t":"hello","ts":1,"seq":1,"b":{}})");
     feed(r, env("hello", "01JC6Z7Q8M2W3X4Y5Z6A7B8C9B", R"({"time":"soon","proto":1})"));
     TEST_ASSERT_EQUAL_UINT32(3, r.rt.stats().badInput);
     feed(r, env("ack", "01JC6Z7Q8M2W3X4Y5Z6A7B8C9E", R"({"ref":")" + helloId + reject));
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Rejected);
-    feed(r, serverHello(""));  // ignored once rejected
+    feed(r, serverHello(""));
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Rejected);
     TEST_ASSERT_EQUAL_size_t(1, r.link.sent.size());
     r.link.up = false;
@@ -277,16 +275,15 @@ void testVersionRejected() {
     r.link.up = true;
     r.rt.loop();
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::AwaitHello);
-    feed(r, serverHello("", 2));  // the server picked a version this firmware does not speak
+    feed(r, serverHello("", 2));
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Rejected);
-    TEST_ASSERT_EQUAL_size_t(2, r.link.sent.size());  // two hellos, no state
+    TEST_ASSERT_EQUAL_size_t(2, r.link.sent.size());
 }
 
-}  // namespace
+}
 
 constexpr char kLateExp[] = R"(,"exp":1731056400)";
 
-// The last envelope sent, which must be a stats report.
 JsonDocument lastStats(const Rig& r) {
     JsonDocument d = sentAt(r, r.link.sent.size() - 1);
     TEST_ASSERT_EQUAL_STRING("stats", text(d["t"]));
@@ -295,7 +292,7 @@ JsonDocument lastStats(const Rig& r) {
 
 void testStatsReport() {
     Rig r;
-    start(r);  // the first tick runs taskman before the server hello: nothing sent
+    start(r);
     feed(r, serverHello(""));
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Ready);
     const size_t n = r.link.sent.size();
@@ -308,9 +305,9 @@ void testStatsReport() {
     JsonDocument st = lastStats(r);
     JsonVariantConst b = st["b"];
     TEST_ASSERT_EQUAL_size_t(5, b.size());
-    TEST_ASSERT_EQUAL_STRING("sample_inputs", text(b["tasks"][0]["n"]));  // registered before taskman
+    TEST_ASSERT_EQUAL_STRING("sample_inputs", text(b["tasks"][0]["n"]));
     TEST_ASSERT_EQUAL_STRING("taskman", text(b["tasks"][1]["n"]));
-    TEST_ASSERT_EQUAL_INT(1, b["tasks"][1]["c"].as<int>());  // the boot run; this run is still going
+    TEST_ASSERT_EQUAL_INT(1, b["tasks"][1]["c"].as<int>());
     TEST_ASSERT_EQUAL_INT(30000, b["tasks"][1]["per"].as<int>());
     TEST_ASSERT_EQUAL_INT(40000, b["mem"]["free"].as<int>());
     TEST_ASSERT_FALSE(b["mem"]["stack"].is<int>());
@@ -322,7 +319,7 @@ void testStatsReport() {
     r.link.up = false;
     r.rt.loop();
     r.link.up = true;
-    r.rt.loop();  // a second connection: hello again
+    r.rt.loop();
     feed(r, serverHello(""));
     r.sys.ms += 30000;
     r.rt.loop();
@@ -345,7 +342,7 @@ void testStatsFollowsConfig() {
     const size_t n = r.link.sent.size();
     r.sys.ms += 30000;
     r.rt.loop();
-    TEST_ASSERT_EQUAL_size_t(n, r.link.sent.size());  // disabled: no report
+    TEST_ASSERT_EQUAL_size_t(n, r.link.sent.size());
 }
 
 size_t countType(const Rig& r, const char* t) {
@@ -359,14 +356,14 @@ size_t countType(const Rig& r, const char* t) {
 void testInputEventsWhenReady() {
     Rig r;
     TEST_ASSERT_TRUE(r.dev.setPin(4, iot::PinState{true, iot::PinMode::Input, 0, false, 0}) == iot::Result::Ok);
-    start(r);  // arms pin 4 at level 0, sends hello
+    start(r);
     r.hw.level[4] = 1;
-    for (int k = 0; k < 5; ++k) {  // AwaitHello: the change is not sent
+    for (int k = 0; k < 5; ++k) {
         r.sys.ms += 10;
         r.rt.loop();
     }
     TEST_ASSERT_EQUAL_size_t(0, countType(r, "event"));
-    feed(r, serverHello(""));  // Ready; state reports level 1
+    feed(r, serverHello(""));
     r.hw.level[4] = 0;
     for (int k = 0; k < 5; ++k) {
         r.sys.ms += 10;
@@ -391,14 +388,14 @@ void testI2cJobsSendBatches() {
     start(r);
     feed(r, serverHello(kJobs));
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Ready);
-    for (uint32_t ms : {0U, 250U, 500U, 750U}) {  // samples at 0 and 500; the oldest is under 1 s old
+    for (uint32_t ms : {0U, 250U, 500U, 750U}) {
         r.sys.ms = ms;
         r.rt.loop();
     }
     TEST_ASSERT_EQUAL_size_t(0, countType(r, "i2c"));
     const uint32_t failures = r.rt.stats().sendFailures;
     r.link.fail = true;
-    r.sys.ms = 1000;  // a third sample, and the oldest is 1 s old: the send is refused, the samples stay
+    r.sys.ms = 1000;
     r.rt.loop();
     TEST_ASSERT_EQUAL_size_t(0, countType(r, "i2c"));
     TEST_ASSERT_EQUAL_UINT32(failures + 1U, r.rt.stats().sendFailures);
@@ -415,29 +412,29 @@ void testI2cJobsSendBatches() {
     TEST_ASSERT_TRUE(s[1]["t"].as<int64_t>() - s[0]["t"].as<int64_t>() == 500);
     uint32_t per = 1;
     TEST_ASSERT_TRUE(r.dev.scheduler().period("i2c_jobs", per));
-    TEST_ASSERT_EQUAL_UINT32(0, per);  // every loop; each job keeps its own every
+    TEST_ASSERT_EQUAL_UINT32(0, per);
 }
 
 void testI2cJobsOnePerTickDropWhileDown() {
     Rig r;
     r.i2c.chips[72] = {0x7F, 0xF0};
-    r.sys.ms = 0xFFFFFC18U;  // 1 s before millis() wraps
+    r.sys.ms = 0xFFFFFC18U;
     start(r);
     feed(r, serverHello(R"({"i2c":{"sda":21,"scl":22,"hz":400000,"jobs":[)"
                         R"({"j":1,"a":72,"every":1000,"ops":[{"r":1}]},{"j":2,"a":72,"every":1000,"ops":[{"r":2}]}]}})"));
     r.i2c.log.clear();
     r.rt.loop();
-    TEST_ASSERT_EQUAL_STRING("r72:1 ", r.i2c.log.c_str());  // one job per loop: a long run cannot stack
+    TEST_ASSERT_EQUAL_STRING("r72:1 ", r.i2c.log.c_str());
     r.rt.loop();
     TEST_ASSERT_EQUAL_STRING("r72:1 r72:2 ", r.i2c.log.c_str());
     r.link.up = false;
-    r.sys.ms += 1000U;  // across the wrap
+    r.sys.ms += 1000U;
     r.rt.loop();
     r.rt.loop();
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Down);
-    TEST_ASSERT_EQUAL_STRING("r72:1 r72:2 r72:1 r72:2 ", r.i2c.log.c_str());  // the jobs keep running
+    TEST_ASSERT_EQUAL_STRING("r72:1 r72:2 r72:1 r72:2 ", r.i2c.log.c_str());
     r.link.up = true;
-    r.sys.ms += 2000U;  // AwaitHello: the samples taken while down are gone, new ones are not kept
+    r.sys.ms += 2000U;
     r.rt.loop();
     r.rt.loop();
     TEST_ASSERT_EQUAL_size_t(0, countType(r, "i2c"));
@@ -447,10 +444,10 @@ void testFailedSendKeepsEvent() {
     Rig r;
     TEST_ASSERT_TRUE(r.dev.setPin(4, iot::PinState{true, iot::PinMode::Input, 0, false, 0}) == iot::Result::Ok);
     start(r);
-    feed(r, serverHello(""));  // Ready
+    feed(r, serverHello(""));
     r.link.fail = true;
     r.hw.level[4] = 1;
-    for (int k = 0; k < 5; ++k) {  // the change is detected and its send is refused
+    for (int k = 0; k < 5; ++k) {
         r.sys.ms += 10;
         r.rt.loop();
     }
@@ -458,14 +455,14 @@ void testFailedSendKeepsEvent() {
     TEST_ASSERT_TRUE(r.rt.stats().sendFailures >= 1);
     r.link.fail = false;
     r.sys.ms += 10;
-    r.rt.loop();  // the next pass sends the event that was kept
+    r.rt.loop();
     TEST_ASSERT_EQUAL_size_t(1, countType(r, "event"));
     TEST_ASSERT_EQUAL_INT(1, sentAt(r, r.link.sent.size() - 1)["b"]["v"].as<int>());
 }
 
 void testTelemetrySendsAdcPins() {
     Rig r;
-    start(r);  // the boot run of telemetry comes before the server hello: nothing sent
+    start(r);
     feed(r, serverHello(""));
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Ready);
     TEST_ASSERT_TRUE(r.dev.setPin(34, iot::PinState{true, iot::PinMode::Adc, 0, false, 0}) == Result::Ok);
@@ -485,7 +482,7 @@ void testTelemetrySendsAdcPins() {
     }
     TEST_ASSERT_EQUAL_size_t(1, telems);
     JsonVariantConst rd = d["b"]["r"];
-    TEST_ASSERT_EQUAL_size_t(1, rd.size());  // the digital input goes out as events, not telem
+    TEST_ASSERT_EQUAL_size_t(1, rd.size());
     TEST_ASSERT_EQUAL_STRING("adc.34", text(rd[0]["k"]));
     TEST_ASSERT_EQUAL_INT(2048, rd[0]["v"].as<int>());
     TEST_ASSERT_FALSE(d["b"]["h"].is<JsonObjectConst>());
@@ -509,7 +506,7 @@ std::string loopId() {
 }
 
 void testLoopRunsAndSurvivesLinkLoss() {
-    LoopRig r;  // empty store: begin() runs the loop
+    LoopRig r;
     startRig(r);
     feedRig(r, serverHello(""));
     r.hw.level[4] = 1;
@@ -518,10 +515,10 @@ void testLoopRunsAndSurvivesLinkLoss() {
     r.link.up = false;
     r.rt.loop();
     TEST_ASSERT_TRUE(r.rt.linkState() == LinkState::Down);
-    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);  // a running loop keeps its outputs on link loss
+    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);
     r.hw.level[4] = 0;
     step(r, 300);
-    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);  // still scanning while offline
+    TEST_ASSERT_EQUAL_INT32(0, r.hw.level[2]);
     r.link.up = true;
     r.rt.loop();
     JsonDocument h = lastOf(r, "hello");
@@ -537,7 +534,7 @@ void testBootHonoursTheStopFlag() {
     TEST_ASSERT_TRUE(r.rt.begin() == Result::Ok);
     step(r, 300);
     iot::PinState s{};
-    TEST_ASSERT_FALSE(r.dev.pin(2, s) && s.used);  // stopped: the loop's pins stay unconfigured
+    TEST_ASSERT_FALSE(r.dev.pin(2, s) && s.used);
     r.link.up = true;
     r.rt.loop();
     TEST_ASSERT_EQUAL_STRING("stop", text(lastOf(r, "hello")["b"]["loop"]["state"]));
@@ -556,7 +553,7 @@ void testLoopStopOverTheWire() {
     step(r, 100);
     feedRig(r, cmd("01JC6Z7Q8M2W3X4Y5Z6A7B8C91", R"({"n":"loop.stop","a":{}})"));
     TEST_ASSERT_EQUAL_STRING("ok", text(lastOf(r, "ack")["b"]["s"]));
-    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);  // fail-safe
+    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);
     r.link.up = false;
     r.rt.loop();
     r.link.up = true;
@@ -594,16 +591,16 @@ void testDesiredLoopRunAndParams() {
     feedRig(r, serverHello(R"({"pins":[{"p":5,"m":"output","v":1}],"loop":{"run":true,"params":[55,1]}})"));
     TEST_ASSERT_TRUE(r.rt.loopRuntime().running());
     iot::PinState s{};
-    TEST_ASSERT_FALSE(r.dev.pin(5, s) && s.used);  // pins are ignored while the loop runs
-    TEST_ASSERT_EQUAL_UINT32(before + 1U, r.rt.stats().desiredRejected);  // param 1 does not exist
+    TEST_ASSERT_FALSE(r.dev.pin(5, s) && s.used);
+    TEST_ASSERT_EQUAL_UINT32(before + 1U, r.rt.stats().desiredRejected);
     step(r, 100);
     step(r, iot::kTelemetryPeriodMs);
     TEST_ASSERT_EQUAL_INT(55, lastOf(r, "telem")["b"]["r"][0]["v"].as<int>());
-    r.link.up = false;  // a repeated hello on one connection is ignored: reconnect first
+    r.link.up = false;
     r.rt.loop();
     r.link.up = true;
     r.rt.loop();
-    feedRig(r, serverHello(R"({"loop":{"mode":"loop"}})"));  // the old shape
+    feedRig(r, serverHello(R"({"loop":{"mode":"loop"}})"));
     TEST_ASSERT_EQUAL_UINT32(before + 2U, r.rt.stats().desiredRejected);
 }
 
@@ -628,7 +625,6 @@ void testLoopBudgetFaultOverTheWire() {
     TEST_ASSERT_EQUAL_STRING("budget", text(h["b"]["loop"]["r"]));
 }
 
-// The network side holds the lock except across Link::send.
 template <typename R>
 void checkLockFree(const R& r) {
     TEST_ASSERT_EQUAL_UINT32(0, r.sys.depth);
@@ -637,7 +633,7 @@ void checkLockFree(const R& r) {
 }
 
 void testLockNeverHeldAcrossSend() {
-    LoopRig r;  // hello, state, ack, loop events, telem and stats
+    LoopRig r;
     r.link.lockDepth = &r.sys.depth;
     startRig(r);
     checkLockFree(r);
@@ -652,9 +648,9 @@ void testLockNeverHeldAcrossSend() {
     TEST_ASSERT_TRUE(lastOf(r, "event")["b"]["k"].is<const char*>());
     TEST_ASSERT_TRUE(lastOf(r, "telem")["b"].is<JsonObjectConst>());
     TEST_ASSERT_TRUE(lastOf(r, "stats")["b"].is<JsonObjectConst>());
-    TEST_ASSERT_TRUE(r.sys.locks > 10U);  // the rule was exercised, not skipped
+    TEST_ASSERT_TRUE(r.sys.locks > 10U);
 
-    Rig p;  // input events
+    Rig p;
     p.link.lockDepth = &p.sys.depth;
     TEST_ASSERT_TRUE(p.dev.setPin(4, iot::PinState{true, iot::PinMode::Input, 0, false, 0}) == iot::Result::Ok);
     start(p);
@@ -673,13 +669,13 @@ void testLockHooksBothOrNeither() {
     iot::SysHal h = sys.hal();
     h.unlock = nullptr;
     iot::Runtime rt{dev, h, link.hal(), kInfo};
-    (void)testsupport::takeAsserts();  // the constructor's halOk assertion is not under test
+    (void)testsupport::takeAsserts();
     TEST_ASSERT_TRUE(rt.begin() == Result::Invalid);
     TEST_ASSERT_EQUAL_UINT32(1, testsupport::takeAsserts());
 }
 
 void testRtSchedulerRunsInputsAndLoop() {
-    RtRig r;  // empty store: begin() runs the loop
+    RtRig r;
     r.link.lockDepth = &r.sys.depth;
     startRig(r);
     feedRig(r, serverHello(""));
@@ -693,17 +689,17 @@ void testRtSchedulerRunsInputsAndLoop() {
     TEST_ASSERT_EQUAL_STRING("loop", r.rts.report(1).name);
 
     const uint64_t runs = r.rts.report(1).runs;
-    step(r, 300);  // the network side alone never scans the loop
+    step(r, 300);
     TEST_ASSERT_TRUE(r.rts.report(1).runs == runs);
 
     r.hw.level[4] = 1;
     rtStep(r, 300);
     TEST_ASSERT_TRUE(r.rts.report(1).runs > runs);
-    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);  // DIN 4 -> DOUT 2, as in testLoopRunsAndSurvivesLinkLoss
+    TEST_ASSERT_EQUAL_INT32(1, r.hw.level[2]);
 
     const uint32_t feeds = r.sys.feeds;
     r.rt.rtTick();
-    TEST_ASSERT_EQUAL_UINT32(feeds + 1U, r.sys.feeds);  // the real-time task feeds its own watchdog entry
+    TEST_ASSERT_EQUAL_UINT32(feeds + 1U, r.sys.feeds);
     TEST_ASSERT_EQUAL_UINT32(0, r.sys.depth);
     TEST_ASSERT_EQUAL_UINT32(0, r.sys.nested);
     TEST_ASSERT_EQUAL_UINT32(0, r.link.sentLocked);
@@ -729,7 +725,7 @@ void testRtTaskPeriodOverTheWire() {
     uint32_t per = 0;
     TEST_ASSERT_TRUE(r.rts.period("loop", per));
     TEST_ASSERT_EQUAL_UINT32(100, per);
-    r.link.up = false;  // reconnect: the next server hello brings a fresh state
+    r.link.up = false;
     r.rt.loop();
     r.link.up = true;
     r.rt.loop();
@@ -759,8 +755,8 @@ void testRtStatsListBothSchedulers() {
     startRig(r);
     feedRig(r, serverHello(""));
     bool got = false;
-    r.sys.usStep = 1;  // every task then records a non-zero duration, so a window that was not reset shows it
-    for (uint32_t k = 0; k < 4000U && !got; ++k) {  // up to 40 s: one taskman period and a bit
+    r.sys.usStep = 1;
+    for (uint32_t k = 0; k < 4000U && !got; ++k) {
         r.sys.ms += 10U;
         r.rt.rtTick();
         r.rt.loop();
@@ -768,23 +764,20 @@ void testRtStatsListBothSchedulers() {
     }
     r.sys.usStep = 0;
     TEST_ASSERT_TRUE(got);
-    // The pass that sent the report reset both windows. runs counts since boot, so the
-    // window's own numbers show the reset: no sample in the new window yet.
     TEST_ASSERT_TRUE(r.rts.report(0).avgUs == 0U && r.rts.report(0).maxUs == 0U);
     TEST_ASSERT_TRUE(r.rts.report(1).avgUs == 0U && r.rts.report(1).maxUs == 0U);
     JsonDocument st = lastOf(r, "stats");
     JsonArrayConst t = st["b"]["tasks"];
     const size_t n = t.size();
     TEST_ASSERT_TRUE(n >= 3U);
-    TEST_ASSERT_EQUAL_STRING("taskman", text(t[0]["n"]));  // the main scheduler's tasks come first
+    TEST_ASSERT_EQUAL_STRING("taskman", text(t[0]["n"]));
     TEST_ASSERT_EQUAL_STRING("sample_inputs", text(t[n - 2U]["n"]));
     TEST_ASSERT_EQUAL_STRING("loop", text(t[n - 1U]["n"]));
     TEST_ASSERT_TRUE(t[n - 1U]["c"].as<int>() > 0);
     TEST_ASSERT_EQUAL_INT(50, t[n - 1U]["per"].as<int>());
-    TEST_ASSERT_TRUE(t[n - 2U]["c"].as<int>() > t[n - 1U]["c"].as<int>());  // 10 ms against 50 ms
+    TEST_ASSERT_TRUE(t[n - 2U]["c"].as<int>() > t[n - 1U]["c"].as<int>());
 }
 
-// The ESP8266 layout: lock and unlock both null, one scheduler. Hello, an input event and stats must still go out.
 struct NullLockRig {
     testsupport::FakePins hw;
     testsupport::FakeSys sys;
@@ -803,7 +796,7 @@ struct NullLockRig {
 void testNullLockHooksSingleScheduler() {
     NullLockRig r;
     TEST_ASSERT_TRUE(r.dev.setPin(4, iot::PinState{true, iot::PinMode::Input, 0, false, 0}) == iot::Result::Ok);
-    startRig(r);  // no lock hooks: the runtime must run unlocked
+    startRig(r);
     feedRig(r, serverHello(""));
     TEST_ASSERT_FALSE(lastOf(r, "hello").isNull());
     r.hw.level[4] = 1;
@@ -811,7 +804,7 @@ void testNullLockHooksSingleScheduler() {
     r.hw.level[4] = 0;
     step(r, 50);
     TEST_ASSERT_FALSE(lastOf(r, "event").isNull());
-    step(r, 30000);  // taskman's period
+    step(r, 30000);
     TEST_ASSERT_FALSE(lastOf(r, "stats").isNull());
     TEST_ASSERT_EQUAL_UINT32(0, r.sys.locks);
     TEST_ASSERT_EQUAL_UINT32(0, r.sys.depth);

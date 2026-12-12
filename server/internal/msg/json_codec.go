@@ -9,7 +9,6 @@ import (
 
 var ulidRe = regexp.MustCompile(`^[0-7][0-9A-HJKMNP-TV-Z]{25}$`)
 
-// JSONCodec is the v1 codec. MaxBytes <= 0 means DefaultMaxBytes.
 type JSONCodec struct{ MaxBytes int }
 
 var _ Codec = JSONCodec{}
@@ -21,7 +20,6 @@ func (c JSONCodec) max() int {
 	return c.MaxBytes
 }
 
-// wire mirrors Envelope with pointers so that missing fields are detectable.
 type wire struct {
 	V   *int            `json:"v"`
 	ID  *string         `json:"id"`
@@ -32,13 +30,10 @@ type wire struct {
 	B   json.RawMessage `json:"b"`
 }
 
-// Decode parses and validates one envelope. Unknown top-level fields are ignored.
 func (c JSONCodec) Decode(data []byte) (Envelope, error) {
 	if len(data) > c.max() {
 		return Envelope{}, fmt.Errorf("%w: %d bytes, limit %d", ErrTooLarge, len(data), c.max())
 	}
-	// encoding/json matches struct keys case-insensitively; go through a map so
-	// only the exact lowercase keys count (protocol §2).
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return Envelope{}, fmt.Errorf("%w: %v", ErrMalformed, err)
@@ -61,7 +56,6 @@ func (c JSONCodec) Decode(data []byte) (Envelope, error) {
 	return e, nil
 }
 
-// Encode serialises an envelope. It refuses anything Decode would reject.
 func (c JSONCodec) Encode(e Envelope) ([]byte, error) {
 	if e.B == nil {
 		e.B = json.RawMessage("{}")

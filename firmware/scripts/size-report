@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Usage: scripts/size-report <env>. Prints section sizes and the 20 largest symbols of the
-# env's ELF. Run `pio run -e <env>` first.
 set -euo pipefail
 env="${1:?usage: size-report <env>}"
 pkgs="${PLATFORMIO_CORE_DIR:-$HOME/.platformio}/packages"

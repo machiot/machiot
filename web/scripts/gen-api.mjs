@@ -1,5 +1,3 @@
-// Generates src/api/schema.d.ts from the server's OpenAPI document.
-// Run after any change to server/internal/openapi/openapi.json.
 import { writeFileSync } from 'node:fs'
 import openapiTS, { astToString } from 'openapi-typescript'
 

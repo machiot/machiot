@@ -14,8 +14,6 @@ import (
 	"github.com/machiot/machiot/server/internal/transport"
 )
 
-// Module mounts GET /v1/device/ws when transport.ws.enabled. It goes after
-// mqtt.Module in app.Options, so its stop hook runs before the gateway's.
 var Module = fx.Module("ws", fx.Provide(fx.Annotate(routes, fx.ResultTags(`group:"routes,flatten"`))))
 
 func routes(lc fx.Lifecycle, cfg config.Config, devs *devices.Service, gw transport.Gateway, log *slog.Logger) []httpserver.Route {

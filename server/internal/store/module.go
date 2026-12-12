@@ -10,8 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/config"
 )
 
-// Module provides the pool, migrating the schema at startup when
-// db.auto_migrate is true, and closes it on shutdown.
 var Module = fx.Module("store", fx.Provide(newPool))
 
 func newPool(lc fx.Lifecycle, cfg config.Config) (*pgxpool.Pool, error) {
@@ -22,8 +20,6 @@ func newPool(lc fx.Lifecycle, cfg config.Config) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	if cfg.DB.AutoMigrate {
-		// Migrations get their own, longer budget: they may wait for another
-		// process's migration and may rewrite large tables.
 		migrateCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		if err := Migrate(migrateCtx, pool); err != nil {

@@ -17,7 +17,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// helloBy is created_by for commands queued at hello.
 const helloBy = "gateway:hello"
 
 func values(ps []Value) []int32 {
@@ -28,7 +27,6 @@ func values(ps []Value) []int32 {
 	return out
 }
 
-// queueIn queues one loop.in for REMOTE idx of deviceID.
 func (s *Service) queueIn(ctx context.Context, tx pgx.Tx, orgID, deviceID string, idx int, v int32, ok int, by string) error {
 	raw, err := json.Marshal(map[string]any{"i": idx, "v": v, "ok": ok})
 	if err != nil {
@@ -36,16 +34,12 @@ func (s *Service) queueIn(ctx context.Context, tx pgx.Tx, orgID, deviceID string
 	}
 	_, err = s.cmds.CreateLoopIn(ctx, tx, orgID, deviceID, raw, by)
 	if errors.Is(err, commands.ErrFeatureAbsent) {
-		// The subscriber's build has no loop feature, so it cannot read a REMOTE. Skip it: the
-		// hello's transaction and the other subscribers still go through.
 		slog.DebugContext(ctx, "loops: skip loop.in, the device has no loop feature", "device", deviceID, "remote", idx)
 		return nil
 	}
 	return err
 }
 
-// Hello records the loop a device reported at hello and returns desired.loop: nil when the
-// server holds no loop or the device runs VM firmware. It then sends each REMOTE its source's value.
 func (s *Service) Hello(ctx context.Context, orgID, deviceID string, h *msg.LoopHello) (*msg.LoopDesired, error) {
 	if s == nil || h == nil {
 		return nil, nil
@@ -59,7 +53,7 @@ func (s *Service) Hello(ctx context.Context, orgID, deviceID string, h *msg.Loop
 		l, err := scanLoop(tx.QueryRow(ctx, `UPDATE loops SET reported_id = $3, reported_state = $4, reported_r = $5
 			WHERE device_id = $1 AND org_id = $2 RETURNING `+loopCols, deviceID, orgID, h.ID, state, r))
 		if errors.Is(err, pgx.ErrNoRows) {
-			if state == msg.LoopRun { // the server's copy was deleted
+			if state == msg.LoopRun {
 				des = &msg.LoopDesired{Run: false}
 			}
 			return nil
@@ -79,7 +73,6 @@ func (s *Service) Hello(ctx context.Context, orgID, deviceID string, h *msg.Loop
 	return des, nil
 }
 
-// Relay handles one event of deviceID after the gateway stored it (docs/loop.md): it sends a source value to every subscriber, or records a fault.
 func (s *Service) Relay(ctx context.Context, orgID, deviceID string, ev msg.Event) error {
 	if s == nil {
 		return nil
@@ -100,7 +93,7 @@ func (s *Service) Relay(ctx context.Context, orgID, deviceID string, ev msg.Even
 			return tx.Query(ctx, `SELECT l.dst_device, l.remote_idx FROM loop_links l JOIN loops e ON e.device_id = l.src_device
 				WHERE l.src_device = $1 AND l.src_kind = 'emit' AND e.slots ->> l.src_ref = $2`, deviceID, n)
 		})
-	default: // a pin event
+	default:
 		return s.fanOut(ctx, orgID, deviceID, int32(ev.V), 1, func(tx pgx.Tx) (pgx.Rows, error) {
 			return tx.Query(ctx, `SELECT dst_device, remote_idx FROM loop_links
 				WHERE src_device = $1 AND src_kind = 'pin' AND src_ref = $2`, deviceID, strconv.Itoa(ev.P))
@@ -108,8 +101,6 @@ func (s *Service) Relay(ctx context.Context, orgID, deviceID string, ev msg.Even
 	}
 }
 
-// Unlink tells every subscriber of deviceID that its values are no longer
-// fresh: the device dropped.
 func (s *Service) Unlink(ctx context.Context, orgID, deviceID string) error {
 	if s == nil {
 		return nil
@@ -119,9 +110,6 @@ func (s *Service) Unlink(ctx context.Context, orgID, deviceID string) error {
 	})
 }
 
-// fanOut queues loop.in {v, ok} to each (dst_device, remote_idx) that subs
-// selects. The server adds no limit: each hop is bounded by the source
-// device's events.max_rate and the gateway's per-device message rate.
 func (s *Service) fanOut(ctx context.Context, orgID, src string, v int32, ok int, subs func(pgx.Tx) (pgx.Rows, error)) error {
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
 		rows, err := subs(tx)
@@ -152,8 +140,6 @@ func (s *Service) fanOut(ctx context.Context, orgID, src string, v int32, ok int
 	return nil
 }
 
-// onAck folds an ok loop.run or loop.stop ack into reported_state (protocol §4), in the ack's
-// transaction. The returned func publishes it after the commit.
 func (s *Service) onAck(ctx context.Context, tx pgx.Tx, c commands.Command) (func(), error) {
 	if c.Status != msg.StatusOK || (c.Name != "loop.run" && c.Name != "loop.stop") {
 		return nil, nil
@@ -166,7 +152,7 @@ func (s *Service) onAck(ctx context.Context, tx pgx.Tx, c commands.Command) (fun
 	err := tx.QueryRow(ctx, `UPDATE loops SET reported_state = $2, reported_r = '' WHERE device_id = $1
 		AND reported_state <> 'legacy' RETURNING reported_id`, c.DeviceID, state).Scan(&ls.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil // deleted, or VM firmware
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -174,25 +160,18 @@ func (s *Service) onAck(ctx context.Context, tx pgx.Tx, c commands.Command) (fun
 	return func() { s.Live.Publish(c.OrgID, live.Event{Type: live.TypeLoop, DeviceID: c.DeviceID, Data: ls}) }, nil
 }
 
-// RefreshPins sends the subscribers of deviceID its pins' reported values
-// with ok 1. It runs when the device's state arrives, so a source that
-// reconnects without a value change still refreshes them.
 func (s *Service) RefreshPins(ctx context.Context, orgID, deviceID string) error {
 	return s.refresh(ctx, orgID, deviceID, `SELECT l.dst_device, l.remote_idx, p.reported_value
 		FROM loop_links l JOIN pins p ON p.device_id = l.src_device AND p.pin::text = l.src_ref
 		WHERE l.src_device = $1 AND l.src_kind = 'pin' AND p.reported_value IS NOT NULL`)
 }
 
-// RefreshEmitted sends the subscribers of deviceID its stored emitted values
-// with ok 1. It runs at the device's hello: the last known value beats the
-// fallback, and the source's loop overwrites it on its next change.
 func (s *Service) RefreshEmitted(ctx context.Context, orgID, deviceID string) error {
 	return s.refresh(ctx, orgID, deviceID, `SELECT l.dst_device, l.remote_idx, (e.emitted ->> (e.slots ->> l.src_ref))::int
 		FROM loop_links l JOIN loops e ON e.device_id = l.src_device
 		WHERE l.src_device = $1 AND l.src_kind = 'emit' AND e.emitted ->> (e.slots ->> l.src_ref) IS NOT NULL`)
 }
 
-// refresh queues one loop.in {v, ok: 1} per row of q: (dst_device, remote_idx, v).
 func (s *Service) refresh(ctx context.Context, orgID, deviceID, q string) error {
 	if s == nil {
 		return nil
@@ -227,11 +206,9 @@ func (s *Service) refresh(ctx context.Context, orgID, deviceID, q string) error 
 	return nil
 }
 
-// fault records a loop_fault: reported_state, an alert, a live event. A device
-// without a server copy still raises the alert.
 func (s *Service) fault(ctx context.Context, orgID, deviceID string, ev msg.Event) error {
 	r := ev.R
-	if r != "budget" && r != "assert" { // device text never reaches Subject
+	if r != "budget" && r != "assert" {
 		r = ""
 	}
 	ls := live.LoopStatus{State: msg.LoopFault, R: r}
@@ -253,9 +230,6 @@ func (s *Service) fault(ctx context.Context, orgID, deviceID string, ev msg.Even
 	return nil
 }
 
-// sendSources queues one loop.in per REMOTE link of deviceID with its
-// source's current value. ok is 0 while the source is offline or has never
-// reported the value.
 func (s *Service) sendSources(ctx context.Context, tx pgx.Tx, orgID, deviceID string) error {
 	rows, err := tx.Query(ctx, `SELECT l.remote_idx,
 			CASE WHEN l.src_kind = 'pin' THEN p.reported_value ELSE (e.emitted ->> (e.slots ->> l.src_ref))::int END,

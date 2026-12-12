@@ -18,7 +18,6 @@ import (
 
 const tfaEmail = "ada@example.com"
 
-// fixedClock pins s.now to *now, so a test moves time by changing *now.
 func fixedClock(s *Service, now *time.Time) { s.now = func() time.Time { return *now } }
 
 func TestTwoFactor(t *testing.T) {
@@ -57,7 +56,6 @@ func TestTwoFactor(t *testing.T) {
 		t.Fatalf("setup while on: %v, want ErrTOTPConflict", err)
 	}
 
-	// Sign-in now needs a code, and each code works once.
 	if _, _, err := s.Login(ctx, tfaEmail, pw, ""); !errors.Is(err, ErrTOTPRequired) {
 		t.Fatalf("login without code: %v, want ErrTOTPRequired", err)
 	}
@@ -115,7 +113,6 @@ func TestRequire2FA(t *testing.T) {
 	if err := s.EnableTOTP(ctx, sess, totpCode(secret, now.Unix()/totpPeriod)); err != nil {
 		t.Fatal(err)
 	}
-	// The same session is complete once 2FA is on: Lookup reads it fresh.
 	if got, err := s.Lookup(ctx, tok); err != nil || got.SetupRequired || !got.User.TOTPEnabled {
 		t.Fatalf("lookup after enable: %+v %v", got, err)
 	}
@@ -143,8 +140,6 @@ func TestTwoFactorHTTP(t *testing.T) {
 		t.Fatalf("setup: %d %v", r.status, r.body)
 	}
 	secret, _ := totpB32.DecodeString(r.body["secret"].(string))
-	// The clock never moves while the server runs (handlers read it on other
-	// goroutines); codes for the neighbouring steps stand in for time passing.
 	code := func(d int64) string { return totpCode(secret, now.Unix()/totpPeriod+d) }
 
 	if r := call(t, srv, "POST", "/2fa/enable", tok, csrf, `{"code":"`+totpCode(secret, now.Unix()/totpPeriod+5)+`"}`); r.status != http.StatusBadRequest || r.body["code"] != "invalid_totp" {
@@ -170,8 +165,6 @@ func TestTwoFactorHTTP(t *testing.T) {
 	}
 }
 
-// setupServer serves login and 2FA setup for ada, an admin without 2FA, and
-// returns her session.
 func setupServer(t *testing.T, s *Service, org string) (*httptest.Server, string, string) {
 	t.Helper()
 	if _, err := s.Add(context.Background(), org, tfaEmail, pw, Admin); err != nil {
@@ -186,7 +179,6 @@ func setupServer(t *testing.T, s *Service, org string) (*httptest.Server, string
 	return srv, tok, csrf
 }
 
-// totpSecretStored reports whether ada's row holds a 2FA secret.
 func totpSecretStored(t *testing.T, s *Service) bool {
 	t.Helper()
 	ctx := context.Background()

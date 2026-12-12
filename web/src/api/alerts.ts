@@ -12,7 +12,6 @@ export const alertsQuery = (orgId: string, deviceId: string) =>
     // ponytail: the newest 50 only; page with `before` when a device keeps more worth reading.
     queryFn: async (): Promise<Alert[]> =>
       unwrap(await api.GET('/api/v1/alerts', { params: { query: { device: deviceId, limit: 50 } } })).alerts ?? [],
-    // Live `alert` events invalidate it.
     staleTime: Infinity,
   })
 

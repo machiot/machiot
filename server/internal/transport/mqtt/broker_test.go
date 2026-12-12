@@ -94,7 +94,7 @@ func TestSessionLifecycle(t *testing.T) {
 	gw := newFakeGW()
 	b := start(t, testConfig(), gw)
 	c := mustDial(t, "tcp://"+b.PlainAddr(), devA, secretA, func(o *paho.ClientOptions) {
-		o.SetWill(UpTopic(devA, "lwt"), "gone", 1, false) // mochi rejects an empty will payload
+		o.SetWill(UpTopic(devA, "lwt"), "gone", 1, false)
 	})
 	if got := gw.next(t); got != "connect dev-a" {
 		t.Fatalf("got %q, want connect", got)
@@ -122,22 +122,22 @@ func TestUplinkIsDroppedUnlessValid(t *testing.T) {
 	b := start(t, testConfig(), gw)
 	url := "tcp://" + b.PlainAddr()
 	c := mustDial(t, url, devA, secretA)
-	gw.next(t)                                                       // connect
-	pub(c, UpTopic(devA, msg.TypeState), []byte(`{"v":1}`))          // malformed
-	pub(c, UpTopic(devA, msg.TypeState), envelope(t, msg.TypeTelem)) // type differs from topic
-	pub(c, UpTopic(devA, "lwt"), nil)                                // a will sent as a publish
-	pub(c, UpTopic(devA, msg.TypeEvent), envelope(t, msg.TypeEvent)) // valid
-	if got := gw.next(t); got != "recv dev-a event" {                // Receive is serial: nothing before it
+	gw.next(t)
+	pub(c, UpTopic(devA, msg.TypeState), []byte(`{"v":1}`))
+	pub(c, UpTopic(devA, msg.TypeState), envelope(t, msg.TypeTelem))
+	pub(c, UpTopic(devA, "lwt"), nil)
+	pub(c, UpTopic(devA, msg.TypeEvent), envelope(t, msg.TypeEvent))
+	if got := gw.next(t); got != "recv dev-a event" {
 		t.Fatalf("got %q, want only the valid envelope", got)
 	}
-	pub(c, UpTopic(devB, msg.TypeState), envelope(t, msg.TypeState)) // outside its scope: disconnected
+	pub(c, UpTopic(devB, msg.TypeState), envelope(t, msg.TypeState))
 	if got := gw.next(t); got != "disconnect dev-a" {
 		t.Fatalf("got %q, want disconnect after a cross-device publish", got)
 	}
 
 	c = mustDial(t, url, devA, secretA)
-	gw.next(t)                                                              // connect
-	pub(c, UpTopic(devA, msg.TypeState), make([]byte, 4096+packetOverhead)) // packet too large
+	gw.next(t)
+	pub(c, UpTopic(devA, msg.TypeState), make([]byte, 4096+packetOverhead))
 	if got := gw.next(t); got != "disconnect dev-a" {
 		t.Fatalf("got %q, want disconnect after an oversized packet", got)
 	}
@@ -186,7 +186,7 @@ func TestCloseAndTakeover(t *testing.T) {
 
 	mustDial(t, url, devA, secretA)
 	gw.next(t)
-	c2 := mustDial(t, url, devA, secretA) // takes over the first connection
+	c2 := mustDial(t, url, devA, secretA)
 	calls := []string{gw.next(t), gw.next(t)}
 	slices.Sort(calls)
 	if !slices.Equal(calls, []string{"connect dev-a", "disconnect dev-a"}) {
@@ -202,7 +202,7 @@ func TestBrokerCloseDisconnectsSessions(t *testing.T) {
 	gw := newFakeGW()
 	b := start(t, testConfig(), gw)
 	mustDial(t, "tcp://"+b.PlainAddr(), devA, secretA)
-	gw.next(t) // connect
+	gw.next(t)
 	b.Close()
 	if got := gw.next(t); got != "disconnect dev-a" {
 		t.Fatalf("got %q, want disconnect on shutdown", got)
@@ -213,11 +213,11 @@ func TestGatewayErrorsCloseTheConnection(t *testing.T) {
 	gw := newFakeGW()
 	gw.connectErr = errors.New("busy")
 	b := start(t, testConfig(), gw)
-	dial(t, "tcp://"+b.PlainAddr(), devA, secretA) // CONNACK is sent before Connect runs, so this may succeed
+	dial(t, "tcp://"+b.PlainAddr(), devA, secretA)
 	if got := gw.next(t); got != "connect dev-a" {
 		t.Fatalf("got %q", got)
 	}
-	gw.none(t) // refused by Connect: no Disconnect
+	gw.none(t)
 
 	gw = newFakeGW()
 	gw.recvErr = errors.New("unsupported version")
@@ -225,7 +225,7 @@ func TestGatewayErrorsCloseTheConnection(t *testing.T) {
 	c := mustDial(t, "tcp://"+b.PlainAddr(), devA, secretA)
 	gw.next(t)
 	pub(c, UpTopic(devA, msg.TypeHello), envelope(t, msg.TypeHello))
-	gw.next(t) // recv
+	gw.next(t)
 	if got := gw.next(t); got != "disconnect dev-a" {
 		t.Fatalf("got %q, want disconnect after a Receive error", got)
 	}
@@ -247,10 +247,10 @@ func TestBlockedReceiveDoesNotStallShutdownOrClose(t *testing.T) {
 		gw.blockRecv = true
 		b := start(t, testConfig(), gw)
 		c := mustDial(t, "tcp://"+b.PlainAddr(), devA, secretA)
-		gw.next(t) // connect
+		gw.next(t)
 		s := <-gw.sessions
 		go pub(c, UpTopic(devA, msg.TypeState), envelope(t, msg.TypeState))
-		gw.next(t) // recv, now blocked
+		gw.next(t)
 		if viaSession {
 			within("session.Close", func() { s.Close("revoked") })
 		} else {

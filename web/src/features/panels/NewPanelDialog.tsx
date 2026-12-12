@@ -18,7 +18,6 @@ export function NewPanelDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [icon, setIcon] = useState('layout-grid')
   const [error, setError] = useState<string>()
   const [pending, setPending] = useState(false)
-  // Closing, however it happens, clears the form for the next time.
   const change = (o: boolean) => {
     if (!o) { setName(''); setIcon('layout-grid'); setError(undefined) }
     onOpenChange(o)

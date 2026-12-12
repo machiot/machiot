@@ -133,7 +133,6 @@ it('no commands go out in edit mode', async () => {
   const user = userEvent.setup()
   expect(await screen.findByRole('switch', { name: 'Pump' })).not.toHaveAttribute('aria-disabled', 'true')
   await user.click(screen.getByRole('button', { name: 'Edit' }))
-  // Base UI's switch is a span, so "disabled" is aria-disabled.
   expect(screen.getByRole('switch', { name: 'Pump' })).toHaveAttribute('aria-disabled', 'true')
   await user.click(screen.getByRole('switch', { name: 'Pump' }))
   expect(calls.some((r) => r.method !== 'GET')).toBe(false)

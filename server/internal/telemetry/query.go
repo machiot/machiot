@@ -10,7 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// MaxPoints caps one Query reply.
 const MaxPoints = 10000
 
 type Point struct {
@@ -25,10 +24,6 @@ type Series struct {
 	Points []Point `json:"points"`
 }
 
-// Query returns one series per key, in keys order, with points in [from, to).
-// step 0 returns raw values; step > 0 returns avg, min and max per bucket
-// aligned to the Unix epoch. truncated: more than MaxPoints matched; the
-// first MaxPoints are returned in key, then time order.
 func (s *Service) Query(ctx context.Context, orgID, deviceID string, keys []string, from, to time.Time, step time.Duration) ([]Series, bool, error) {
 	q := `SELECT key, ts, value, NULL::float8, NULL::float8 FROM telemetry
 		WHERE org_id = $1 AND device_id = $2 AND key = ANY($3) AND ts >= $4 AND ts < $5
@@ -74,7 +69,6 @@ func (s *Service) Query(ctx context.Context, orgID, deviceID string, keys []stri
 	return out, n > MaxPoints, nil
 }
 
-// Keys returns the keys deviceID has sent, sorted.
 func (s *Service) Keys(ctx context.Context, orgID, deviceID string) ([]string, error) {
 	var ks []string
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
@@ -92,4 +86,34 @@ func (s *Service) Keys(ctx context.Context, orgID, deviceID string) ([]string, e
 		ks = []string{}
 	}
 	return ks, nil
+}
+
+func (s *Service) Latest(ctx context.Context, orgID, deviceID string, keys []string, since time.Time) (map[string]float64, error) {
+	out := make(map[string]float64, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT k.key, t.value FROM unnest($3::text[]) AS k(key)
+			CROSS JOIN LATERAL (SELECT value FROM telemetry
+				WHERE org_id = $1 AND device_id = $2 AND key = k.key AND ts >= $4
+				ORDER BY ts DESC LIMIT 1) AS t`, orgID, deviceID, keys, since)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var k string
+			var v float64
+			if err := rows.Scan(&k, &v); err != nil {
+				return err
+			}
+			out[k] = v
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, fmt.Errorf("telemetry: latest: %w", err)
+	}
+	return out, nil
 }

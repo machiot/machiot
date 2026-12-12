@@ -12,7 +12,6 @@ import (
 	"github.com/machiot/machiot/server/internal/sim"
 )
 
-// chaosApp is startIsolation with metrics on; it returns the metrics URL.
 func chaosApp(t *testing.T) (*isoApp, string) {
 	t.Helper()
 	addr := freeAddr(t)
@@ -20,7 +19,6 @@ func chaosApp(t *testing.T) (*isoApp, string) {
 	return ia, "http://" + addr + "/metrics"
 }
 
-// chaosSim runs a's device with chaos over WebSocket.
 func chaosSim(t *testing.T, ia *isoApp, ch sim.Chaos) *sim.Sim {
 	t.Helper()
 	prof, err := profiles.Load("esp32-devkit")
@@ -36,7 +34,6 @@ func chaosSim(t *testing.T, ia *isoApp, ch sim.Chaos) *sim.Sim {
 	return s
 }
 
-// pings queues n ping commands for a's device and returns their IDs.
 func pings(t *testing.T, ia *isoApp, n int) []string {
 	t.Helper()
 	var ids []string
@@ -51,8 +48,6 @@ func pings(t *testing.T, ia *isoApp, n int) []string {
 	return ids
 }
 
-// allOK waits until every command is ok, failing on any other final status.
-// On timeout it names the commands still unacked, so a flake is diagnosable.
 func allOK(t *testing.T, ia *isoApp, ids []string, within time.Duration) {
 	t.Helper()
 	left := map[string]bool{}
@@ -83,7 +78,6 @@ func allOK(t *testing.T, ia *isoApp, ids []string, within time.Duration) {
 	}
 }
 
-// scrape returns one series from the metrics endpoint, or fails the test.
 func scrape(t *testing.T, url, series string) float64 {
 	t.Helper()
 	m, err := loadtest.Scrape(t.Context(), url)
@@ -93,11 +87,7 @@ func scrape(t *testing.T, url, series string) float64 {
 	return m[series]
 }
 
-// TestChaosDuplicateAndReplay: duplicated and replayed uplinks are dropped
-// by the gateway's dedupe and never act twice.
 func TestChaosDuplicateAndReplay(t *testing.T) {
-	// Duplicates and replays double the uplinks; raise the device limits so
-	// the acks are not rate limited (TestChaosFlood tests the limit itself).
 	addr := freeAddr(t)
 	ia := startIsolationWith(t, func(c *config.Config) {
 		c.Metrics = config.Metrics{Enabled: true, Addr: addr}
@@ -111,10 +101,9 @@ func TestChaosDuplicateAndReplay(t *testing.T) {
 	}
 }
 
-// TestChaosFlood: a device over its rate is throttled, not disconnected.
 func TestChaosFlood(t *testing.T) {
 	ia, metrics := chaosApp(t)
-	chaosSim(t, ia, sim.Chaos{Flood: 200}) // limits.device_msgs_per_sec is 20 in serveConfig
+	chaosSim(t, ia, sim.Chaos{Flood: 200})
 	time.Sleep(2 * time.Second)
 	if n := scrape(t, metrics, `machiotd_device_messages_dropped_total{reason="rate_limited"}`); n == 0 {
 		t.Fatal("nothing was rate limited")
@@ -126,8 +115,6 @@ func TestChaosFlood(t *testing.T) {
 	}
 }
 
-// TestChaosDropLink: commands queued while the link keeps dropping are all
-// delivered and acked once it is back (hello resend, then the 5 s sweep).
 func TestChaosDropLink(t *testing.T) {
 	ia, _ := chaosApp(t)
 	chaosSim(t, ia, sim.Chaos{DropLink: 300 * time.Millisecond})
@@ -139,7 +126,6 @@ func TestChaosDropLink(t *testing.T) {
 	allOK(t, ia, ids, 20*time.Second)
 }
 
-// TestChaosDropLinkHTTP is TestChaosDropLink over the HTTP long-poll link.
 func TestChaosDropLinkHTTP(t *testing.T) {
 	ia, _ := chaosApp(t)
 	prof, err := profiles.Load("esp32-devkit")
@@ -161,8 +147,6 @@ func TestChaosDropLinkHTTP(t *testing.T) {
 	allOK(t, ia, ids, 20*time.Second)
 }
 
-// TestChaosSkewAndSlowLink: the server keeps its own clock and waits out a
-// slow device.
 func TestChaosSkewAndSlowLink(t *testing.T) {
 	ia, _ := chaosApp(t)
 	chaosSim(t, ia, sim.Chaos{ClockSkew: -2 * time.Hour, SlowLink: 200 * time.Millisecond})

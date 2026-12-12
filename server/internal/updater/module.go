@@ -17,7 +17,6 @@ type moduleParams struct {
 	Shutdowner fx.Shutdowner `optional:"true"`
 }
 
-// Module provides *Service and starts its background release check loop in Fx.
 var Module = fx.Module("updater",
 	fx.Provide(func(p moduleParams) *Service {
 		var shutdown func()

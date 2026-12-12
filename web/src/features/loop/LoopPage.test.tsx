@@ -9,7 +9,6 @@ import { renderApp } from '@/test/render'
 
 mockReactFlow()
 
-/** server stubs the page's API; more adds or overrides handlers. It returns every request made. */
 function server({ loop = null as Loop | null, role = 'owner', more = {} as Parameters<typeof mockApi>[0] } = {}) {
   return mockApi({
     'GET /api/v1/auth/me': () => json(200, { ...session, user: { ...session.user, role } }),
@@ -110,7 +109,7 @@ it('deploys: saves, builds the loop without pins on the last recipe, and follows
     },
   })
   renderApp('/devices/d1/loop')
-  await screen.findByRole('region', { name: 'Deploy' }) // the last deploy has loaded
+  await screen.findByRole('region', { name: 'Deploy' })
   await userEvent.click(screen.getByRole('button', { name: 'Deploy' }))
   await waitFor(() => expect(posts(calls)).toHaveLength(1))
   expect(puts(calls)).toHaveLength(1)
@@ -180,7 +179,7 @@ it('offers a one-click rebuild to a device on VM firmware', async () => {
   expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled()
   await userEvent.click(within(banner).getByRole('button', { name: 'Rebuild and flash' }))
   await waitFor(() => expect(body?.loop).toBe(true))
-  expect(puts(calls)).toEqual([]) // the stored graph, unchanged
+  expect(puts(calls)).toEqual([])
 })
 
 it('has no run control or status before the first save', async () => {
@@ -190,7 +189,6 @@ it('has no run control or status before the first save', async () => {
   expect(screen.queryByLabelText('Status')).not.toBeInTheDocument()
 })
 
-/** watched is doorLamp plus a PARAM feeding an EMIT_TELEM; its slots follow the compiler's order. */
 const watched: Graph = {
   nodes: [
     ...doorLamp.nodes,
@@ -291,7 +289,6 @@ it('shows a finished loop deploy on the Loop tab', async () => {
   expect(await screen.findByRole('region', { name: 'Deploy' })).toBeInTheDocument()
 })
 
-/** lastNoTelem is the last deploy, built with Telemetry off. */
 const lastNoTelem = () => json(200, deployOf({ recipe: { ...deployOf().recipe, features: ['taskman', 'i2c'], log: 1 } }))
 
 it('blocks Deploy while the loop emits telemetry into a build with telem off, and points to Firmware', async () => {
@@ -324,11 +321,10 @@ it('imports a loop file onto the canvas, and saves it as drawn', async () => {
   })
   renderApp('/devices/d1/loop')
   await screen.findByTestId('rf__node-door')
-  // jsdom's File has no text(); browsers' does.
   const file = (text: string) => Object.assign(new File([text], 'porch.json', { type: 'application/json' }), { text: async () => text })
   await userEvent.upload(screen.getByLabelText('Loop file'), file('{"nodes":[]}'))
   expect(await screen.findByRole('list', { name: 'Problems' })).toHaveTextContent('nodes and wires')
-  expect(screen.getByTestId('rf__node-door')).toBeInTheDocument() // a bad file leaves the canvas as it was
+  expect(screen.getByTestId('rf__node-door')).toBeInTheDocument()
 
   const porch: Graph = { nodes: [{ id: 'tick', type: 'T_TICK', params: { ms: 500 }, label: 'Tick', x: 0, y: 0 }], wires: [] }
   await userEvent.upload(screen.getByLabelText('Loop file'), file(JSON.stringify({ format: 'machiot-loop', version: 1, board: 'esp8266-nodemcu', graph: porch })))
@@ -355,7 +351,7 @@ it('exports the canvas as a JSON file, for viewers too', async () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Export' }))
     expect(name).toBe('Greenhouse-loop.json')
     const text = await new Promise<string>((ok) => {
-      const r = new FileReader() // jsdom's Blob has no text()
+      const r = new FileReader()
       r.onload = () => ok(r.result as string)
       r.readAsText(blob!)
     })
@@ -372,7 +368,7 @@ it('asks before an import replaces unsaved changes', async () => {
   await screen.findByTestId('rf__node-door')
   const tick = { nodes: [{ id: 'tick', type: 'T_TICK', x: 0, y: 0 }], wires: [] }
   const file = () => Object.assign(new File(['x'], 'tick.json'), { text: async () => JSON.stringify(tick) })
-  await userEvent.click(within(screen.getByRole('navigation', { name: 'Palette' })).getAllByRole('button')[0]) // an unsaved edit
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Palette' })).getAllByRole('button')[0])
   await userEvent.upload(screen.getByLabelText('Loop file'), file())
   const ask = await screen.findByRole('alertdialog')
   expect(ask).toHaveTextContent('Replace your unsaved changes?')

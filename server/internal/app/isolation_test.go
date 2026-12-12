@@ -34,7 +34,6 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// isoApp is a running machiotd with two organisations: a (the default) and b.
 type isoApp struct {
 	cfg    config.Config
 	pool   *pgxpool.Pool
@@ -45,31 +44,28 @@ type isoApp struct {
 	a, b   *tenant
 }
 
-// tenant is one organisation's data and its owner's credentials.
 type tenant struct {
 	org, owner, viewer, email, viewerEmail string
 	device, deviceSecret, command, token   string
 	alert, firmware, rollout, panel        string
-	bearer                                 string       // "Bearer iot_...", every scope
-	csrf                                   string       // of the owner's session
-	client                                 *http.Client // carries the owner's session cookie
+	bearer                                 string
+	csrf                                   string
+	client                                 *http.Client
 }
 
-// leaks are the strings no reply to another organisation may contain.
 func (tn *tenant) leaks() []string {
 	return []string{tn.org, tn.owner, tn.viewer, tn.email, tn.viewerEmail, tn.device, tn.command, tn.token, tn.alert, tn.firmware, tn.rollout, tn.panel}
 }
 
 func startIsolation(t *testing.T) *isoApp { return startIsolationWith(t, nil) }
 
-// startIsolationWith is startIsolation with the configuration adjusted by tweak.
 func startIsolationWith(t *testing.T, tweak func(*config.Config)) *isoApp {
 	t.Helper()
 	ia := &isoApp{cfg: serveConfig(t)}
 	if tweak != nil {
 		tweak(&ia.cfg)
 	}
-	ia.cfg.Auth.SessionTTL = time.Hour // serveConfig leaves it 0, so sessions would expire at once
+	ia.cfg.Auth.SessionTTL = time.Hour
 	var svc *users.Service
 	var devs *devices.Service
 	var cmds *commands.Service
@@ -82,7 +78,7 @@ func startIsolationWith(t *testing.T, tweak func(*config.Config)) *isoApp {
 	ia.devs = devs
 	t.Cleanup(app.RequireStop)
 	ia.srv = httptest.NewServer(h)
-	t.Cleanup(ia.srv.Close) // runs before RequireStop
+	t.Cleanup(ia.srv.Close)
 
 	ctx := context.Background()
 	second := ulid.Make().String()
@@ -97,8 +93,6 @@ func startIsolationWith(t *testing.T, tweak func(*config.Config)) *isoApp {
 	return ia
 }
 
-// tenant fills organisation org with an owner, a viewer, a device with one
-// command, and signs the owner in with a cookie and an all-scope API token.
 func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service, cmds *commands.Service, org, p string) *tenant {
 	t.Helper()
 	ctx := context.Background()
@@ -122,7 +116,6 @@ func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service
 		t.Fatal(err)
 	}
 	tn.device, tn.deviceSecret = prov.DeviceID, prov.Secret
-	// An hour, so the sweeper does not expire it (and change a's rows) mid-test.
 	c, err := cmds.Create(ctx, org, tn.device, commands.New{Name: "ping", Args: json.RawMessage(`{}`), TTL: time.Hour})
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +140,6 @@ func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service
 		t.Fatal(err)
 	}
 
-	// Done with no jobs, so the 5 s Tick cannot change it while a's rows are fingerprinted.
 	tn.rollout = ulid.Make().String()
 	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO ota_rollouts (id, org_id, firmware_id, status, created_by, finished_at)
@@ -165,7 +157,6 @@ func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service
 		t.Fatal(err)
 	}
 
-	// One deployed loop, so a GET of it by a answers 200 (the positive control).
 	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO loops (device_id, org_id, graph, source_id, updated_by, desired_run)
 			SELECT id, org_id, '{"nodes":[],"wires":[]}', 'isolation', 'isolation seed', false FROM devices WHERE id = $1`, tn.device)
@@ -174,8 +165,6 @@ func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service
 		t.Fatal(err)
 	}
 
-	// One attached display, so a DELETE of it by b would change a's rows. At
-	// 61, not 60: TestSSD1306OnMachiotsim attaches its own at machiotsim's 0x3C.
 	if err := store.System(ctx, ia.pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO device_i2c_devices (org_id, device_id, addr, driver)
 			SELECT org_id, id, 61, 'ssd1306' FROM devices WHERE id = $1`, tn.device)
@@ -208,8 +197,6 @@ func (ia *isoApp) tenant(t *testing.T, svc *users.Service, devs *devices.Service
 	return tn
 }
 
-// send makes one request as tn's owner: with the session cookie and CSRF
-// header (auth "cookie") or with the API token (auth "token").
 func (ia *isoApp) send(t *testing.T, tn *tenant, auth, method, path, body string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequest(method, ia.srv.URL+path, strings.NewReader(body))
@@ -237,19 +224,14 @@ func (ia *isoApp) send(t *testing.T, tn *tenant, auth, method, path, body string
 	return res.StatusCode, string(b)
 }
 
-// isoCase is how the suite attacks one route: b's owner calls path, which
-// holds a's IDs, once with a token and once with a cookie.
 type isoCase struct {
 	path       string
 	body       string
-	want       int    // status for b; a token gets 401 instead when cookieOnly
-	cookieOnly bool   // the route does not accept API tokens
-	skip       string // why the route needs no attack; it still counts as covered
+	want       int
+	cookieOnly bool
+	skip       string
 }
 
-// isoCases has one entry per mounted /api/v1 route. A route without one
-// fails TestTenantIsolationHTTP: add the case in the commit that adds the
-// route.
 func isoCases(a *tenant) map[string]isoCase {
 	own := "acts only on the caller's own account"
 	return map[string]isoCase{
@@ -322,9 +304,7 @@ func isoCases(a *tenant) map[string]isoCase {
 		"POST /api/v1/firmware":     {path: "/api/v1/firmware?board=esp32-devkit&version=1.0.0", body: "x", want: 409},
 		"GET /api/v1/firmware":      {path: "/api/v1/firmware", want: 200},
 		"GET /api/v1/firmware/{id}": {path: "/api/v1/firmware/" + a.firmware, want: 404},
-		// A plain GET passes Allow and is refused by the upgrade: b is let in
-		// only to its own stream, which TestTenantIsolationLive checks.
-		"GET /api/v1/live": {path: "/api/v1/live", want: http.StatusUpgradeRequired},
+		"GET /api/v1/live":          {path: "/api/v1/live", want: http.StatusUpgradeRequired},
 
 		"POST /api/v1/rollouts":             {path: "/api/v1/rollouts", body: `{"firmware_id":"` + a.firmware + `"}`, want: 404},
 		"GET /api/v1/rollouts":              {path: "/api/v1/rollouts", want: 200},
@@ -342,15 +322,11 @@ func isoCases(a *tenant) map[string]isoCase {
 		"PUT /api/v1/panels/{id}/sharing":             {path: "/api/v1/panels/" + a.panel + "/sharing", body: `{"link":false,"display":"hidden","controls":"hidden"}`, want: 404},
 		"POST /api/v1/panels/{id}/sharing/regenerate": {path: "/api/v1/panels/" + a.panel + "/sharing/regenerate", want: 404},
 
-		// deploys are off in this config (no fwbuild.url), so Start answers 503 before the org check
 		"POST /api/v1/devices/{id}/deploys": {path: "/api/v1/devices/" + a.device + "/deploys", body: `{"recipe":{"board":"esp32-devkit","transport":"ws","features":["pins"],"log":0}}`, want: 503},
 		"GET /api/v1/devices/{id}/deploy":   {skip: "a has no deploy in this suite; TestDeployEndToEnd checks another org gets 404 for a real one"},
 	}
 }
 
-// TestTenantIsolationHTTP calls every /api/v1 route as organisation b's
-// owner, by token and by cookie, aimed at organisation a's IDs. No reply may
-// mention a, and none of a's rows may change.
 func TestTenantIsolationHTTP(t *testing.T) {
 	ia := startIsolation(t)
 	a, b := ia.a, ia.b
@@ -403,8 +379,6 @@ func TestTenantIsolationHTTP(t *testing.T) {
 		}
 	}
 
-	// a lists its alert for its device and acknowledges it, so b's 404 for the
-	// same alert is not caused by a wrong ID.
 	if st, body := ia.send(t, a, "cookie", "GET", "/api/v1/alerts?device="+a.device, ""); st != http.StatusOK || !strings.Contains(body, a.alert) {
 		t.Errorf("alerts as a: %d %s, want 200 listing %s", st, body, a.alert)
 	}
@@ -412,8 +386,6 @@ func TestTenantIsolationHTTP(t *testing.T) {
 		t.Errorf("ack as a: %d %s, want 200", st, body)
 	}
 
-	// Positive controls: a reaches every ID used above, so b's 404s were not
-	// caused by wrong IDs.
 	for key, c := range cases {
 		if c.want == http.StatusNotFound && strings.HasPrefix(key, "GET ") {
 			if st, body := ia.send(t, a, "cookie", "GET", c.path, ""); st != http.StatusOK {
@@ -421,7 +393,6 @@ func TestTenantIsolationHTTP(t *testing.T) {
 			}
 		}
 	}
-	// a's own telemetry comes back with points, so b's 404 is not an empty result.
 	if st, body := ia.send(t, a, "cookie", "GET", "/api/v1/devices/"+a.device+"/telemetry?key=adc.34", ""); st != http.StatusOK || !strings.Contains(body, `"v":7`) {
 		t.Errorf("telemetry as a: %d %s, want 200 with points", st, body)
 	}
@@ -432,9 +403,6 @@ func TestTenantIsolationHTTP(t *testing.T) {
 	}
 }
 
-// TestTenantIsolationLive: organisation b's sockets, opened by token and by
-// cookie, receive nothing of organisation a's activity while a's own socket
-// does, and receive b's own events.
 func TestTenantIsolationLive(t *testing.T) {
 	ia := startIsolation(t)
 	a, b := ia.a, ia.b
@@ -445,11 +413,8 @@ func TestTenantIsolationLive(t *testing.T) {
 		t.Fatalf("a's command: %d", st)
 	}
 	if e := readEvent(t, own); e["device_id"] != a.device {
-		t.Fatalf("a's socket: %v", e) // positive control: the event was published
+		t.Fatalf("a's socket: %v", e)
 	}
-	// Publish is synchronous and reached every subscriber before a's POST
-	// returned, so b's sockets would already hold a's event if they got it.
-	// b's own command comes next; its event must be the first one they read.
 	if st, _ := ia.send(t, b, "cookie", "POST", "/api/v1/devices/"+b.device+"/commands", `{"name":"ping"}`); st != http.StatusCreated {
 		t.Fatalf("b's command: %d", st)
 	}
@@ -472,15 +437,13 @@ func TestTenantIsolationLive(t *testing.T) {
 		}
 	}
 
-	// b follows a's device by ID: the hub is keyed by organisation, so a's
-	// telemetry never reaches b. a's own follower is the positive control.
 	follower := dialLiveQuery(t, ia.srv.URL, b, "cookie", "?device="+a.device)
 	ownFollower := dialLiveQuery(t, ia.srv.URL, a, "cookie", "?device="+a.device)
 	if err := ia.tel.Ingest(context.Background(), a.org, a.device, time.Now(), msg.Telem{R: []msg.Reading{{K: "k", V: 1}}}); err != nil {
 		t.Fatal(err)
 	}
 	if e := readEvent(t, ownFollower); e["type"] != "telemetry" || e["device_id"] != a.device {
-		t.Fatalf("a's follower: %v", e) // positive control: the event was published
+		t.Fatalf("a's follower: %v", e)
 	}
 	rctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
@@ -489,9 +452,6 @@ func TestTenantIsolationLive(t *testing.T) {
 	}
 }
 
-// TestTenantIsolationWS: over the WebSocket transport a device's credentials
-// name the device, so no secret of organisation b opens a session as a's
-// device, and b's device speaking freely changes none of a's rows.
 func TestTenantIsolationWS(t *testing.T) {
 	ia := startIsolation(t)
 	a, b := ia.a, ia.b
@@ -519,7 +479,6 @@ func TestTenantIsolationWS(t *testing.T) {
 	defer c.CloseNow()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	// A valid state body for b's own pins; the device ID comes from the credentials only.
 	st, _ := msg.WithBody(msg.Envelope{V: msg.Version, ID: ulid.Make().String(), T: msg.TypeState, TS: time.Now().Unix(), Seq: 1},
 		msg.State{Pins: []msg.PinState{{P: 2, M: msg.ModeOutput, V: 1}}})
 	hello, _ := msg.WithBody(msg.Envelope{V: msg.Version, ID: ulid.Make().String(), T: msg.TypeHello, TS: time.Now().Unix(), Seq: 2},
@@ -530,7 +489,7 @@ func TestTenantIsolationWS(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, _, err := c.Read(ctx); err != nil { // the hello reply: b's session is established
+	if _, _, err := c.Read(ctx); err != nil {
 		t.Fatal(err)
 	}
 	c.Close(websocket.StatusNormalClosure, "")
@@ -543,9 +502,6 @@ func TestTenantIsolationWS(t *testing.T) {
 	}
 }
 
-// TestTenantIsolationHTTPPoll: over HTTP polling no secret of organisation b
-// acts as a's device, b's polls never carry a's commands, and b's device
-// speaking freely changes none of a's rows.
 func TestTenantIsolationHTTPPoll(t *testing.T) {
 	ia := startIsolation(t)
 	a, b := ia.a, ia.b
@@ -581,10 +537,6 @@ func TestTenantIsolationHTTPPoll(t *testing.T) {
 	}
 }
 
-// TestTenantIsolationMQTT aims organisation b's device at organisation a's
-// device topics: a's ID with b's secret does not connect, subscriptions to
-// a's topics are refused, a publish into them drops the connection, and none
-// of a's rows change.
 func TestTenantIsolationMQTT(t *testing.T) {
 	ia := startIsolation(t)
 	a, b := ia.a, ia.b
@@ -611,8 +563,6 @@ func TestTenantIsolationMQTT(t *testing.T) {
 		}
 	}
 
-	// The broker answers a publish outside b's own topics by closing the
-	// connection; the token may never complete, so it is not waited on.
 	c.Publish(mqtt.UpTopic(a.device, msg.TypeState), 1, false, []byte(`{}`))
 	for end := time.Now().Add(5 * time.Second); c.IsConnectionOpen() && time.Now().Before(end); {
 		time.Sleep(20 * time.Millisecond)

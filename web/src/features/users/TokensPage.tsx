@@ -22,7 +22,6 @@ export function TokensPage() {
   const qc = useQueryClient()
   const { data: tokens } = useSuspenseQuery(tokensQuery(orgId))
   const refresh = () => qc.invalidateQueries({ queryKey: tokensKey(orgId) })
-  // The secret lives only in this result. reset() on Done clears it; gcTime 0 drops it when the page unmounts.
   const create = useMutation({ mutationFn: createToken, onSuccess: refresh, gcTime: 0 })
   const confirm = useConfirm()
   const revoke = useMutation({ mutationFn: revokeToken, onSettled: refresh })

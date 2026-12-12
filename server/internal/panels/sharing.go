@@ -13,26 +13,22 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// Sharing levels, one for display widgets (with text) and one for control widgets.
 const (
 	Everyone = "everyone"
 	Password = "password"
 	Hidden   = "hidden"
 )
 
-// Values of panels.public_sharing.
 const (
 	CapOff  = "off"
 	CapView = "view"
 	CapFull = "full"
 )
 
-// SharingError is a sharing setting the server refuses; the message is for the admin.
 type SharingError struct{ Message string }
 
 func (e *SharingError) Error() string { return e.Message }
 
-// Sharing is a panel's public-link settings as an admin sees them. It never holds the password.
 type Sharing struct {
 	Link        bool   `json:"link"`
 	Token       string `json:"token"`
@@ -42,7 +38,6 @@ type Sharing struct {
 	Cap         string `json:"cap"`
 }
 
-// SharingInput is a sharing save. Password nil keeps the current one; "" removes it.
 type SharingInput struct {
 	Link     bool
 	Password *string
@@ -57,7 +52,6 @@ func (s *Service) cap() string {
 	return s.PublicSharing
 }
 
-// allowed reports whether cap permits level for display widgets, or control widgets when controls is set.
 func allowed(cap, level string, controls bool) bool {
 	switch {
 	case level == Hidden, cap == CapFull:
@@ -95,9 +89,6 @@ func (s *Service) Sharing(ctx context.Context, orgID, id string) (Sharing, error
 	return sh, nil
 }
 
-// SetSharing saves the link, password and levels together. Turning the link on makes a
-// new token. A new token or a password change bumps share_epoch, so old cookies stop working.
-// The cap is checked only while the link is on; with it off, levels are just stored.
 func (s *Service) SetSharing(ctx context.Context, orgID, id string, in SharingInput) (Sharing, error) {
 	if !validLevel(in.Display) || !validLevel(in.Controls) {
 		return Sharing{}, &SharingError{"display and controls must be everyone, password or hidden"}
@@ -166,7 +157,6 @@ func (s *Service) SetSharing(ctx context.Context, orgID, id string, in SharingIn
 	return sh, nil
 }
 
-// Regenerate replaces the token and bumps share_epoch, so the old link and its cookies stop working.
 func (s *Service) Regenerate(ctx context.Context, orgID, id string) (Sharing, error) {
 	var sh Sharing
 	err := store.InOrg(ctx, s.pool, orgID, func(tx pgx.Tx) error {

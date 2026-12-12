@@ -15,7 +15,7 @@ Pins& self(void* ctx) {
     IOT_ASSERT(ctx != nullptr);
     return *static_cast<Pins*>(ctx);
 }
-}  // namespace
+}
 
 PinHal Pins::hal() { return PinHal{this, &Pins::setMode, &Pins::write, &Pins::read, &Pins::pwm}; }
 
@@ -37,7 +37,6 @@ bool Pins::attach(uint8_t pin, uint8_t& channel) {
         }
     }
     // ponytail: 16 LEDC channels, one per pin, no sharing. The ESP32 profile has fewer pwm pins;
-    // share a channel per frequency if a board ever needs more.
     ++pwmFailures_;
     return false;
 }
@@ -69,7 +68,7 @@ void Pins::setMode(void* ctx, uint8_t pin, PinMode mode) {
         case PinMode::InputPullup: pinMode(pin, INPUT_PULLUP); break;
         case PinMode::InputPulldown: pinMode(pin, INPUT_PULLDOWN); break;
         case PinMode::Output:
-            digitalWrite(pin, p.level_[pin]);  // the level first, so the pin does not glitch
+            digitalWrite(pin, p.level_[pin]);
             pinMode(pin, OUTPUT);
             break;
         case PinMode::Adc: pinMode(pin, ANALOG); break;
@@ -91,7 +90,7 @@ int32_t Pins::read(void* ctx, uint8_t pin, PinMode mode) {
     IOT_ASSERT(ctx != nullptr);
     IOT_ASSERT(pin < kGpioCount);
     if (mode == PinMode::Adc) {
-        return static_cast<int32_t>(analogRead(pin));  // raw 12-bit, 0..4095
+        return static_cast<int32_t>(analogRead(pin));
     }
     return digitalRead(pin) == HIGH ? 1 : 0;
 }
@@ -104,7 +103,6 @@ void Pins::pwm(void* ctx, uint8_t pin, uint16_t dutyPerMille, uint32_t freqHz) {
         return;
     }
     // ponytail: LEDC 10-bit resolution has a frequency floor of about 76 Hz; a profile freq_min
-    // below that is refused here and counted. Drop to 8-bit LEDC or software PWM if a board needs it.
     if (freqHz != 0U && ledcChangeFrequency(c, freqHz, kPwmBits) == 0U) {
         ++p.pwmFailures_;
         return;
@@ -112,5 +110,5 @@ void Pins::pwm(void* ctx, uint8_t pin, uint16_t dutyPerMille, uint32_t freqHz) {
     ledcWrite(c, static_cast<uint32_t>(dutyPerMille) * kPwmMax / 1000U);
 }
 
-}  // namespace esp32
-}  // namespace iot
+}
+}

@@ -1,4 +1,3 @@
-// Package metrics serves Prometheus metrics on their own listener.
 package metrics
 
 import (
@@ -22,10 +21,8 @@ import (
 	"github.com/machiot/machiot/server/internal/telemetry"
 )
 
-// Module serves Handler on metrics.addr while metrics.enabled.
 var Module = fx.Module("metrics", fx.Invoke(serve))
 
-// Handler serves the Go runtime and process collectors and cs.
 func Handler(cs ...prometheus.Collector) http.Handler {
 	reg := prometheus.NewRegistry()
 	reg.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
@@ -59,7 +56,6 @@ func serve(lc fx.Lifecycle, cfg config.Config, gw *gateway.Gateway, tel *telemet
 	})
 }
 
-// loopback reports whether addr names only the loopback interface.
 func loopback(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {

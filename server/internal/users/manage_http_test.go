@@ -68,14 +68,13 @@ func TestUserRoutes(t *testing.T) {
 	if res := call(t, srv, "PATCH", "/api/v1/users/"+opID, ot, oc, `{"role":"viewer"}`); res.status != http.StatusOK || res.body["role"] != "viewer" {
 		t.Fatalf("demote op: %d %v", res.status, res.body)
 	}
-	// Demotion is immediate: the old session no longer passes Admin.
 	if res := call(t, srv, "GET", "/api/v1/users", opT, "", ""); res.status != http.StatusForbidden {
 		t.Fatalf("demoted session list: %d, want 403", res.status)
 	}
 	if res := call(t, srv, "PATCH", "/api/v1/users/"+opID, ot, oc, `{"role":"admin"}`); res.status != http.StatusOK {
 		t.Fatalf("re-promote op: %d %v", res.status, res.body)
 	}
-	ids := map[string]string{} // email -> ID
+	ids := map[string]string{}
 	for _, u := range call(t, srv, "GET", "/api/v1/users", ot, "", "").body["users"].([]any) {
 		m := u.(map[string]any)
 		ids[m["email"].(string)] = m["id"].(string)
@@ -87,7 +86,6 @@ func TestUserRoutes(t *testing.T) {
 		t.Fatalf("missing user: %d, want 404", res.status)
 	}
 
-	// Deleting the viewer ends their session at once (ON DELETE CASCADE).
 	viewerID := ids["viewer@example.com"]
 	if res := call(t, srv, "DELETE", "/api/v1/users/"+viewerID, ot, oc, ""); res.status != http.StatusNoContent {
 		t.Fatalf("delete: %d %v", res.status, res.body)

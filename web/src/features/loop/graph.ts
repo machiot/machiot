@@ -2,11 +2,9 @@ import type { Connection, Edge, Node } from '@xyflow/react'
 import type { Graph, Wire } from '@/api/loop'
 import { opByName, type Params, type PortType } from './ops'
 
-/** OpData is a canvas node's payload; the node id is the graph id. error and live are display only (LoopEditor's props). */
 export type OpData = { type: string; params: Params; label: string; error?: string; live?: string }
 export type OpNode = Node<OpData, 'op'>
 
-/** portOf reads an input handle id: 'in1' → 1. */
 export const portOf = (handle: string | null | undefined): number => Number(handle?.slice(2))
 
 export const wireEdge = (w: Wire): Edge => ({
@@ -22,7 +20,6 @@ export function fromGraph(g: Graph): { nodes: OpNode[]; edges: Edge[] } {
   }
 }
 
-/** toGraph is the PUT body: keys in docs/loop.md order, empty params and labels dropped, positions rounded. */
 export function toGraph(nodes: OpNode[], edges: Edge[]): Graph {
   return {
     nodes: nodes.map(({ id, data, position }) => {
@@ -40,7 +37,6 @@ export function toGraph(nodes: OpNode[], edges: Edge[]): Graph {
   }
 }
 
-/** fits: a boolean (0/1) may feed a number input; a number may not feed a boolean one. */
 export function fits(srcType: string, input: PortType): boolean {
   if (input === 'remote') return srcType === 'REMOTE'
   if (input === 'i2c') return srcType === 'I2C_RD'
@@ -48,10 +44,6 @@ export function fits(srcType: string, input: PortType): boolean {
   return input === 'any' || out === input || (out === 'bool' && input === 'num')
 }
 
-/**
- * canConnect is React Flow's isValidConnection: while dragging it refuses a wire whose types do not fit,
- * onto an input already wired, from a node to itself, or to a port the node lacks. Cycles are the server's.
- */
 export function canConnect(nodes: OpNode[], edges: Edge[], c: Connection | Edge): boolean {
   const src = nodes.find((n) => n.id === c.source)
   const dst = nodes.find((n) => n.id === c.target)
@@ -61,7 +53,6 @@ export function canConnect(nodes: OpNode[], edges: Edge[], c: Connection | Edge)
   return fits(src.data.type, port.type)
 }
 
-/** newNode is a type with no params yet, under the first free id: din1, din2, … */
 export function newNode(type: string, nodes: OpNode[], position: { x: number; y: number }): OpNode {
   const base = type.toLowerCase()
   let i = 1
@@ -71,15 +62,10 @@ export function newNode(type: string, nodes: OpNode[], position: { x: number; y:
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** LoopFile is what export writes: the graph in the PUT /loop form, and the board it was drawn for. */
 export type LoopFile = { format: 'machiot-loop'; version: 1; board: string; graph: Graph }
 
 export const loopFile = (graph: Graph, board: string): LoopFile => ({ format: 'machiot-loop', version: 1, board, graph })
 
-/**
- * parseLoopFile reads a loop file, or a bare graph (a PUT /loop body), and throws a readable Error on a bad
- * shape. It checks only enough for the canvas to draw it; the server checks the rest. board is absent for a bare graph.
- */
 export function parseLoopFile(text: string): { graph: Graph; board?: string } {
   let v: unknown
   try {
@@ -104,7 +90,6 @@ function checkGraph(v: unknown): Graph {
     if (!opByName[n.type]) throw new Error(`Not a loop file: node ${n.id} has unknown type ${n.type}.`)
     if (types.has(n.id)) throw new Error(`Not a loop file: node id ${n.id} is used twice.`)
     if ((n.params !== undefined && !isObj(n.params)) || (n.label !== undefined && typeof n.label !== 'string')) throw new Error(`Not a loop file: node ${n.id} is malformed.`)
-    // Each param the inspector edits must have the kind its field reads: a number, a string, or a source object.
     const bad = isObj(n.params) && opByName[n.type].fields.some((f) => {
       const v = (n.params as Record<string, unknown>)[f.name]
       if (v === undefined) return false
@@ -120,7 +105,6 @@ function checkGraph(v: unknown): Graph {
   for (const w of v.wires) {
     if (!isObj(w) || typeof w.from !== 'string' || typeof w.to !== 'string' || !Number.isInteger(w.port)) throw new Error('Not a loop file: every wire needs from, to and port.')
     if (!types.has(w.from) || !types.has(w.to)) throw new Error('Not a loop file: a wire names a missing node.')
-    // The canvas draws only wires into an existing input, one per input, never a node into itself.
     const ins = opByName[types.get(w.to)!].ins.length
     const into = `${w.to}.${String(w.port)}`
     if (w.from === w.to || (w.port as number) < 0 || (w.port as number) >= ins || inputs.has(into)) throw new Error(`Not a loop file: the wire from ${w.from} to ${w.to} input ${String(w.port)} cannot be drawn.`)

@@ -7,7 +7,6 @@ import { answer, renderApp } from '@/test/render'
 
 afterEach(() => vi.restoreAllMocks())
 
-// A made-up value; real secrets never go in tests.
 const secret = 'iot_test-value-not-a-real-secret'
 
 it('creates a token, shows its secret once and revokes after a confirm', async () => {

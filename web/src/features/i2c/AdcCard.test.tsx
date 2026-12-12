@@ -7,7 +7,6 @@ import { busOn, command, device, i2cDevice, json, mockApi, seriesReply, session 
 import { renderApp } from '@/test/render'
 import { jobLimit, readOps } from './ads1115'
 
-/** server answers the I2C page with one ADS1115 at 0x48 and applies each PATCH to it, as machiotd does. */
 function server(d: Partial<I2cDevice> = {}, extra: Parameters<typeof mockApi>[0] = {}) {
   let dev = i2cDevice({ addr: 0x48, driver: 'ads1115', ...d })
   return mockApi({
@@ -61,7 +60,7 @@ it('the Stream switch saves the interval and range, then stops the stream', asyn
   expect(within(c).getByLabelText('Interval')).toHaveDisplayValue('1 s')
   await user.selectOptions(within(c).getByLabelText('Interval'), '500 ms')
   await user.selectOptions(within(c).getByLabelText('Range'), '±2.048 V')
-  expect(await patches(calls)).toEqual([]) // not streaming: the selects are local
+  expect(await patches(calls)).toEqual([])
   await user.click(sw)
   await waitFor(() => expect(within(c).getByRole('switch', { name: 'Stream' })).toBeChecked())
   await user.click(within(c).getByRole('switch', { name: 'Stream' }))

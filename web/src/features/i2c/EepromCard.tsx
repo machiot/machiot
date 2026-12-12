@@ -18,21 +18,18 @@ const GAP_MS = 100
 
 type Props = { deviceId: string; addr: number; on: boolean; canWrite: boolean }
 
-/** parseAt reads a memory address in hex; undefined outside the chip. */
 function parseAt(s: string): number | undefined {
   const t = s.trim().replace(/^0x/i, '')
   const n = /^[0-9a-f]{1,4}$/i.test(t) ? parseInt(t, 16) : NaN
   return n < SIZE ? n : undefined
 }
 
-/** EepromCard reads and writes the AT24C32 at addr. */
 export function EepromCard({ deviceId, addr, on, canWrite }: Props) {
   const [at, setAt] = useState('0000')
   const [count, setCount] = useState(64)
   const [mode, setMode] = useState<'text' | 'hex'>('text')
   const [data, setData] = useState('')
   const [problem, setProblem] = useState('')
-  // A read is one command, or PARTS for the whole chip: each sent once the one before is ok, GAP_MS later.
   const [read, setRead] = useState({ ids: [] as string[], at: 0, parts: 1 })
   const [wrote, setWrote] = useState('')
   const send = useSendCommand(deviceId)
@@ -51,7 +48,6 @@ export function EepromCard({ deviceId, addr, on, canWrite }: Props) {
     if (read.parts === 1 || !lastOk || read.ids.length >= read.parts) return
     const t = setTimeout(() => sendPart(read.ids.length), GAP_MS)
     return () => clearTimeout(t)
-    // sendPart is new each render; the part to send follows from the ids alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastOk, read.ids.length, read.parts])
   const name = `AT24C32 ${addrHex(addr)}`

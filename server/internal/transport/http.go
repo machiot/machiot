@@ -12,11 +12,8 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// Authenticator checks a device's credentials (devices.Service.Authenticate).
 type Authenticator func(ctx context.Context, deviceID, secret string) (devices.Device, error)
 
-// DeviceCredentials parses "Authorization: Device {id}:{secret}" (protocol §7.2, §7.3).
-// The secret may contain colons; the ID may not.
 func DeviceCredentials(r *http.Request) (id, secret string, ok bool) {
 	v, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Device ")
 	if !ok {
@@ -26,10 +23,6 @@ func DeviceCredentials(r *http.Request) (id, secret string, ok bool) {
 	return id, secret, ok && id != "" && secret != ""
 }
 
-// AuthenticateHTTP authenticates a device request for an HTTP-based
-// transport. It writes 429 rate_limited, 401 unauthorized or 503
-// unavailable itself and then returns ok=false. Only failures count
-// against fails, so a fleet behind one NAT address reconnects freely.
 func AuthenticateHTTP(w http.ResponseWriter, r *http.Request, auth Authenticator, fails *httpserver.Limiter, log *slog.Logger) (devices.Device, bool) {
 	ip := httpserver.ClientIP(r.Context())
 	if fails != nil && fails.Empty(ip, time.Now()) {

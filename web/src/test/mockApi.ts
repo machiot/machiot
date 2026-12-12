@@ -11,7 +11,6 @@ import type { Token, User } from '@/api/users'
 
 type Handler = (req: Request) => Response | Promise<Response>
 
-/** mockApi stubs fetch. Handlers are keyed "METHOD /path"; others get 404. */
 export function mockApi(handlers: Record<string, Handler>): Request[] {
   const calls: Request[] = []
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -30,7 +29,6 @@ export function json(status: number, body: unknown): Response {
   })
 }
 
-/** seriesReply answers GET …/telemetry with one point a minute old per requested key that has a value. */
 export function seriesReply(req: Request, values: Record<string, number>): Response {
   const ts = new Date(Date.now() - 60_000).toISOString()
   const keys = new URL(req.url).searchParams.getAll('key').filter((k) => k in values)
@@ -56,7 +54,6 @@ export const device: Device = {
   created_at: '2026-01-01T00:00:00Z',
 }
 
-/** pin is a pin with no desired and no reported state, plus overrides. */
 export function pin(n: number, p: Partial<Pin> = {}): Pin {
   return {
     pin: n, mode: '', value: null, fail_safe: null, reported_mode: '', reported_value: null,
@@ -64,17 +61,14 @@ export function pin(n: number, p: Partial<Pin> = {}): Pin {
   }
 }
 
-/** busOn is a bus the device runs as asked: SDA 21 / SCL 22 at 100 kHz. */
 export const busOn: Bus = {
   desired: { sda: 21, scl: 22, hz: 100000 }, reported: { sda: 21, scl: 22, hz: 100000 }, updated_at: '2026-01-01T11:00:00Z',
 }
 
-/** i2cDevice is an SSD1306 attached at 0x3C, plus overrides. */
 export function i2cDevice(d: Partial<I2cDevice> = {}): I2cDevice {
   return { addr: 60, driver: 'ssd1306', inited: false, stream_ms: null, range: 1, created_at: '2026-01-01T11:00:00Z', ...d }
 }
 
-/** doorLamp is the docs/loop.md §Graph example: a door switch drives a lamp. */
 export const doorLamp: Graph = {
   nodes: [
     { id: 'door', type: 'DIN', params: { pin: 4, pull: 'up' }, label: 'Door', x: 40, y: 80 },
@@ -83,7 +77,6 @@ export const doorLamp: Graph = {
   wires: [{ from: 'door', to: 'lamp', port: 0 }],
 }
 
-/** loopOf is a saved loop holding graph, deployed and running, plus overrides. */
 export function loopOf(graph: Graph, l: Partial<Loop> = {}): Loop {
   return {
     device_id: 'd1', graph: graph as unknown as Loop['graph'], run: true, params: [], inputs: [], slots: {}, source_id: '0a1b2c3d',
@@ -91,7 +84,6 @@ export function loopOf(graph: Graph, l: Partial<Loop> = {}): Loop {
   }
 }
 
-/** deployOf is a finished standard deploy of d1, plus overrides. */
 export function deployOf(d: Partial<Deploy> = {}): Deploy {
   return {
     id: 'dp1', device_id: 'd1', loop: false, version: '1.2.0+0a1b2c3d', stage: 'done', log_tail: '', created_by: 'user:u1',

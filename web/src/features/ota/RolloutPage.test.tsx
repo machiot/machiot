@@ -30,7 +30,6 @@ it('shows progress, updates job rows live, shows rollback reasons and cancels af
   const row = await screen.findByRole('row', { name: /Greenhouse/ })
   expect(within(row).getByText('sent')).toBeInTheDocument()
 
-  // The device came back on the old image: the row changes at once, the counts after a refetch.
   state = { ...state, jobs: { rolled_back: 1, queued: 1 } }
   const back = { ...job, status: 'rolled_back' as const, reason: 'the device booted the old image' }
   jobs = [back, jobs[1]]

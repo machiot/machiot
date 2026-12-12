@@ -9,11 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Listen subscribes to a Postgres notification channel on a dedicated
-// connection and calls fn, one at a time, for every notification until ctx
-// ends. It returns once LISTEN is active. If the connection fails it
-// reconnects every second; notifications sent meanwhile are lost, so callers
-// need a periodic sweep as well. wait blocks until the loop has stopped.
 func Listen(ctx context.Context, pool *pgxpool.Pool, channel string, fn func(payload string)) (wait func(), err error) {
 	conn, err := listenConn(ctx, pool, channel)
 	if err != nil {
@@ -44,8 +39,6 @@ func Listen(ctx context.Context, pool *pgxpool.Pool, channel string, fn func(pay
 	return func() { <-done }, nil
 }
 
-// listenConn takes a connection out of the pool for good (a listening
-// connection must not be reused for queries) and runs LISTEN on it.
 func listenConn(ctx context.Context, pool *pgxpool.Pool, channel string) (*pgx.Conn, error) {
 	pc, err := pool.Acquire(ctx)
 	if err != nil {

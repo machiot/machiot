@@ -10,26 +10,18 @@ import (
 	"strings"
 )
 
-// Program is an ordered, validated loop for Generate: node i writes slot i, and its inputs come before it.
 type Program struct {
 	Nodes     []Node
-	Labels    []string // editor labels by node, for the comments; may be shorter than Nodes
-	Prefixes  []string // I2C_DISP text prefixes by node; may be shorter than Nodes
-	Names     []string // EMIT_EVT/EMIT_TELEM names by node, the key the device sends; "" sends loop.<slot>
-	Namespace string   // C++ namespace inside iot::loop; "iot::loop::gen" on a device
+	Labels    []string
+	Prefixes  []string
+	Names     []string
+	Namespace string
 }
 
-// ErrGenerate reports a program Generate cannot write.
 var ErrGenerate = errors.New("loopfmt: cannot generate")
 
-// idHole marks kMeta's id until Generate writes it. label() never emits a NUL, so it occurs once.
 const idHole = "\x00"
 
-// Generate writes p as C++ over iot_loop_lib.h: one statement per node, wires as locals, the node
-// table as kMeta, and the tunable params (Tunable) as gP, which the scan reads and loop.tune writes.
-// It returns the CRLF source and the loop id: the first 32 bits of SHA-256 of the source generated
-// from Blank nodes without labels, with the id written as 0. So a tune or a relabel keeps the id, and
-// a device running it needs no build. It does not validate p: run Validate first.
 func Generate(p Program) ([]byte, uint32, error) {
 	if len(p.Nodes) == 0 || len(p.Nodes) > MaxNodes {
 		return nil, 0, fmt.Errorf("%w: %d nodes, want 1 to %d", ErrGenerate, len(p.Nodes), MaxNodes)
@@ -52,7 +44,6 @@ func Generate(p Program) ([]byte, uint32, error) {
 	return []byte(strings.Replace(src, idHole, fmt.Sprintf("0x%08X", id), 1)), id, nil
 }
 
-// render is p's CRLF source with idHole for the id.
 func render(p Program) (string, error) {
 	var table, tuned, state, body strings.Builder
 	specs, buses, hasLCD, hasOLED := dispPlan(p)
@@ -146,21 +137,19 @@ void run(const Inputs& in, Ctx& c) {
 }  // namespace %s
 `
 
-// counters number PARAM, REMOTE and EMIT_TELEM nodes in slot order: their loop.param, loop.in and telem index.
 type counters struct {
 	params, remotes, telems int
-	remoteOf                map[uint8]int // REMOTE node → its loop.in index
+	remoteOf                map[uint8]int
 }
 
 var binaryOps = map[Op]string{OpLt: "lt", OpGt: "gt", OpEq: "eq", OpAdd: "add", OpSub: "sub", OpMul: "mul", OpDiv: "div"}
 var timerOps = map[Op]string{OpTon: "ton", OpTof: "tof", OpTp: "tp"}
 var logicOps = map[Op]string{OpAnd: "land", OpOr: "lor", OpXor: "lxor"}
 
-// expr is node i's C++ expression and its op:: state type ("" when stateless).
 func expr(i int, n Node, k *counters) (string, string, error) {
 	a, b := arg(n, 0), arg(n, 1)
 	s := fmt.Sprintf("s.n%d", i)
-	p0, p1 := fmt.Sprintf("gP[%d][0]", i), fmt.Sprintf("gP[%d][1]", i) // tunable: read live
+	p0, p1 := fmt.Sprintf("gP[%d][0]", i), fmt.Sprintf("gP[%d][1]", i)
 	ms := fmt.Sprintf("static_cast<uint32_t>(%s)", p0)
 	if name, ok := logicOps[n.Op]; ok {
 		if n.In[2] != Unused {
@@ -235,7 +224,6 @@ func expr(i int, n Node, k *counters) (string, string, error) {
 	return "", "", fmt.Errorf("%w: node %d: no code for op %d", ErrGenerate, i, n.Op)
 }
 
-// arg is input k as a local, or 0 when not connected (the VM reads an unused input as 0).
 func arg(n Node, k int) string {
 	if n.In[k] == Unused {
 		return "0"
@@ -243,9 +231,6 @@ func arg(n Node, k int) string {
 	return fmt.Sprintf("n%d", n.In[k])
 }
 
-// nameTable is the kNames definition and kMeta's reference to it: "" and nullptr when no node has a name.
-// A name goes into a C++ string literal and the JSON key unescaped, so only an emit may have one, and only
-// ValidName ones.
 func nameTable(p Program) (string, string, error) {
 	var b strings.Builder
 	named := false
@@ -268,7 +253,6 @@ func nameTable(p Program) (string, string, error) {
 	return fmt.Sprintf("\nconstexpr const char* kNames[%d] = {\n%s};\n", len(p.Nodes), b.String()), "kNames", nil
 }
 
-// ValidName is whether s may name a PARAM or an emit: 1 to 32 of a-z, 0-9 and _, starting with a letter.
 func ValidName(s string) bool {
 	if len(s) == 0 || len(s) > 32 || s[0] < 'a' || s[0] > 'z' {
 		return false
@@ -281,7 +265,6 @@ func ValidName(s string) bool {
 	return true
 }
 
-// lit is v as a C++ int32 literal; -2147483648 is not one.
 func lit(v int32) string {
 	if v == math.MinInt32 {
 		return "INT32_MIN"
@@ -289,8 +272,6 @@ func lit(v int32) string {
 	return strconv.Itoa(int(v))
 }
 
-// label is node i's label made safe for a // comment: at most 60 bytes, and each byte that is not printable
-// ASCII, a backslash or a '?' becomes "\?", so no trigraph (??/ would splice the line) can form.
 func label(labels []string, i int) string {
 	if i >= len(labels) {
 		return ""

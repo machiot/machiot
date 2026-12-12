@@ -29,7 +29,6 @@ import (
 	"github.com/machiot/machiot/server/internal/transport/mqtt"
 )
 
-// freeAddr returns a 127.0.0.1 address that was free a moment ago.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -40,8 +39,6 @@ func freeAddr(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// serveConfig is a dev-mode config on a fresh database with a plaintext
-// MQTT listener on a free port.
 func serveConfig(t *testing.T) config.Config {
 	t.Helper()
 	return config.Config{
@@ -160,7 +157,6 @@ func TestServeAnswersHelloOverWS(t *testing.T) {
 	}
 }
 
-// devicePost sends envelopes to POST /v1/device/messages as id:secret.
 func devicePost(t *testing.T, base, id, secret string, es ...msg.Envelope) (int, []byte) {
 	t.Helper()
 	parts := make([]json.RawMessage, len(es))
@@ -222,8 +218,6 @@ func TestServeAnswersHelloOverHTTP(t *testing.T) {
 	}
 }
 
-// TestSimOverWS: machiotsim's device logic on the WebSocket link follows a pin
-// command sent over REST.
 func TestSimOverWS(t *testing.T) {
 	ia := startIsolation(t)
 	a := ia.a
@@ -253,8 +247,6 @@ func TestSimOverWS(t *testing.T) {
 	t.Fatalf("simulated pins = %+v, want pin 2 output 1", s.Pins())
 }
 
-// TestSimOverHTTP: machiotsim's device logic on the HTTP polling link follows a
-// pin command sent over REST.
 func TestSimOverHTTP(t *testing.T) {
 	ia := startIsolation(t)
 	a := ia.a
@@ -286,7 +278,7 @@ func TestSimOverHTTP(t *testing.T) {
 
 func TestServeFailsWithoutAListener(t *testing.T) {
 	cfg := serveConfig(t)
-	cfg.Server.DevMode = false // outside dev_mode nothing defaults the listener
+	cfg.Server.DevMode = false
 	cfg.Transport.MQTT.PlainAddr = ""
 	a := fx.New(Options(cfg))
 	if err := a.Err(); err != nil {

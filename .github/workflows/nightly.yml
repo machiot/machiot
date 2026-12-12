@@ -14,11 +14,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # 10,000 devices need about 10,000 sockets on the server side and as many
-      # on the client side, so raise the open-file limit to the hard limit.
-      # The ephemeral port range (ip_local_port_range, about 28,000 ports on
-      # ubuntu-latest) must also hold 10,000 outgoing sockets: a smaller range
-      # makes dials fail before the server is ever stressed.
       - name: load test (10,000 devices, server and fleet in one process)
         run: |
           ulimit -n "$(ulimit -Hn)"
@@ -29,8 +24,6 @@ jobs:
           MACHIOT_LOAD_RATE: "50"
           MACHIOT_LOAD_TELEMETRY: 30s
           MACHIOT_LOAD_REPORT: ${{ github.workspace }}/load-report.md
-      # No -race here: at 10,000 devices the race detector's memory cost would
-      # measure the detector, not the server.
       - name: report
         if: always()
         run: |
@@ -59,7 +52,6 @@ jobs:
           openssl ecparam -name prime256v1 -genkey -noout -out "$RUNNER_TEMP/s/ota.pem"
           openssl ec -in "$RUNNER_TEMP/s/ota.pem" -pubout -out "$RUNNER_TEMP/s/ota.pub.pem"
           chmod a+r "$RUNNER_TEMP/s/"*
-      # --network none: a deploy must not download anything.
       - name: One ESP32 and one ESP8266 build through the API
         run: |
           docker run -d --name fwbuild --network none -v "$RUNNER_TEMP/s:/run/secrets:ro" \

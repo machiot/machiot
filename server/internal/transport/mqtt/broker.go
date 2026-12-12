@@ -21,11 +21,8 @@ import (
 	"github.com/machiot/machiot/server/internal/transport"
 )
 
-// Authenticator checks device credentials (devices.Service.Authenticate).
 type Authenticator func(ctx context.Context, deviceID, secret string) (devices.Device, error)
 
-// Options configures New. Config supplies server.tls, transport.mqtt.* and
-// limits.max_envelope_bytes.
 type Options struct {
 	Config  config.Config
 	Auth    Authenticator
@@ -34,34 +31,29 @@ type Options struct {
 	Log     *slog.Logger
 }
 
-// Broker is the embedded MQTT broker and its adapter to the gateway.
 type Broker struct {
 	o                  Options
 	srv                *mochi.Server
 	tlsAddr, plainAddr string
-	ctx                context.Context // ends on Close
+	ctx                context.Context
 	cancel             context.CancelFunc
 	closeOnce          sync.Once
 	closeErr           error
 
-	authSlots chan struct{} // bounds concurrent Auth calls so a connect flood cannot drain the DB pool
+	authSlots chan struct{}
 
 	mu       sync.Mutex
-	known    map[string]devices.Device  // last authenticated record per device ID; bounded by the device count
-	sessions map[*mochi.Client]*session // established connections
+	known    map[string]devices.Device
+	sessions map[*mochi.Client]*session
 }
 
 const (
 	authTimeout    = 5 * time.Second
-	packetOverhead = 512 // fixed header, topic and properties on top of the envelope
+	packetOverhead = 512
 )
 
-// connectTimeout bounds the TLS handshake and the wait for CONNECT. mochi sets
-// no deadline until CONNECT is read, and Close waits for every accepted socket.
 var connectTimeout = 10 * time.Second
 
-// deadlineListener gives every accepted socket connectTimeout to send CONNECT;
-// mochi replaces the deadline with its keep-alive one once CONNECT is read.
 type deadlineListener struct{ net.Listener }
 
 func (l deadlineListener) Accept() (net.Conn, error) {
@@ -72,7 +64,6 @@ func (l deadlineListener) Accept() (net.Conn, error) {
 	return c, err
 }
 
-// New opens the listeners and starts serving.
 func New(o Options) (*Broker, error) {
 	if o.Log == nil {
 		o.Log = slog.Default()
@@ -136,23 +127,18 @@ func New(o Options) (*Broker, error) {
 	return b, nil
 }
 
-// TLSAddr is the bound MQTTS address, or "" when TLS is off.
 func (b *Broker) TLSAddr() string { return b.tlsAddr }
 
-// PlainAddr is the bound plaintext address, or "" when it is off.
 func (b *Broker) PlainAddr() string { return b.plainAddr }
 
-// Close stops the listeners and drops every connection.
 func (b *Broker) Close() error {
 	b.closeOnce.Do(func() {
-		b.cancel() // first: a Receive blocked on its context would stall srv.Close
+		b.cancel()
 		b.closeErr = b.srv.Close()
 	})
 	return b.closeErr
 }
 
-// hook is the broker's only mochi hook: authentication, ACLs and the session
-// lifecycle.
 type hook struct {
 	mochi.HookBase
 	b *Broker
@@ -204,8 +190,6 @@ func (h *hook) OnConnectAuthenticate(cl *mochi.Client, pk packets.Packet) bool {
 	return true
 }
 
-// OnACLCheck keeps a device inside d/{its_id}/ (cl.ID is the device ID, checked
-// at connect). The server's own inline client may use any topic.
 func (h *hook) OnACLCheck(cl *mochi.Client, topic string, write bool) bool {
 	return cl.Net.Inline || allowed(cl.ID, topic, write)
 }
@@ -213,7 +197,7 @@ func (h *hook) OnACLCheck(cl *mochi.Client, topic string, write bool) bool {
 func (h *hook) OnSessionEstablished(cl *mochi.Client, _ packets.Packet) {
 	b := h.b
 	b.mu.Lock()
-	d := b.known[cl.ID] // set by OnConnectAuthenticate for this device
+	d := b.known[cl.ID]
 	b.mu.Unlock()
 	ctx, cancel := context.WithCancel(b.ctx)
 	s := &session{b: b, cl: cl, dev: d, ctx: ctx, cancel: cancel}
@@ -223,8 +207,6 @@ func (h *hook) OnSessionEstablished(cl *mochi.Client, _ packets.Packet) {
 		cl.Stop(err)
 		return
 	}
-	// No packet is read before this hook returns, so the session is in the
-	// map before its first OnPublish or OnDisconnect.
 	b.mu.Lock()
 	b.sessions[cl] = s
 	b.mu.Unlock()
@@ -236,9 +218,9 @@ func (h *hook) OnPublish(cl *mochi.Client, pk packets.Packet) (packets.Packet, e
 	s := b.sessions[cl]
 	b.mu.Unlock()
 	if s == nil {
-		return pk, nil // the server's inline client
+		return pk, nil
 	}
-	_, t, _ := parseUp(pk.TopicName) // the ACL already refused other topics
+	_, t, _ := parseUp(pk.TopicName)
 	if t == lwt {
 		return pk, nil
 	}
@@ -248,7 +230,7 @@ func (h *hook) OnPublish(cl *mochi.Client, pk packets.Packet) (packets.Packet, e
 	}
 	if err != nil {
 		b.o.Log.Info("mqtt: dropped uplink", "device", s.dev.ID, "topic", pk.TopicName, "err", err)
-		return pk, nil // still acknowledged, so the device does not resend it
+		return pk, nil
 	}
 	if err := b.o.Gateway.Receive(s.ctx, s, e); err != nil {
 		b.o.Log.Info("mqtt: closing session", "device", s.dev.ID, "err", err)
@@ -264,7 +246,7 @@ func (h *hook) OnDisconnect(cl *mochi.Client, err error, _ bool) {
 	delete(b.sessions, cl)
 	b.mu.Unlock()
 	if s == nil {
-		return // refused by Connect, or never established
+		return
 	}
 	s.cancel()
 	reason := "disconnected"

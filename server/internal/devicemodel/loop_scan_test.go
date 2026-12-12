@@ -40,7 +40,7 @@ func TestScanFollowsInput(t *testing.T) {
 	if _, ok := d.Scan(50); !ok || d.pins[2].V != 1 {
 		t.Fatalf("pin 2 = %d after a scan, want 1", d.pins[2].V)
 	}
-	d.Unlink() // no REMOTE: harmless
+	d.Unlink()
 }
 
 func TestSetInputRecordsEdges(t *testing.T) {

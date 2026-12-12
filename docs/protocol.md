@@ -236,7 +236,7 @@ I²C limits. A command that breaks one is rejected `invalid`. A board without ca
 | Ops per command | 1–16 |
 | An op | exactly one of `w` or `r` |
 | Write length (bytes), read `n` | 1–`max_xfer` from the board profile |
-| Read bytes per command | at most 512 |
+| Read bytes per command | at most 512, or what the ack can carry in `limits.max_envelope_bytes` (388 with 1024) |
 | Hex | even length, `0-9a-fA-F`, no spaces |
 
 Loop commands. A board without capability `loop` rejects every `loop.*` command `unsupported`, before reading the arguments. On a build with both pins and loop, `pin.write`, `pin.mode` and `pwm.set` are rejected `busy` while the loop runs, also before the arguments. A loop-only build has no pin commands, so they are `unsupported`. Every other command works in any loop state.

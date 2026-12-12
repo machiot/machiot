@@ -18,7 +18,6 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// headerRT adds an Authorization header to every request.
 type headerRT struct{ authz string }
 
 func (h headerRT) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -27,7 +26,6 @@ func (h headerRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// serve mounts /mcp as the module does and returns its URL.
 func (f *fixture) serve(t *testing.T) string {
 	r := chi.NewRouter()
 	r.Use(httpserver.WithClientIP)
@@ -62,7 +60,7 @@ func TestListToolsAndInstructions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != len(tools)+1 { // + loop_guide
+	if len(res.Tools) != len(tools)+1 {
 		t.Fatalf("%d tools", len(res.Tools))
 	}
 }
@@ -80,7 +78,6 @@ func TestCallListDevices(t *testing.T) {
 	}
 }
 
-// Tool calls count against the API rate limit; /mcp itself does not.
 func TestToolCallsCountAgainstAPILimit(t *testing.T) {
 	f := newFixture(t)
 	f.deps.Users.APILimit = httpserver.NewLimiter(1, 1)
@@ -117,7 +114,7 @@ func TestSendCommandWaitsForAck(t *testing.T) {
 	f := newFixture(t)
 	id := f.device(t, "kitchen")
 	cs := connect(t, f.serve(t), f.token(t, "operator", "devices:read", "commands:write"))
-	go func() { // play the device: ack the first command that appears
+	go func() {
 		for range 100 {
 			time.Sleep(20 * time.Millisecond)
 			list, _ := f.deps.Commands.List(ctx, f.org, id)

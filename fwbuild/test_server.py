@@ -96,17 +96,17 @@ class ServerTest(unittest.TestCase):
             {**BODY, "recipe": {**RECIPE, "features": [{"a": 1}]}},
             {**BODY, "recipe": {**RECIPE, "features": [[1]]}},
             {**BODY, "version": "1.2.0+0a1b2c3d\n"},
-            b"[" * 100000,  # RecursionError in json.loads, not a dropped connection
+            b"[" * 100000,
         ]
         for body in bad:
             with self.subTest(body=body if isinstance(body, bytes) else body["recipe"]["features"]):
                 self.assertEqual(self.call("POST", "/builds", body)[0], 400)
-        self.assertEqual(self.call("GET", "/version")[0], 200)  # the server still answers
+        self.assertEqual(self.call("GET", "/version")[0], 200)
 
     def test_queue_full_is_429(self):
         self.gate.clear()
         first = json.loads(self.call("POST", "/builds", BODY)[1])["id"]
-        for _ in range(100):  # wait until the worker has taken the first job off the queue
+        for _ in range(100):
             if self.builds.get(first)["state"] == "building":
                 break
             time.sleep(0.05)

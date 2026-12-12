@@ -1,4 +1,3 @@
-/** mockReactFlow gives jsdom the layout APIs @xyflow/react measures nodes with. Call it at the top of a test file. */
 export function mockReactFlow(): void {
   globalThis.ResizeObserver ??= class {
     constructor(private cb: ResizeObserverCallback) {}

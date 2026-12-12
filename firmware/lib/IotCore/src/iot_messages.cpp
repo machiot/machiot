@@ -18,7 +18,6 @@ constexpr CapName kCaps[] = {{kCapGpio, "gpio"}, {kCapAdc, "adc"},         {kCap
                              {kCapOta, "ota"},   {kCapTaskman, "taskman"}, {kCapI2c, "i2c"},
                              {kCapLoop, "loop"}};
 
-// Bounded JSON text writer. Strings go out unescaped, so only text that needs no escaping is allowed.
 class Out {
 public:
     Out(char* buf, size_t cap) : buf_(buf), cap_(buf == nullptr ? 0U : cap) { IOT_ASSERT(buf != nullptr); }
@@ -34,7 +33,7 @@ public:
         put('"');
         for (size_t i = 0; s != nullptr && s[i] != '\0' && i < kMaxEnvelopeBytes; ++i) {
             const char c = s[i];
-            if (c < 0x20 || c == '"' || c == '\\') {  // char is signed: non-ASCII bytes are negative too
+            if (c < 0x20 || c == '"' || c == '\\') {
                 bad_ = true;
             }
             put(c);
@@ -132,7 +131,6 @@ void statePins(Out& o, const Device& d) {
     }
 }
 
-// Protocol §3.3: the running bus, or the refused setting plus err. Nothing when the bus is off.
 void stateI2c(Out& o, const Device& d) {
     const I2cBus& b = d.i2cBus();
     if (!b.set) {
@@ -164,7 +162,7 @@ void stateConfig(Out& o, const Device& d) {
         if (d.scheduler().period(p.tasks[i].name, per) ||
             (d.hasRtScheduler() && d.rtScheduler().period(p.tasks[i].name, per))) {
             o.raw("\"task.");
-            o.raw(p.tasks[i].name);  // generated from profiles/: [a-z_] only
+            o.raw(p.tasks[i].name);
             o.raw(".period\":");
             o.num(per);
             o.raw(",");
@@ -209,7 +207,7 @@ void taskRows(Out& o, const Scheduler& s, bool& first) {
         const TaskReport t = s.report(i);
         o.sep(first);
         o.raw("{\"n\":");
-        o.str(t.name);  // a literal from addTask: [a-z_] in practice; a quote fails finish()
+        o.str(t.name);
         field(o, ",\"c\":", static_cast<int64_t>(t.runs));
         field(o, ",\"avg\":", t.avgUs);
         field(o, ",\"max\":", t.maxUs);
@@ -220,8 +218,6 @@ void taskRows(Out& o, const Scheduler& s, bool& first) {
     }
 }
 
-// The main scheduler's tasks, then the real-time ones. The server keys rows by name
-// (sys.task.<n>.*) and keeps at most kMaxTasks of them.
 void statsTasks(Out& o, const Scheduler& s, const StatsInfo& st) {
     IOT_ASSERT(st.rt != &s);
     IOT_ASSERT(st.rt == nullptr || s.size() + st.rt->size() <= kMaxTasks);
@@ -258,7 +254,6 @@ void statsMem(Out& o, const Scheduler&, const StatsInfo& st) {
 
 void statsNet(Out& o, const Scheduler&, const StatsInfo& st) {
     // ponytail: rtt is 0 (the server sends ping and times it); q is 0 because every transport drains its
-    // inbox on each poll, so the depth at report time is always 0. Add Inbox::size() if a queue appears.
     field(o, "\"net\":{\"rtt\":0,\"clat\":", st.clatMs);
     field(o, ",\"q\":0,\"rc\":", st.reconnects);
     if (st.rssi != 0) {
@@ -280,7 +275,7 @@ using GroupFn = void (*)(Out&, const Scheduler&, const StatsInfo&);
 constexpr GroupFn kGroupFns[] = {&statsTasks, &statsLoop, &statsMem, &statsNet, &statsHealth};
 static_assert(sizeof kGroupFns / sizeof kGroupFns[0] == kMetricGroupCount, "one writer per kMetricGroups entry");
 
-}  // namespace
+}
 
 const char* toString(ResetReason r) {
     const uint8_t i = static_cast<uint8_t>(r);
@@ -345,7 +340,7 @@ Result encodeState(const OutHeader& h, const Device& d, char* out, size_t cap, s
     statePins(o, d);
     o.raw("],\"config\":{");
     stateConfig(o, d);
-    o.raw("}");  // config
+    o.raw("}");
     stateI2c(o, d);
     o.raw("}}");
     return o.finish(written);
@@ -406,7 +401,7 @@ Result encodeLoopEvent(const OutHeader& h, const LoopEvent& e, char* out, size_t
     if (e.kind == LoopEventKind::Emit) {
         o.raw("\"k\":\"loop\",\"n\":");
         o.num(static_cast<uint32_t>(e.node));
-        if (e.name != nullptr) {  // a-z, 0-9 and _ only (loops.Compile): nothing to escape
+        if (e.name != nullptr) {
             o.raw(",\"name\":\"");
             o.raw(e.name);
             o.raw("\"");
@@ -478,21 +473,21 @@ void i2cSample(Out& o, const I2cSample& s, bool first) {
     o.raw("}");
 }
 
-}  // namespace
+}
 
 size_t i2cSampleBytes(const I2cSample& s) {
-    const size_t base = 11U + decDigits(s.j) + decDigits(s.t);  // {"j": ,"t": }
+    const size_t base = 11U + decDigits(s.j) + decDigits(s.t);
     if (s.e != AckReason::None) {
-        return base + 7U + strlen(toString(s.e));  // ,"e":"…"
+        return base + 7U + strlen(toString(s.e));
     }
     if (s.n == 0U) {
         return base;
     }
-    size_t k = 0;  // read ops
+    size_t k = 0;
     for (uint8_t i = 0; i < kI2cMaxJobRead; ++i) {
         k += (s.ends >> i) & 1U;
     }
-    return base + 6U + 2U * s.n + 3U * k;  // ,"r":[ ] plus two hex digits a byte, quotes and commas
+    return base + 6U + 2U * s.n + 3U * k;
 }
 
 Result encodeI2c(const OutHeader& h, const I2cSample* s, uint8_t n, char* out, size_t cap, size_t& written) {
@@ -510,14 +505,14 @@ Result encodeI2c(const OutHeader& h, const I2cSample* s, uint8_t n, char* out, s
 
 void I2cBatch::add(const I2cSample& s, I2cFlushFn f, void* ctx) {
     IOT_ASSERT(n_ <= kI2cMaxSamples);
-    size_t body = 8U + i2cSampleBytes(s);  // {"s":[ ]} around s
+    size_t body = 8U + i2cSampleBytes(s);
     for (uint8_t i = 0; i < n_ && i < kI2cMaxSamples; ++i) {
-        body += i2cSampleBytes(buf_[i]) + 1U;  // and a comma
+        body += i2cSampleBytes(buf_[i]) + 1U;
     }
     if (n_ > 0U && body + kI2cEnvelopeOverhead > max_) {
         drain(f, ctx);
     }
-    if (n_ >= kI2cMaxSamples) {  // a failed flush kept them: the oldest goes
+    if (n_ >= kI2cMaxSamples) {
         memmove(buf_, buf_ + 1, sizeof buf_[0] * (kI2cMaxSamples - 1U));
         n_ = static_cast<uint8_t>(kI2cMaxSamples - 1U);
     }
@@ -541,4 +536,4 @@ void I2cBatch::drain(I2cFlushFn f, void* ctx) {
     }
 }
 
-}  // namespace iot
+}

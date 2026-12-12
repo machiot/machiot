@@ -44,7 +44,7 @@ func TestStoreBuilt(t *testing.T) {
 	}
 	got, err := s.ByVersion(ctx, org.ID, "esp32-devkit", "1.2.0+0a1b2c3d")
 	if err != nil || got.ID != fw.ID || string(got.Recipe) != `{"log": 1, "board": "esp32-devkit", "features": [], "transport": "mqtt", "accept_build_key": true}` {
-		t.Fatalf("ByVersion: %+v %v", got, err) // jsonb text output reorders keys
+		t.Fatalf("ByVersion: %+v %v", got, err)
 	}
 	if _, err := s.StoreBuilt(ctx, org.ID, "esp32-devkit", "1.2.0+0a1b2c3d", recipe, image); !errors.Is(err, ErrExists) {
 		t.Fatalf("again: %v, want ErrExists", err)

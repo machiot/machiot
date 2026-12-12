@@ -24,12 +24,12 @@ type vector struct {
 		Pins      []msg.PinState `json:"pins"`
 		OTAActive bool           `json:"ota_active"`
 		I2C       *givenI2C      `json:"i2c"`
-		Loop      string         `json:"loop"` // "run" or "stop": spec/loop/device-loop.json
+		Loop      string         `json:"loop"`
 	} `json:"given"`
 	Now      int64             `json:"now"`
 	PadBytes int               `json:"pad_bytes"`
 	Steps    []json.RawMessage `json:"steps"`
-	Ticks    []int64           `json:"ticks"` // device ms clock; Tick runs at each, connected
+	Ticks    []int64           `json:"ticks"`
 	Expect   struct {
 		Decode string `json:"decode"`
 		Ack    *struct {
@@ -42,14 +42,11 @@ type vector struct {
 			State string `json:"state"`
 			R     string `json:"r"`
 		} `json:"loop"`
-		I2C     json.RawMessage   `json:"i2c"`      // the reported bus after everything
-		I2CSent []json.RawMessage `json:"i2c_sent"` // i2c bodies sent during ticks, in order
+		I2C     json.RawMessage   `json:"i2c"`
+		I2CSent []json.RawMessage `json:"i2c_sent"`
 	} `json:"expect"`
 }
 
-// givenI2C is a running bus with simulated chips: decimal address to the hex
-// bytes reads return. Its own fields, not an embedded msg.I2CBus, whose
-// UnmarshalJSON would be promoted and drop chips.
 type givenI2C struct {
 	SDA   int               `json:"sda"`
 	SCL   int               `json:"scl"`
@@ -74,7 +71,7 @@ func runVector(t *testing.T, path string) {
 	}
 	var v vector
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields() // catches typos in vector files
+	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil {
 		t.Fatalf("bad vector file: %v", err)
 	}
@@ -130,7 +127,7 @@ func runVector(t *testing.T, path string) {
 			t.Fatalf("step %d: decode: %v", i, err)
 		}
 		lastID = env.ID
-		if env.T == msg.TypeHello { // a server hello: apply desired as on connection
+		if env.T == msg.TypeHello {
 			r, err := msg.Body[msg.HelloReply](env)
 			if err != nil {
 				t.Fatalf("step %d: hello: %v", i, err)
@@ -196,7 +193,6 @@ func checkDecode(t *testing.T, err error, want string) {
 	}
 }
 
-// pad adds a top-level "_pad" field so the envelope reaches a given size.
 func pad(step json.RawMessage, n int) []byte {
 	if n <= 0 {
 		return step

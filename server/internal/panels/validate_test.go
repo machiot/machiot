@@ -87,7 +87,6 @@ func TestValidateFollowCap(t *testing.T) {
 	if len(errs) != 1 || errs[0].Widget != fmt.Sprintf("w%d", MaxFollow) || !strings.Contains(errs[0].Message, "telemetry from at most 32 devices per panel") {
 		t.Fatalf("Validate = %v, want the follow cap on the 33rd widget", errs)
 	}
-	// The same device on every widget counts once.
 	d.Widgets = d.Widgets[:0]
 	for i := range MaxFollow + 1 {
 		d.Widgets = append(d.Widgets, Widget{ID: fmt.Sprintf("w%d", i), Type: "value", Layout: Layout{W: 2, H: 2, Y: i * 2},

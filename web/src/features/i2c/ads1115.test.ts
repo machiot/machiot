@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { config, intervals, periodLabel, readOps, streamKeys, volts, WAIT } from './ads1115'
 
 it('starts a single-shot conversion of each channel against GND', () => {
-  expect(config(0, 1)).toBe('01C3E3') // OS, AIN0/GND, ±4.096 V, single-shot; 860 SPS, comparator off
+  expect(config(0, 1)).toBe('01C3E3')
   expect(config(3, 0)).toBe('01F1E3')
   expect(config(1, 5)).toBe('01DBE3')
 })
@@ -23,5 +23,5 @@ it('turns each value read into volts, signed', () => {
 it('names the stream periods and a streaming chip telemetry keys', () => {
   expect(intervals.map(periodLabel)).toEqual(['100 ms', '250 ms', '500 ms', '1 s', '5 s', '10 s', '60 s'])
   expect(streamKeys(0x48)).toEqual(['ads1115.0x48.a0', 'ads1115.0x48.a1', 'ads1115.0x48.a2', 'ads1115.0x48.a3'])
-  expect(streamKeys(0x4b)[3]).toBe('ads1115.0x4B.a3') // the server writes the address as 0x%02X
+  expect(streamKeys(0x4b)[3]).toBe('ads1115.0x4B.a3')
 })

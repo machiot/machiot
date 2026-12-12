@@ -4,11 +4,9 @@ import { metric } from '@/lib/format'
 const W = 300
 const H = 80
 const r = (x: number) => Math.round(x * 10) / 10
-// The second line is dashed as well as lighter, so colour is never the only difference.
 const strokes = [
   { stroke: 'var(--foreground)' },
   { stroke: 'var(--muted-foreground)', strokeDasharray: '4 3' },
-  // Series 3-8: Okabe-Ito colours (colour-blind-safe, readable on light and dark), dashes vary too.
   { stroke: '#0072B2' },
   { stroke: '#D55E00', strokeDasharray: '4 3' },
   { stroke: '#009E73' },
@@ -17,7 +15,6 @@ const strokes = [
   { stroke: '#56B4E9', strokeDasharray: '4 3' },
 ]
 
-/** polyline maps (time, value) points into the chart box; y grows downwards. */
 export function polyline(pts: { t: number; v: number }[], from: number, to: number, lo: number, hi: number): string {
   return pts.map((p) => `${r(((p.t - from) / (to - from)) * W)},${r(H - ((p.v - lo) / (hi - lo)) * H)}`).join(' ')
 }
@@ -25,8 +22,6 @@ export function polyline(pts: { t: number; v: number }[], from: number, to: numb
 export const fmt = (v: number | undefined) => (v === undefined ? '—' : Number.isInteger(v) ? String(v) : v.toFixed(1))
 const show = (f: (v: number) => string, v: number | undefined) => (v === undefined ? '—' : f(v))
 
-/** LineChart draws up to eight series over [from, to) in ms, with their latest values as text in each key's unit.
- * name, when set, is the legend label (key still picks the unit and format). */
 export function LineChart({ label, series, from, to }: { label: string; series: (Series & { name?: string })[]; from: number; to: number }) {
   const lines = series.map((s) => ({ key: s.key, name: s.name ?? metric(s.key).label, pts: s.points.map((p) => ({ t: Date.parse(p.ts), v: p.v })) }))
   const vs = lines.flatMap((l) => l.pts.map((p) => p.v))

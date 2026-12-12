@@ -23,11 +23,9 @@ function setDismissed(v: string): void {
   try {
     sessionStorage.setItem(dismissedKey, v)
   } catch {
-    // ignore storage failures
   }
 }
 
-/** UpdateBanner notifies admins when a newer GitHub release is available, downloading, or ready to install. */
 export function UpdateBanner() {
   const session = useSession()
   const isAdmin = hasRole(session, 'admin')

@@ -35,7 +35,6 @@ func TestDeviceRoutes(t *testing.T) {
 		t.Fatalf("get missing: %d %v", res.status, res.body)
 	}
 
-	// Provisioning tokens: admin only, board checked, secret not cached.
 	if res := do(t, f.srv, "POST", "/api/v1/provisioning-tokens", viewer, `{"board":"esp32-devkit"}`); res.status != http.StatusForbidden {
 		t.Fatalf("viewer token create: %d, want 403", res.status)
 	}
@@ -59,7 +58,6 @@ func TestDeviceRoutes(t *testing.T) {
 		}
 	}
 
-	// Rename: admin only; the name is trimmed, bounded and recorded.
 	if res := do(t, f.srv, "PATCH", "/api/v1/devices/"+id, viewer, `{"name":"Pump"}`); res.status != http.StatusForbidden {
 		t.Fatalf("viewer rename: %d, want 403", res.status)
 	}
@@ -78,7 +76,6 @@ func TestDeviceRoutes(t *testing.T) {
 		t.Fatalf("rename missing: %d, want 404", res.status)
 	}
 
-	// Revoke: admin only; afterwards the device is listed as revoked.
 	if res := do(t, f.srv, "DELETE", "/api/v1/devices/"+id, viewer, ""); res.status != http.StatusForbidden {
 		t.Fatalf("viewer revoke: %d, want 403", res.status)
 	}

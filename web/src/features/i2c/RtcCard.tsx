@@ -14,7 +14,6 @@ type Props = { deviceId: string; addr: number; on: boolean; canWrite: boolean }
 const pad = (n: number) => String(n).padStart(2, '0')
 const stamp = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 
-/** RtcCard reads and sets the DS3231 at addr. */
 export function RtcCard({ deviceId, addr, on, canWrite }: Props) {
   const [read, setRead] = useState({ id: '', at: 0 })
   const [set, setSet] = useState('')
@@ -24,7 +23,6 @@ export function RtcCard({ deviceId, addr, on, canWrite }: Props) {
   const setOut = useCommandResult(deviceId, set)
   const r = (out?.status === 'ok' && (out.result as { r?: string[] } | undefined)?.r?.[0]) || undefined
   const rtc = r ? decode(r) : undefined
-  // Against the moment Read was pressed, so a round trip shows as up to a second behind.
   const drift = rtc ? Math.round((rtc.time.getTime() - read.at) / 1000) : undefined
   const busy = !on || send.isPending || out?.status === 'pending' || setOut?.status === 'pending'
   const doRead = () => send.mutate({ name: 'i2c.xfer', args: readOps(addr) }, { onSuccess: (c) => setRead({ id: c.id, at: Date.now() }) })

@@ -41,10 +41,10 @@ func TestHubDropsSlowSubscriber(t *testing.T) {
 
 	for i := 0; i < Buffer+5; i++ {
 		h.Publish("o", Event{Type: TypePins, DeviceID: "d"})
-		<-fast // fast keeps up and is never dropped
+		<-fast
 	}
 	n := 0
-	for range slow { // closed after the buffered events
+	for range slow {
 		n++
 	}
 	if n != Buffer {
@@ -60,11 +60,11 @@ func TestHubStop(t *testing.T) {
 	h := NewHub()
 	ch, stop := h.Subscribe("o")
 	stop()
-	stop() // idempotent
+	stop()
 	if _, ok := <-ch; ok {
 		t.Fatal("channel still open after stop")
 	}
-	h.Publish("o", Event{}) // no subscribers: no panic
+	h.Publish("o", Event{})
 
 	var nilHub *Hub
 	nilHub.Publish("o", Event{})
@@ -106,7 +106,7 @@ func TestHubBulkyEventsOnlyToFollowers(t *testing.T) {
 	if e := <-d1; e.Type != TypeTelemetry || e.DeviceID != "d1" {
 		t.Fatalf("follower got %+v first", e)
 	}
-	if e := <-d1; e.Type != TypePresence { // d2's telemetry skipped; presence goes to everyone
+	if e := <-d1; e.Type != TypePresence {
 		t.Fatalf("follower got %+v second", e)
 	}
 	if e := <-all; e.Type != TypePresence {

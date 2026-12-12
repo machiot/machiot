@@ -1,9 +1,7 @@
 import { vi } from 'vitest'
 
-/** sockets holds every FakeWebSocket the current test created, oldest first. */
 export const sockets: FakeWebSocket[] = []
 
-/** FakeWebSocket records the URL; the test drives open, messages and close. */
 export class FakeWebSocket {
   onopen: ((e: Event) => void) | null = null
   onmessage: ((e: MessageEvent) => void) | null = null

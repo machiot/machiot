@@ -10,7 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// manageRoutes are cookie-only: no API token scope covers user management.
 func manageRoutes(s *Service) []httpserver.Route {
 	admin := func(h http.Handler) http.Handler { return s.Require(Admin, Ready(h)) }
 	return []httpserver.Route{
@@ -21,7 +20,6 @@ func manageRoutes(s *Service) []httpserver.Route {
 	}
 }
 
-// userError answers an error from Add, SetRole or Delete.
 func userError(w http.ResponseWriter, r *http.Request, err error) {
 	for _, e := range []struct {
 		err    error

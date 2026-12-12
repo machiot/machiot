@@ -9,7 +9,6 @@ import (
 	"github.com/machiot/machiot/profiles"
 )
 
-// n builds a node; inputs not given are Unused.
 func n(op Op, flags uint8, p0, p1 int32, in ...uint8) Node {
 	x := Node{Op: op, Flags: flags, In: none, P: [2]int32{p0, p1}}
 	copy(x.In[:], in)
@@ -25,7 +24,6 @@ func esp32(t *testing.T) profiles.Profile {
 	return p
 }
 
-// messages returns each error's text, or nil for a valid program.
 func messages(t *testing.T, err error) []string {
 	t.Helper()
 	if err == nil {
@@ -60,20 +58,20 @@ func runCases(t *testing.T, cases []vcase) {
 
 func TestValidateOK(t *testing.T) {
 	prog := []Node{
-		n(OpDin, FlagPullUp, 4, 0),                       // 0
-		n(OpTon, 0, 50, 0, 0),                            // 1
-		n(OpParam, 0, 30, Pack16(0, 100)),                // 2
-		n(OpAin, 0, 34, 0),                               // 3
-		n(OpGt, 0, 0, 0, 3, 2),                           // 4
-		n(OpAnd, 0, 0, 0, 1, 4),                          // 5
-		n(OpDout, 0, 2, 0, 5),                            // 6
-		n(OpRemote, FlagFallback, 7, 0),                  // 7
-		n(OpRemoteOk, 0, 0, 0, 7),                        // 8
-		n(OpEmitEvt, 0, 0, 0, 8),                         // 9
-		n(OpTEdge, FlagPullUp|FlagUp, 4, 0),              // 10: pin 4 again, same mode
-		n(OpTThresh, FlagUp|FlagDown, 34, 2000),          // 11: pin 34 again, same mode
-		n(OpCtu, 0, 10, 0, 10),                           // 12: reset input left out
-		n(OpMap, 0, Pack16(0, 4095), Pack16(1000, 0), 3), // 13: reversed output range
+		n(OpDin, FlagPullUp, 4, 0),
+		n(OpTon, 0, 50, 0, 0),
+		n(OpParam, 0, 30, Pack16(0, 100)),
+		n(OpAin, 0, 34, 0),
+		n(OpGt, 0, 0, 0, 3, 2),
+		n(OpAnd, 0, 0, 0, 1, 4),
+		n(OpDout, 0, 2, 0, 5),
+		n(OpRemote, FlagFallback, 7, 0),
+		n(OpRemoteOk, 0, 0, 0, 7),
+		n(OpEmitEvt, 0, 0, 0, 8),
+		n(OpTEdge, FlagPullUp|FlagUp, 4, 0),
+		n(OpTThresh, FlagUp|FlagDown, 34, 2000),
+		n(OpCtu, 0, 10, 0, 10),
+		n(OpMap, 0, Pack16(0, 4095), Pack16(1000, 0), 3),
 	}
 	if err := Validate(prog, esp32(t)); err != nil {
 		t.Fatal(err)
@@ -257,7 +255,6 @@ func TestValidateI2C(t *testing.T) {
 			n(OpI2cDisp, 0, PackI2CDisp(0x26, I2CDispHD44780, 0), 0, 0),
 			n(OpI2cDisp, 0, PackI2CDisp(0x3C, I2CDispSSD1306, 0), 0, 0)}, nil},
 	})
-	// Without I2C nodes the bus pins are ordinary pins.
 	runCases(t, []vcase{{"pin 21 without I2C", []Node{n(OpDin, 0, 21, 0)}, nil}})
 }
 

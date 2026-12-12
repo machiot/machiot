@@ -26,7 +26,6 @@ void testFindsGeneratedProfiles() {
     TEST_ASSERT_EQUAL_INT16(-1, p->taskIndex("telem", 5));
 }
 
-// The compiled features mask the profile's caps; OTA always stays.
 void testBuildCapsMasksFeatures() {
     using iot::buildCaps;
     const uint8_t pinCaps = iot::kCapGpio | iot::kCapAdc | iot::kCapPwm;
@@ -36,17 +35,16 @@ void testBuildCapsMasksFeatures() {
     TEST_ASSERT_EQUAL_HEX8(iot::kCapOta | iot::kCapI2c, buildCaps(false, false, true, false));
     TEST_ASSERT_EQUAL_HEX8(iot::kCapOta | iot::kCapLoop, buildCaps(false, false, false, true));
     TEST_ASSERT_EQUAL_HEX8(0x7F, buildCaps(true, true, true, true));
-    // The native build keeps every feature, so hasCap is the profile's caps unchanged.
     TEST_ASSERT_EQUAL_HEX8(0x7F, iot::kBuildCaps);
 }
 
 void testHasCapIsMaskedByTheBuild() {
     iot::BoardProfile p{};
-    p.caps = 0xFF;  // more than any build keeps
+    p.caps = 0xFF;
     TEST_ASSERT_TRUE(p.hasCap(iot::kCapOta));
-    TEST_ASSERT_FALSE(p.hasCap(0x80));  // no feature owns this bit, so no build keeps it
+    TEST_ASSERT_FALSE(p.hasCap(0x80));
     p.caps = 0;
-    TEST_ASSERT_FALSE(p.hasCap(iot::kCapOta));  // the profile must have it too
+    TEST_ASSERT_FALSE(p.hasCap(iot::kCapOta));
 }
 
 void testPinModeNames() {
@@ -56,7 +54,7 @@ void testPinModeNames() {
         TEST_ASSERT_EQUAL_UINT8(i, static_cast<uint8_t>(m));
     }
     iot::PinMode m = iot::PinMode::Input;
-    TEST_ASSERT_FALSE(iot::parsePinMode("INPUT", m));  // case-sensitive
+    TEST_ASSERT_FALSE(iot::parsePinMode("INPUT", m));
     TEST_ASSERT_FALSE(iot::parsePinMode("analog", m));
     TEST_ASSERT_FALSE(iot::parsePinMode(nullptr, m));
 }
@@ -67,7 +65,7 @@ void testI2cProfileFields() {
     TEST_ASSERT_TRUE(esp32.i2cAllows(21, 22, 400000));
     TEST_ASSERT_TRUE(esp32.i2cAllows(21, 22, 100000));
     TEST_ASSERT_FALSE(esp32.i2cAllows(21, 22, 1000000));
-    TEST_ASSERT_FALSE(esp32.i2cAllows(22, 21, 100000));  // SDA and SCL are not interchangeable
+    TEST_ASSERT_FALSE(esp32.i2cAllows(22, 21, 100000));
     TEST_ASSERT_FALSE(esp32.i2cAllows(4, 5, 100000));
     TEST_ASSERT_TRUE(esp8266.i2cAllows(4, 5, 100000));
     TEST_ASSERT_EQUAL_UINT8(128, esp32.i2cMaxXfer);
@@ -77,7 +75,7 @@ void testI2cProfileFields() {
     TEST_ASSERT_FALSE(none.i2cAllows(21, 22, 400000));
 }
 
-}  // namespace
+}
 
 void runProfileTests() {
     RUN_TEST(testFindsGeneratedProfiles);

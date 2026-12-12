@@ -17,7 +17,6 @@ import { PanelSettings } from './PanelSettings'
 import { useDraft } from './useDraft'
 import { WidgetSettings } from './WidgetSettings'
 
-/** PanelPage shows one panel; `edit` is the route's ?edit=1, which opens it in edit mode. */
 export function PanelPage({ id, edit }: { id: string; edit?: boolean }) {
   const orgId = useOrgId()
   const q = useQuery(panelQuery(orgId, id))
@@ -32,7 +31,6 @@ export function PanelPage({ id, edit }: { id: string; edit?: boolean }) {
       </Empty>
     )
   if (!q.data) return null
-  // Keyed by id so opening another panel starts a fresh draft.
   return <PanelBody key={q.data.id} p={q.data} edit={!!edit} />
 }
 
@@ -53,12 +51,10 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
   const [conflict, setConflict] = useState(false)
   const gone = useRef(false)
 
-  // ?edit=1 follows the edit state, so leaving edit mode drops it (after render, when the blocker sees the new state).
   useEffect(() => {
     if (!editing && edit) void nav({ to: '/panels/$id', params: { id: p.id }, replace: true })
   }, [editing, edit, nav, p.id])
 
-  // Leaving with unsaved changes asks first.
   useBlocker({
     shouldBlockFn: async () => editing && d.dirty && !gone.current && !(await confirm.ask({ title: 'Discard your changes?', action: 'Discard', destructive: true })),
     enableBeforeUnload: () => editing && d.dirty,
@@ -68,14 +64,14 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
     try {
       const saved = await savePanel(p.id, { name: d.draft.name, icon: d.draft.icon, doc: d.draft.doc, version: d.version, force })
       qc.setQueryData(panelKey(orgId, p.id), saved)
-      void qc.invalidateQueries({ queryKey: ['panels', orgId], exact: true }) // sidebar name and icon
+      void qc.invalidateQueries({ queryKey: ['panels', orgId], exact: true })
       d.reset(saved)
       setErrors({})
       setConflict(false)
       setEditing(false)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        setConflict(true) // the draft stays; the alert offers Overwrite or Load theirs
+        setConflict(true)
         return
       }
       if (e instanceof ApiError && e.status === 422) {
@@ -85,7 +81,7 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
         setErrors(by)
         return
       }
-      setErrors({ '': 'Could not save. Your changes are kept; try again.' }) // network: stay in edit mode
+      setErrors({ '': 'Could not save. Your changes are kept; try again.' })
     }
   }
 
@@ -109,7 +105,6 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
   }
 
   const widgets = editing ? d.draft.doc.widgets : p.doc.widgets
-  // Editing follows the draft, so a telemetry widget just added is live before it is saved.
   useFollow(widgets.flatMap((w) => w.targets.filter((t) => t.telemetry && t.device).map((t) => t.device)))
   const chrome = (w: PanelWidget, body: React.ReactElement) => (
     <div className={`relative h-full ${errors[w.id] ? 'rounded-lg outline-2 outline-destructive' : ''}`}>
@@ -171,7 +166,6 @@ function PanelBody({ p, edit }: { p: Panel; edit: boolean }) {
   )
 }
 
-/** WidgetMenu is the edit-mode menu on each widget: settings, duplicate, delete, nudge and size presets. */
 function WidgetMenu({ w, d, onEdit }: { w: PanelWidget; d: ReturnType<typeof useDraft>; onEdit: () => void }) {
   const [open, setOpen] = useState(false)
   const item = (label: string, f: () => void, close = true) => (

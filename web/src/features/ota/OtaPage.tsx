@@ -136,7 +136,6 @@ export function OtaPage() {
   )
 }
 
-/** UploadForm sends an image signed elsewhere; the signing key never comes near the browser. */
 function UploadForm() {
   const orgId = useOrgId()
   const qc = useQueryClient()
@@ -149,7 +148,6 @@ function UploadForm() {
     e.preventDefault()
     const form = e.currentTarget
     const d = new FormData(form)
-    // The file inputs are read directly: FormData is only needed for the text fields.
     const image = fileOf(form, 'image')
     const sig = fileOf(form, 'sig')
     if (!image || !sig) {

@@ -9,7 +9,6 @@ export const panel = {
   doc: { widgets: [{ id: 'w1', type: 'value', title: 'Level', layout: { x: 0, y: 0, w: 3, h: 2 }, targets: [{ device: 'd1', pin: 34 }] }] },
 }
 
-/** handlers is the panel page's mock API; tests spread it and override single routes. */
 export const handlers = (role = 'operator', p: unknown = panel) => ({
   'GET /api/v1/auth/me': () => json(200, { ...session, user: { ...session.user, role } }),
   'GET /api/v1/panels': () => json(200, { panels: [{ id: 'p1', name: 'Greenhouse', icon: 'sprout', position: 0, public: false, public_controls: false }] }),
@@ -21,7 +20,6 @@ export const handlers = (role = 'operator', p: unknown = panel) => ({
 
 export const server = (role = 'operator', p: unknown = panel) => mockApi(handlers(role, p))
 
-/** wrap renders a widget with a query client whose session is already loaded, signed in as role. */
 export function wrap(ui: React.ReactElement, role: Role = 'owner') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   qc.setQueryData(meKey, { ...session, user: { ...session.user, role } })

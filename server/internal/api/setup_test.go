@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,26 +11,32 @@ import (
 	"testing"
 )
 
-// The latest release's image is downloaded once, then served from the cache,
-// also when GitHub is unreachable.
 func TestFetchFactoryCachesAndWorksOffline(t *testing.T) {
 	downloads := 0
+	sumOf := "TAMPERED"
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/img" {
+		switch r.URL.Path {
+		case "/img":
 			downloads++
 			fmt.Fprint(w, "IMAGE")
+			return
+		case "/sums":
+			fmt.Fprintf(w, "%x  iot-firmware-0.2.0-esp32-standard.factory.bin\n%x  other.bin\n", sha256.Sum256([]byte(sumOf)), sha256.Sum256(nil))
 			return
 		}
 		fmt.Fprintf(w, `[{"tag_name":"firmware/v0.3.0-rc1","prerelease":true,"assets":[]},
 			{"tag_name":"v0.2.0","assets":[]},
-			{"tag_name":"firmware/v0.2.0","assets":[{"name":"iot-firmware-0.2.0-esp32-standard.factory.bin","browser_download_url":"%s/img"}]}]`, srv.URL)
+			{"tag_name":"firmware/v0.2.0","assets":[{"name":"iot-firmware-0.2.0-esp32-standard.factory.bin","browser_download_url":"%s/img"},
+				{"name":"checksums.txt","browser_download_url":"%s/sums"}]}]`, srv.URL, srv.URL)
 	}))
-	defer func(u string) { releasesURL = u }(releasesURL)
-	releasesURL = srv.URL
 	dir := t.TempDir()
+	if _, _, err := fetchFactory(context.Background(), srv.URL, dir, "esp32-standard"); err == nil {
+		t.Fatal("an image that does not match checksums.txt must be refused")
+	}
+	sumOf, downloads = "IMAGE", 0
 	for range 2 {
-		path, ver, err := fetchFactory(context.Background(), dir, "esp32-standard")
+		path, ver, err := fetchFactory(context.Background(), srv.URL, dir, "esp32-standard")
 		if err != nil || ver != "0.2.0" {
 			t.Fatalf("ver %q, err %v", ver, err)
 		}
@@ -41,10 +48,10 @@ func TestFetchFactoryCachesAndWorksOffline(t *testing.T) {
 		t.Fatalf("downloads = %d, want 1", downloads)
 	}
 	srv.Close()
-	if _, ver, err := fetchFactory(context.Background(), dir, "esp32-standard"); err != nil || ver != "0.2.0" {
+	if _, ver, err := fetchFactory(context.Background(), srv.URL, dir, "esp32-standard"); err != nil || ver != "0.2.0" {
 		t.Fatalf("offline: ver %q, err %v", ver, err)
 	}
-	if _, _, err := fetchFactory(context.Background(), dir, "esp8266-standard"); err == nil {
+	if _, _, err := fetchFactory(context.Background(), srv.URL, dir, "esp8266-standard"); err == nil {
 		t.Fatal("offline with nothing cached must fail")
 	}
 }

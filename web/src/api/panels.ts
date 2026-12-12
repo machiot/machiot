@@ -9,7 +9,6 @@ export type PanelWidget = components['schemas']['PanelWidget']
 export type PanelTarget = components['schemas']['PanelTarget']
 export type SaveBody = paths['/api/v1/panels/{id}']['put']['requestBody']['content']['application/json']
 
-/** panelsKey prefixes every panel query, so one invalidation refreshes the list and open panels. */
 export const panelsKey = (orgId: string) => ['panels', orgId] as const
 export const panelKey = (orgId: string, id: string) => [...panelsKey(orgId), id] as const
 
@@ -34,7 +33,6 @@ export const orderPanels = async (ids: string[]) => unwrap(await api.PUT('/api/v
 export type PanelSharing = components['schemas']['PanelSharing']
 export type SharingBody = paths['/api/v1/panels/{id}/sharing']['put']['requestBody']['content']['application/json']
 
-/** sharingKey sits under panelKey, so invalidating the panel refreshes its sharing too. */
 export const sharingKey = (orgId: string, id: string) => [...panelKey(orgId, id), 'sharing'] as const
 
 export const sharingQuery = (orgId: string, id: string) =>

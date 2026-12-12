@@ -18,9 +18,7 @@ type pinJSON struct {
 	ReportedValue *int      `json:"reported_value"`
 	Pending       bool      `json:"pending"`
 	UpdatedAt     time.Time `json:"updated_at"`
-	// Reserved names what holds the pin, such as "I2C bus"; pin commands on it
-	// answer 422 device_mismatch.
-	Reserved string `json:"reserved,omitempty"`
+	Reserved      string    `json:"reserved,omitempty"`
 }
 
 const reservedBus = "I2C bus"
@@ -32,7 +30,6 @@ func toPin(p pins.Pin) pinJSON {
 
 func listPins(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// pins.List answers an empty list for an unknown device, so check first.
 		dev, ok := findDevice(w, r, d)
 		if !ok {
 			return

@@ -8,15 +8,37 @@ namespace {
 constexpr char kAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 constexpr size_t kTimeChars = 10;
 
-bool isCrockford(char c) {
+int8_t digit(char c) {
     for (size_t i = 0; i < 32; ++i) {
         if (kAlphabet[i] == c) {
-            return true;
+            return static_cast<int8_t>(i);
         }
     }
-    return false;
+    return -1;
 }
-}  // namespace
+
+bool isCrockford(char c) { return digit(c) >= 0; }
+}
+
+bool decode(const char (&s)[kIdLen + 1], uint8_t (&out)[16]) {
+    if (s[kIdLen] != '\0' || !isValid(s, kIdLen)) {
+        return false;
+    }
+    // 26 digits of 5 bits, the first holding only 3 (it is 0..7): exactly 128 bits.
+    uint32_t acc = 0;
+    uint8_t bits = 0;
+    size_t n = 0;
+    for (size_t i = 0; i < kIdLen; ++i) {
+        acc = (acc << 5U) | static_cast<uint32_t>(digit(s[i]));
+        bits = static_cast<uint8_t>(bits + (i == 0U ? 3U : 5U));
+        while (bits >= 8U && n < sizeof out) {
+            bits = static_cast<uint8_t>(bits - 8U);
+            out[n++] = static_cast<uint8_t>(acc >> bits);
+        }
+    }
+    IOT_ASSERT(n == sizeof out && bits == 0U);
+    return true;
+}
 
 bool isValid(const char* s, size_t len) {
     IOT_ASSERT(s != nullptr || len == 0);
@@ -34,11 +56,11 @@ bool isValid(const char* s, size_t len) {
 void encode(uint64_t unixMs, const uint8_t (&random)[10], char (&out)[kIdLen + 1]) {
     IOT_ASSERT(unixMs < (1ULL << 48));
     uint64_t t = unixMs;
-    for (size_t i = 0; i < kTimeChars; ++i) {  // 5 bits per character, last first
+    for (size_t i = 0; i < kTimeChars; ++i) {
         out[kTimeChars - 1 - i] = kAlphabet[t & 31U];
         t >>= 5;
     }
-    for (size_t i = 0; i < 16; ++i) {  // 80 bits read as a big-endian bit string
+    for (size_t i = 0; i < 16; ++i) {
         const size_t bit = i * 5;
         const size_t byte = bit / 8;
         const uint32_t hi = random[byte];
@@ -50,5 +72,5 @@ void encode(uint64_t unixMs, const uint8_t (&random)[10], char (&out)[kIdLen + 1
     IOT_ASSERT(isValid(out, kIdLen));
 }
 
-}  // namespace ulid
-}  // namespace iot
+}
+}

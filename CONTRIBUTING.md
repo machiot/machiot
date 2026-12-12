@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. This guide covers how to propose changes.
+Thanks for helping. Here is how to propose a change and get it merged.
 
 ## Before you start
 

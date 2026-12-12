@@ -9,7 +9,7 @@ import (
 )
 
 func TestCheckBus(t *testing.T) {
-	p, err := profiles.Load("esp32-devkit") // pair 21/22 at 100000 or 400000 Hz
+	p, err := profiles.Load("esp32-devkit")
 	if err != nil {
 		t.Fatal(err)
 	}

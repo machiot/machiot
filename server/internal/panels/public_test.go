@@ -20,7 +20,7 @@ func TestVisitorLevels(t *testing.T) {
 		{ID: "v", Type: "value", Layout: Layout{X: 0, Y: 0, W: 3, H: 2}},
 		{ID: "t", Type: "text", Layout: Layout{X: 3, Y: 0, W: 3, H: 2}},
 		{ID: "s", Type: "switch", Layout: Layout{X: 6, Y: 0, W: 3, H: 2}},
-		{ID: "x", Type: "hologram", Layout: Layout{X: 9, Y: 0, W: 3, H: 2}}, // unknown type: never sent
+		{ID: "x", Type: "hologram", Layout: Layout{X: 9, Y: 0, W: 3, H: 2}},
 	}}
 	for _, c := range []struct {
 		display, controls, public, unlocked string

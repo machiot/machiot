@@ -8,7 +8,8 @@ describe('setupDriver', () => {
     const feed = setupDriver(answers)
     const sent: string[] = []
     const out = [
-      'ets Jun  8 2016\r\nsetup: send s within 5 s for serial setup; otherwise the Wi-Fi portal starts\r\n',
+      // the ESP8266 ROM's 74880-baud boot text, read at 115200: garbage with no newline before the prompt
+      'rl\u0000l�r\u0002$\u0012�n\f\fsetup: send s within 5 s for serial setup; otherwise the Wi-Fi portal starts\r\n',
       'Wi-Fi na', 'me: ', 'ok\r\nWi-Fi password (empty for open): ', 'ok\r\nServer URL: ',
       'ok\r\nToken: ', 'ok\r\nCA certificate (base64, empty for built-in): ',
       'ok\r\nWi-Fi connected\r\nprovisioned as dev_01J, restarting\r\n',

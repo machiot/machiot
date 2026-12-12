@@ -104,19 +104,19 @@ void testUplinkType() {
     const char hello[] = R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","t":"hello","ts":5,"seq":1,"b":{"t":"x"}})";
     TEST_ASSERT_TRUE(iot::uplinkType(hello, strlen(hello), t));
     TEST_ASSERT_EQUAL_STRING("hello", t);
-    TEST_ASSERT_FALSE(iot::uplinkType(ack, 20, t));        // cut before "t"
-    TEST_ASSERT_FALSE(iot::uplinkType(ack, 48, t));        // cut inside the type
+    TEST_ASSERT_FALSE(iot::uplinkType(ack, 20, t));
+    TEST_ASSERT_FALSE(iot::uplinkType(ack, 48, t));
     const char lwt[] = R"({"v":1,"t":"lwt"})";
-    TEST_ASSERT_FALSE(iot::uplinkType(lwt, strlen(lwt), t));  // not a message type
+    TEST_ASSERT_FALSE(iot::uplinkType(lwt, strlen(lwt), t));
     const char late[] = R"({"v":1,"id":"01JC6Z7Q8M2W3X4Y5Z6A7B8C9D","pad":"xxxxxxxxxxxxxxxxxxxxxxxx","t":"ack"})";
-    TEST_ASSERT_FALSE(iot::uplinkType(late, strlen(late), t));  // past the 64-byte window
+    TEST_ASSERT_FALSE(iot::uplinkType(late, strlen(late), t));
 }
 
 void testBackoffAndInbox() {
     iot::Backoff b;
     TEST_ASSERT_EQUAL_UINT32(1000, b.next(0));
     TEST_ASSERT_EQUAL_UINT32(2000, b.next(0));
-    TEST_ASSERT_EQUAL_UINT32(5000, b.next(255));  // 4000 + 25 %
+    TEST_ASSERT_EQUAL_UINT32(5000, b.next(255));
     for (int i = 0; i < 10; ++i) {
         (void)b.next(0);
     }
@@ -125,7 +125,7 @@ void testBackoffAndInbox() {
     b.reset();
     TEST_ASSERT_EQUAL_UINT32(1000, b.next(0));
 
-    static iot::Inbox in;  // kInboxSlots * 4 KB: keep it off the stack
+    static iot::Inbox in;
     const char* d = nullptr;
     size_t n = 0;
     TEST_ASSERT_FALSE(in.peek(d, n));
@@ -139,7 +139,7 @@ void testBackoffAndInbox() {
     TEST_ASSERT_EQUAL_UINT32(1, n);
     TEST_ASSERT_EQUAL_INT('a', d[0]);
     in.pop();
-    TEST_ASSERT_TRUE(in.push("z", 1));  // reuses the freed slot
+    TEST_ASSERT_TRUE(in.push("z", 1));
     for (uint8_t i = 1; i < iot::kInboxSlots; ++i) {
         TEST_ASSERT_TRUE(in.peek(d, n));
         TEST_ASSERT_EQUAL_INT('a' + i, d[0]);
@@ -152,11 +152,11 @@ void testBackoffAndInbox() {
     const std::string big(iot::kMaxEnvelopeBytes + 1, 'x');
     TEST_ASSERT_FALSE(in.push(big.data(), big.size()));
     TEST_ASSERT_EQUAL_UINT32(2, in.drops());
-    in.pop();  // pop on empty asserts and does nothing
+    in.pop();
     TEST_ASSERT_EQUAL_UINT32(1, testsupport::takeAsserts());
 }
 
-}  // namespace
+}
 
 void runMqttTests() {
     RUN_TEST(testParseUrl);

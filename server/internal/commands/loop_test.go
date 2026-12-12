@@ -19,7 +19,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store/storetest"
 )
 
-// loopSetup returns a commands service, its pool, the default org and one device.
 func loopSetup(t *testing.T) (*commands.Service, *pgxpool.Pool, string, string) {
 	t.Helper()
 	ctx := context.Background()
@@ -104,7 +103,7 @@ func TestAckOfServiceOnlyCommandIsRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c, err := s.Ack(ctx, org, dev, msg.Ack{Ref: in.ID, S: msg.StatusOK}); err != nil || c.Status != msg.StatusOK {
-		t.Fatalf("ok ack: %+v, %v", c, err) // validate refuses the name; the ack must not roll back
+		t.Fatalf("ok ack: %+v, %v", c, err)
 	}
 	run := createLoop(t, s, pool, org, dev, "loop.run", `{}`)
 	if c, err := s.Ack(ctx, org, dev, msg.Ack{Ref: run.ID, S: msg.StatusRejected, R: msg.ReasonOutOfRange}); err != nil || c.Status != msg.StatusRejected {

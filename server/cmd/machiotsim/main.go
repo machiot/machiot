@@ -1,5 +1,3 @@
-// Command machiotsim is a simulated device: it provisions itself on first run,
-// connects over MQTT or WebSocket and answers commands like a real board.
 package main
 
 import (
@@ -17,6 +15,7 @@ import (
 
 	"github.com/machiot/machiot/loopfmt"
 	"github.com/machiot/machiot/profiles"
+	"github.com/machiot/machiot/server/internal/loadtest"
 	"github.com/machiot/machiot/server/internal/sim"
 )
 
@@ -40,6 +39,7 @@ func main() {
 	rate := flag.Float64("rate", 20, "fleet mode with --load: commands per second")
 	metricsURL := flag.String("metrics", "", "fleet mode with --load: the server's /metrics URL, for CPU and memory")
 	report := flag.String("report", "", "fleet mode with --load: write the Markdown report here (default stdout)")
+	devices := flag.String("devices", "", "benchmark real boards: comma-separated device IDs to ping with --load, instead of simulating devices")
 	flag.Parse()
 	if *apiToken == "" {
 		*apiToken = os.Getenv("MACHIOTSIM_API_TOKEN")
@@ -57,7 +57,14 @@ func main() {
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	if *count > 1 || flagSet("api-token") {
+	if *devices != "" {
+		if *load == 0 || *apiToken == "" {
+			err = fmt.Errorf("--devices needs --load and --api-token")
+		} else {
+			err = loadReport(ctx, loadtest.Options{Server: *server, Bearer: "Bearer " + *apiToken, Devices: strings.Split(*devices, ","),
+				Duration: *load, Rate: *rate, MetricsURL: *metricsURL, Log: slog.Default()}, *report)
+		}
+	} else if *count > 1 || flagSet("api-token") {
 		path := *creds
 		if !flagSet("creds") {
 			path = "machiotsim-fleet.json"
@@ -83,7 +90,6 @@ func main() {
 	}
 }
 
-// flagSet reports whether the flag was given on the command line.
 func flagSet(name string) (set bool) {
 	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
 	return set
@@ -97,7 +103,6 @@ func run(ctx context.Context, server, token, board, fw, path, transport, url str
 			return err
 		}
 		if err := sim.SaveCreds(path, c); err != nil {
-			// The token is spent: print the identity so it is not lost.
 			fmt.Fprintf(os.Stderr, "could not save credentials; save this as %s yourself:\n{\"device_id\":%q,\"secret\":%q,\"board\":%q}\n", path, c.DeviceID, c.Secret, c.Board)
 			return err
 		}

@@ -6,14 +6,12 @@ import { Sheet, SheetDescription, SheetHeader, SheetPanel, SheetPopup, SheetTitl
 import { exampleFor, examples, type Example } from './examples'
 import { titleOf } from './ops'
 
-/** ExamplesSheet lists the ready-made loops that fit board, wired to its pins; onPick gets the one chosen. */
 export function ExamplesSheet({ board, disabled, onPick }: { board: Board | undefined; disabled?: boolean; onPick: (ex: Example, g: Graph) => void }) {
   const [open, setOpen] = useState(false)
   const fit = useMemo(() => board ? examples.flatMap((ex) => {
     const g = exampleFor(ex, board)
     return g ? [{ ...ex, g }] : []
   }) : [], [board])
-  // The pick runs once the sheet has closed, so a confirm it opens keeps focus instead of losing it to the trigger.
   const picked = useRef<() => void>(undefined)
   return (
     <Sheet open={open} onOpenChange={setOpen} onOpenChangeComplete={(o) => {

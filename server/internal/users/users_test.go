@@ -39,8 +39,6 @@ func TestPasswordHash(t *testing.T) {
 }
 
 func TestVerifyRejectsOversizedParams(t *testing.T) {
-	// Parameters past the caps are refused before any hashing: this would
-	// otherwise allocate 1 GiB of argon2 memory.
 	for _, bad := range []string{
 		"$argon2id$v=19$m=1048576,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 		"$argon2id$v=19$m=19456,t=11,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
@@ -68,7 +66,6 @@ func TestRoles(t *testing.T) {
 	}
 }
 
-// testService returns a service on a fresh database and the default org ID.
 func testService(t *testing.T) (*Service, string) {
 	t.Helper()
 	pool := storetest.New(t)

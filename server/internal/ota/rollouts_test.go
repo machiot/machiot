@@ -19,8 +19,6 @@ type rfix struct {
 	fw   Firmware
 }
 
-// rolloutSetup uploads esp32-devkit 1.1.0 and builds Rollouts with at most
-// limit devices updating at once.
 func rolloutSetup(t *testing.T, limit int) *rfix {
 	t.Helper()
 	f := setup(t)
@@ -53,7 +51,7 @@ func (f *rfix) device(t *testing.T, board, fw string) string {
 func TestRolloutCreateAndCancel(t *testing.T) {
 	f := rolloutSetup(t, 50)
 	a := f.device(t, "esp32-devkit", "1.0.0")
-	f.device(t, "esp32-devkit", "1.1.0") // already runs the image
+	f.device(t, "esp32-devkit", "1.1.0")
 	other := f.device(t, "esp8266-nodemcu", "1.0.0")
 
 	for name, ids := range map[string][]string{"other board": {a, other}, "unknown": {"nope"}} {

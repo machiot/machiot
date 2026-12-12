@@ -48,7 +48,6 @@ func TestDecodeGolden(t *testing.T) {
 			t.Errorf("%s = %v (present %v), want %v", k, g, ok, v)
 		}
 	}
-	// -32768 reads as minus each PGA code's full scale.
 	for rng, fs := range []float64{6.144, 4.096, 2.048, 1.024, 0.512, 0.256} {
 		got, err := ads1115.Driver{}.Decode(0x4A, i2c.Settings{Range: rng},
 			[][]byte{{0x80, 0x00}, {0, 0}, {0, 0}, {0, 0}})

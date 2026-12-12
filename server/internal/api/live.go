@@ -16,18 +16,14 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// liveEvery is how often a live socket pings its client and re-checks the
-// client's credentials. A variable so tests can shorten it.
 var liveEvery = 30 * time.Second
 
-const maxFollow = panels.MaxFollow // one panel's devices; more is a client bug
+const maxFollow = panels.MaxFollow
 
-// liveEvents streams the caller's organisation's events as JSON text
-// messages. It never reads from the client.
 func liveEvents(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := session(r)
-		devs := slices.DeleteFunc(r.URL.Query()["device"], func(id string) bool { return id == "" }) // an empty id follows nothing
+		devs := slices.DeleteFunc(r.URL.Query()["device"], func(id string) bool { return id == "" })
 		if len(devs) > maxFollow {
 			httpserver.WriteError(w, http.StatusBadRequest, "too_many_devices", fmt.Sprintf("follow at most %d devices", maxFollow))
 			return
@@ -36,20 +32,14 @@ func liveEvents(d Deps) http.Handler {
 			httpserver.WriteError(w, http.StatusForbidden, "insufficient_scope", "following a device needs telemetry:read")
 			return
 		}
-		// Subscribe before the upgrade, so an event published once the
-		// client's handshake has completed is never missed. No device lookup:
-		// the hub only carries this organisation's events, so following another
-		// organisation's device ID yields nothing.
 		events, stop := d.Hub.Follow(s.User.OrgID, devs...)
 		defer stop()
-		// nil options: only same-origin browsers may upgrade, which stops
-		// another site from opening a socket with the user's cookie.
 		c, err := websocket.Accept(w, r, nil)
 		if err != nil {
-			return // Accept has written the 403 or 426 reply
+			return
 		}
 		defer c.CloseNow()
-		ctx := c.CloseRead(r.Context()) // handles pongs; done when the client goes away
+		ctx := c.CloseRead(r.Context())
 		tick := time.NewTicker(liveEvery)
 		defer tick.Stop()
 		for {
@@ -69,7 +59,6 @@ func liveEvents(d Deps) http.Handler {
 				}
 			case <-tick.C:
 				if !stillAllowed(d, r.WithContext(ctx)) {
-					// 1008 also means rate-limited: the re-check spends the same budget as any request.
 					c.Close(websocket.StatusPolicyViolation, "unauthorised")
 					return
 				}
@@ -90,9 +79,6 @@ func writeEvent(ctx context.Context, c *websocket.Conn, e live.Event) error {
 	return wsjson.Write(ctx, c, e)
 }
 
-// stillAllowed replays the upgrade request's cookie or token through Allow,
-// so an ended session, a revoked token or a removed user loses the stream
-// within liveEvery.
 func stillAllowed(d Deps, r *http.Request) bool {
 	ok := false
 	d.Users.Allow(users.Viewer, users.ScopeDevicesRead, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
@@ -101,7 +87,6 @@ func stillAllowed(d Deps, r *http.Request) bool {
 	return ok
 }
 
-// discard is a ResponseWriter that throws the reply away.
 type discard struct{}
 
 func (discard) Header() http.Header         { return http.Header{} }

@@ -43,7 +43,6 @@ export function FirmwarePage({ id }: { id: string }) {
         <AlertDescription>No such image.</AlertDescription>
       </Alert>
     )
-  // The server targets the same set when no devices are named (6d).
   const fleet = devices.filter((d) => d.board === fw.board && d.status === 'active')
   const toggle = (d: string) => setPicked((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d]))
   const run = async () => {

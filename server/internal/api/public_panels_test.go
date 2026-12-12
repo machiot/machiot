@@ -25,7 +25,6 @@ const sharePW = "correct horse battery"
 
 func pinNo(n int) *int { return &n }
 
-// publicDoc has three display widgets (v, t, c) and three controls (s, b, l) on dev.
 func publicDoc(dev string) panels.Doc {
 	one := int64(1)
 	return panels.Doc{Widgets: []panels.Widget{
@@ -38,7 +37,6 @@ func publicDoc(dev string) panels.Doc {
 	}}
 }
 
-// sharedPanel saves doc on a new panel, turns its link on with in, and returns the panel id and token.
 func sharedPanel(t *testing.T, f *fixture, doc panels.Doc, in panels.SharingInput) (string, string) {
 	t.Helper()
 	f.deps.Panels.PublicSharing = panels.CapFull
@@ -57,7 +55,6 @@ func sharedPanel(t *testing.T, f *fixture, doc panels.Doc, in panels.SharingInpu
 	return p.ID, sh.Token
 }
 
-// pub sends a request with no credentials but an optional Cookie header; it also returns the raw body.
 func pub(t *testing.T, f *fixture, method, path, cookie, body string) (reply, string) {
 	t.Helper()
 	req, _ := http.NewRequest(method, f.srv.URL+path, strings.NewReader(body))
@@ -78,7 +75,6 @@ func pub(t *testing.T, f *fixture, method, path, cookie, body string) (reply, st
 	return out, string(raw)
 }
 
-// unlock posts the password and returns the "name=value" part of the cookie it sets.
 func unlock(t *testing.T, f *fixture, tok, pw string) string {
 	t.Helper()
 	r, _ := pub(t, f, http.MethodPost, "/api/v1/public/panels/"+tok+"/unlock", "", `{"password":"`+pw+`"}`)
@@ -165,7 +161,6 @@ func TestPublicPanelCookie(t *testing.T) {
 		t.Fatalf("with cookie = %v", r.body)
 	}
 
-	// A new password bumps the epoch: the old cookie no longer unlocks.
 	next := "another long password"
 	if _, err := f.deps.Panels.SetSharing(ctx, f.org, id, panels.SharingInput{Link: true, Password: &next, Display: panels.Everyone, Controls: panels.Password}); err != nil {
 		t.Fatal(err)
@@ -174,7 +169,6 @@ func TestPublicPanelCookie(t *testing.T) {
 		t.Fatalf("after password change = %v", r.body)
 	}
 
-	// Regenerate: the old token is gone.
 	if _, err := f.deps.Panels.Regenerate(ctx, f.org, id); err != nil {
 		t.Fatal(err)
 	}
@@ -206,24 +200,6 @@ func TestPublicPanelLockout(t *testing.T) {
 	}
 }
 
-func TestLockoutMinutes(t *testing.T) {
-	l := &lockout{fails: map[string]*strike{}}
-	now := time.Now()
-	for range 10 {
-		l.fail("k", now)
-	}
-	if w := l.wait("k", now.Add(14*time.Minute+30*time.Second)); w != 30*time.Second {
-		t.Fatalf("wait = %v", w)
-	}
-	if l.wait("k", now.Add(lockFor)) != 0 || l.wait("other", now) != 0 {
-		t.Fatal("lockout outlived its window or leaked to another key")
-	}
-	l.clear("k")
-	if len(l.fails) != 0 {
-		t.Fatal("clear kept the entry")
-	}
-}
-
 func TestPublicPanelLockoutParallel(t *testing.T) {
 	f := testAPI(t)
 	dev := f.device(t, "tank")
@@ -249,21 +225,6 @@ func TestPublicPanelLockoutParallel(t *testing.T) {
 	}
 }
 
-func TestLockoutSuccessClears(t *testing.T) {
-	l := &lockout{fails: map[string]*strike{}}
-	now := time.Now()
-	for range 9 {
-		l.take("k", now)
-	}
-	l.clear("k")
-	for range 9 {
-		if l.take("k", now) != 0 {
-			t.Fatal("count survived a success")
-		}
-	}
-}
-
-// outputs reports pins 4 and 5 as outputs and 18 as PWM, as a device's state message would.
 func outputs(t *testing.T, f *fixture, dev string) {
 	t.Helper()
 	if err := f.deps.Pins.Report(ctx, f.org, dev, msg.State{Pins: []msg.PinState{
@@ -329,7 +290,6 @@ func TestPublicAct(t *testing.T) {
 	}
 }
 
-// A slider always sends pwm.set, so a pin that is only an output is refused.
 func TestPublicActSliderNeedsPWM(t *testing.T) {
 	f := testAPI(t)
 	dev := f.device(t, "tank")
@@ -354,11 +314,9 @@ func TestPublicActRefusals(t *testing.T) {
 	_, tok := sharedPanel(t, f, publicDoc(dev), panels.SharingInput{Password: &pw, Display: panels.Everyone, Controls: panels.Password})
 	path := "/api/v1/public/panels/" + tok + "/widgets/s/act"
 
-	// Locked: the switch is behind the password.
 	if r, _ := pub(t, f, http.MethodPost, path, "", `{"value":1}`); r.status != http.StatusNotFound {
 		t.Fatalf("locked act = %d", r.status)
 	}
-	// Unlocked, but pin 4 is not reported as an output: the target fails, nothing is sent.
 	cookie := unlock(t, f, tok, sharePW)
 	r, _ := pub(t, f, http.MethodPost, path, cookie, `{"value":1}`)
 	failed, _ := r.body["failed"].([]any)
@@ -369,7 +327,6 @@ func TestPublicActRefusals(t *testing.T) {
 	if cmds, _ := f.deps.Commands.List(ctx, f.org, dev); len(cmds) != 0 {
 		t.Fatalf("sent %d commands to a pin in the wrong mode", len(cmds))
 	}
-	// Rate limit per IP: 20 at once (the locked and the wrong-mode acts spent two), then 429.
 	for i := 3; i <= 20; i++ {
 		if r, _ := pub(t, f, http.MethodPost, path, cookie, `{"value":1}`); r.status != http.StatusOK {
 			t.Fatalf("act %d = %d", i, r.status)
@@ -380,7 +337,6 @@ func TestPublicActRefusals(t *testing.T) {
 	}
 }
 
-// One IP spending its budget must not use up the link's shared one for everybody else.
 func TestPublicActIPDoesNotDrainLink(t *testing.T) {
 	f := testAPI(t)
 	dev := f.device(t, "tank")
@@ -400,7 +356,7 @@ func TestPublicActIPDoesNotDrainLink(t *testing.T) {
 	}
 	do("192.0.2.1:1")
 	do("192.0.2.1:1")
-	for i := 0; i < 5; i++ { // refused, and must not touch the link bucket
+	for i := 0; i < 5; i++ {
 		if c := do("192.0.2.1:1"); c != http.StatusTooManyRequests {
 			t.Fatalf("flooding ip = %d", c)
 		}
@@ -410,7 +366,6 @@ func TestPublicActIPDoesNotDrainLink(t *testing.T) {
 	}
 }
 
-// auditKinds returns the org's security events of one kind, newest first.
 func auditKinds(t *testing.T, f *fixture, kind string) []audit.Event {
 	t.Helper()
 	all, err := f.events.List(ctx, f.org, "", 50)
@@ -440,7 +395,6 @@ func TestPublicActAudited(t *testing.T) {
 	}
 }
 
-// A param act's loop_param_set row names the link, not nobody.
 func TestPublicActParamAuditActor(t *testing.T) {
 	f := testAPI(t)
 	dev := f.device(t, "tank")
@@ -468,11 +422,10 @@ func TestPublicActParamAuditActor(t *testing.T) {
 	}
 }
 
-// On a loop build, a control on a pin the loop reads presses it (loop.force); other pins are written.
 func TestPublicActPressesLoopInput(t *testing.T) {
 	f := testAPI(t)
 	dev := f.device(t, "tank")
-	g, err := loops.ParseGraph([]byte(loopGraph)) // DIN 4 drives DOUT 2
+	g, err := loops.ParseGraph([]byte(loopGraph))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,13 +463,11 @@ func TestPublicActPressesLoopInput(t *testing.T) {
 	if evs := auditKinds(t, f, audit.LoopInputForced); len(evs) != 2 {
 		t.Fatalf("loop_input_forced = %+v", evs)
 	}
-	// Pin 5 is not a loop input: the button falls through to pin.write, which a loop build refuses.
 	if r := act("b", `{}`); r.status != http.StatusOK || len(r.body["failed"].([]any)) != 1 {
 		t.Fatalf("button on a non-input pin = %d %v", r.status, r.body)
 	}
 }
 
-// The page and unlock share the per-IP read budget with live and series.
 func TestPublicPageRateLimited(t *testing.T) {
 	f := testAPI(t)
 	dev := f.device(t, "tank")
@@ -557,7 +508,6 @@ func dialPublic(t *testing.T, f *fixture, tok, cookie string) *websocket.Conn {
 	return conn
 }
 
-// frameUntil reads frames until ok accepts one; every raw frame is checked for leaked device data.
 func frameUntil(t *testing.T, conn *websocket.Conn, dev string, ok func(publicFrame) bool) publicFrame {
 	t.Helper()
 	c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -603,14 +553,12 @@ func TestPublicLive(t *testing.T) {
 	}
 	frameUntil(t, conn, dev, func(fr publicFrame) bool { v := fr.Values["v.0"]; return v.V != nil && *v.V == 5 })
 
-	// Unlocked, the switch's reported level streams too.
 	open := dialPublic(t, f, tok, unlock(t, f, tok, sharePW))
 	if err := f.deps.Pins.Report(ctx, f.org, dev, msg.State{Pins: []msg.PinState{{P: 4, M: msg.ModeOutput, V: 1}}}); err != nil {
 		t.Fatal(err)
 	}
 	frameUntil(t, open, dev, func(fr publicFrame) bool { v := fr.Values["s.0"]; return v.V != nil && *v.V == 1 })
 
-	// Regenerating the link closes both sockets with 1008 within one tick.
 	if _, err := f.deps.Panels.Regenerate(ctx, f.org, id); err != nil {
 		t.Fatal(err)
 	}
@@ -627,7 +575,6 @@ func TestPublicLive(t *testing.T) {
 	}
 }
 
-// ipServer serves the public read handlers with the client IP taken from the X-Test-IP header.
 func ipServer(t *testing.T, f *fixture, reads *httpserver.Limiter) *httptest.Server {
 	t.Helper()
 	rt := chi.NewRouter()

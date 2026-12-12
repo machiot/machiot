@@ -17,11 +17,9 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// runIn is run with stdin; a strings.Reader is never a terminal, so
-// readPassword takes the piped path.
 func runIn(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Helper()
-	root := NewRoot()
+	root := NewRoot(&Desktop{})
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
@@ -45,7 +43,6 @@ func TestUserAdd(t *testing.T) {
 		t.Fatalf("output %q", out)
 	}
 
-	// Default role, CRLF line ending, and a last line with no newline.
 	if out, err := runIn(t, cliPW+"\r\n", "user", "add", "--email", "viewer@example.com"); err != nil || !strings.HasSuffix(out, "(viewer)\n") {
 		t.Fatalf("viewer: err=%v out=%q", err, out)
 	}
@@ -53,7 +50,6 @@ func TestUserAdd(t *testing.T) {
 		t.Fatalf("operator: %v\n%s", err, out)
 	}
 
-	// The stored password is the line without its line ending.
 	pool, err := store.Open(context.Background(), url, 2)
 	if err != nil {
 		t.Fatal(err)

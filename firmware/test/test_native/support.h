@@ -3,10 +3,8 @@
 #include <stdint.h>
 
 namespace testsupport {
-// Returns the number of IOT_ASSERT failures since the last call and clears it.
 uint32_t takeAsserts();
 
-// Standard base64 with padding. False when out is too small.
 inline bool base64(const uint8_t* in, size_t n, char* out, size_t cap) {
     static const char k[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     if ((n + 2U) / 3U * 4U + 1U > cap) {
@@ -24,4 +22,4 @@ inline bool base64(const uint8_t* in, size_t n, char* out, size_t cap) {
     out[o] = '\0';
     return true;
 }
-}  // namespace testsupport
+}

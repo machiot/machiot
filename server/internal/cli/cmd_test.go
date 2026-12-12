@@ -11,8 +11,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store/storetest"
 )
 
-// provisioned returns the ID of a new esp32-devkit device on a fresh database
-// whose dev environment is set for the CLI.
 func provisioned(t *testing.T) string {
 	t.Helper()
 	url := storetest.URL(t)
@@ -42,7 +40,6 @@ func TestCmdSend(t *testing.T) {
 	if err != nil || !strings.Contains(out, "queued") {
 		t.Fatalf("--wait 0: err=%v\n%s", err, out)
 	}
-	// Nobody is connected, so the ack never comes.
 	out, err = run(t, "cmd", "send", id, "ping", "--wait", "300ms")
 	if err == nil || !strings.Contains(err.Error(), "no ack within 300ms") {
 		t.Fatalf("timeout: err=%v\n%s", err, out)

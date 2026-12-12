@@ -30,7 +30,7 @@
   ],
   "i2c": { "pins": [{ "sda": 4, "scl": 5 }], "hz": [100000, 400000], "max_xfer": 128 },
   "limits": {
-    "max_envelope": 2048,
+    "max_envelope": 1024,
     "tasks": {
       "sample_inputs": { "min_ms": 5, "max_ms": 1000 },
       "telemetry": { "min_ms": 1000, "max_ms": 3600000 },

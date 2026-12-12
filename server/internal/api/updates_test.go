@@ -45,7 +45,6 @@ func TestUpdateHandlers(t *testing.T) {
 		Updater: svc,
 	}
 
-	// Check detects v0.2.0 and stays in StateAvailable because AutoDownload=false.
 	rec := httptest.NewRecorder()
 	checkUpdates(d).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/updates/check", nil))
 	if rec.Code != http.StatusOK {
@@ -59,7 +58,6 @@ func TestUpdateHandlers(t *testing.T) {
 		t.Fatalf("after check: %+v", st)
 	}
 
-	// PATCH toggles auto_download.
 	rec = httptest.NewRecorder()
 	patchReq := httptest.NewRequest(http.MethodPatch, "/api/v1/updates", strings.NewReader(`{"auto_download":true}`))
 	patchReq.Header.Set("Content-Type", "application/json")
@@ -74,7 +72,6 @@ func TestUpdateHandlers(t *testing.T) {
 		t.Fatal("expected auto_download=true")
 	}
 
-	// Install refuses non-loopback requests.
 	rec = httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "https://lan.example/api/v1/updates/install", nil)
 	installUpdate(d).ServeHTTP(rec, req)
@@ -82,8 +79,6 @@ func TestUpdateHandlers(t *testing.T) {
 		t.Fatalf("non-local install status = %d, want 403", rec.Code)
 	}
 
-	// Turning auto_download on started the download; once done, a LAN browser
-	// must not be offered install (the endpoint is loopback-only).
 	for i := 0; svc.Status().State != updater.StateDownloaded; i++ {
 		if i > 200 {
 			t.Fatalf("download did not finish: %+v", svc.Status())
@@ -100,7 +95,6 @@ func TestUpdateHandlers(t *testing.T) {
 	}
 }
 
-// Already on the latest release: download must refuse rather than fetch the running version.
 func TestDownloadRefusesSameVersion(t *testing.T) {
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`[{"tag_name":"v0.2.0","assets":[{"name":"machiot-0.2.0-windows-setup.exe","browser_download_url":"http://x/setup.exe"}]}]`))
@@ -115,7 +109,7 @@ func TestDownloadRefusesSameVersion(t *testing.T) {
 	if _, err := svc.Check(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	gh.Close() // a later failed check leaves state=error with the same-version release remembered
+	gh.Close()
 	_, _ = svc.Check(t.Context())
 
 	rec := httptest.NewRecorder()
@@ -125,8 +119,6 @@ func TestDownloadRefusesSameVersion(t *testing.T) {
 	}
 }
 
-// With updates.enabled off, GET still reports the version but nothing may
-// contact GitHub, write prefs, or download.
 func TestUpdatesOffIsReadOnly(t *testing.T) {
 	svc := updater.New(updater.Options{Enabled: false, Dir: t.TempDir(), CurrentVersion: "0.1.0"})
 	defer svc.Close()
@@ -145,7 +137,6 @@ func TestUpdatesOffIsReadOnly(t *testing.T) {
 		}
 	}
 
-	// No updater at all (nil): GET falls back to the config version.
 	rec = httptest.NewRecorder()
 	getUpdates(Deps{Cfg: config.Config{Version: "0.3.0"}}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/updates", nil))
 	if !strings.Contains(rec.Body.String(), `"current_version":"0.3.0"`) {
@@ -153,7 +144,6 @@ func TestUpdatesOffIsReadOnly(t *testing.T) {
 	}
 }
 
-// Download via the handler: 202 while it runs, 200 once cached; PATCH needs the field.
 func TestDownloadHandlerAndPatchValidation(t *testing.T) {
 	var gh *httptest.Server
 	gh = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +191,6 @@ func TestDownloadHandlerAndPatchValidation(t *testing.T) {
 	}
 }
 
-// On the loopback listener, install with nothing downloaded is a 409, not a launch.
 func TestInstallLocalNotReady(t *testing.T) {
 	svc := updater.New(updater.Options{Enabled: true, Desktop: true, Dir: t.TempDir(), CurrentVersion: "0.1.0"})
 	defer svc.Close()

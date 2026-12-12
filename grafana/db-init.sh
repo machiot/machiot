@@ -1,10 +1,6 @@
 #!/bin/sh
-# grafana-db-init (docker-compose.dev.yml): binds iotd_reader to the default organisation and gives it a
-# password, so Grafana's datasource can log in. PG* and PGOPTIONS come from
-# compose. PGOPTIONS sets app.system=on, so the owner sees orgs through forced RLS.
 set -eu
 i=0
-# machiotd migrates and creates the default organisation when it starts.
 until [ "$(psql -tAc "SELECT count(*) FROM orgs WHERE is_default AND to_regproc('iotd_bind_reader') IS NOT NULL" 2>/dev/null)" = "1" ]; do
   i=$((i + 1))
   if [ "$i" -ge 90 ]; then

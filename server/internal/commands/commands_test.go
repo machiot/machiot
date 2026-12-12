@@ -22,8 +22,6 @@ import (
 
 var ctx = context.Background()
 
-// setup returns a command service, its pool, the default org, the device
-// registry and one device in the org.
 func setup(t *testing.T) (*Service, *pgxpool.Pool, string, *devices.Service, string) {
 	t.Helper()
 	pool := storetest.New(t)
@@ -115,20 +113,17 @@ func TestValueCommandsOnlyChangeTheValueOfAMatchingMode(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, pool, org, _, dev := setup(t)
-			// No row: the command is created, nothing is desired.
 			if c := mustCreate(t, s, org, dev, tc.name, tc.args); c.Status != Pending {
 				t.Fatalf("command %+v", c)
 			}
 			if p, ok := desiredPin(t, pool, org, dev, 4); ok {
 				t.Fatalf("row created without pin.mode: %+v", p)
 			}
-			// Different mode: mode and value are untouched.
 			mustCreate(t, s, org, dev, "pin.mode", `{"p":4,"m":"`+tc.other+`"}`)
 			mustCreate(t, s, org, dev, tc.name, tc.args)
 			if p, _ := desiredPin(t, pool, org, dev, 4); string(p.Mode) != tc.other || p.Value != nil {
 				t.Fatalf("pin after rejected-mode command = %+v", p)
 			}
-			// Matching mode: the value is desired.
 			mustCreate(t, s, org, dev, "pin.mode", `{"p":4,"m":"`+tc.mode+`"}`)
 			mustCreate(t, s, org, dev, tc.name, tc.args)
 			want := 1
@@ -219,7 +214,6 @@ func TestCreateChecksTheBoard(t *testing.T) {
 	if err := create("i2c.xfer", xferArgs(129)); !errors.Is(err, ErrDevice) {
 		t.Fatalf("write over max_xfer: %v, want ErrDevice", err)
 	}
-	// 16 writes of 128 bytes pass every rule but make a 4 KiB+ envelope.
 	ops := strings.TrimSuffix(strings.Repeat(`{"w":"`+strings.Repeat("ab", 128)+`"},`, 16), ",")
 	if err := create("i2c.xfer", `{"a":60,"ops":[`+ops+`]}`); !errors.Is(err, ErrDevice) {
 		t.Fatalf("envelope over max_envelope: %v, want ErrDevice", err)

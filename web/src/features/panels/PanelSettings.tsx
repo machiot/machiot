@@ -11,11 +11,10 @@ import { useConfirm } from '@/hooks/use-confirm'
 import { icons } from './icons'
 import { SharingSettings } from './SharingSettings'
 
-/** PanelSettings edits the panel's name and icon (into the draft) and, immediately, its place in the sidebar or its existence. */
 export function PanelSettings({ id, open, onOpenChange, name, icon, setMeta, beforeLeave }: {
   id: string; open: boolean; onOpenChange: (o: boolean) => void; name: string; icon: string
   setMeta: (m: { name?: string; icon?: string }) => void
-  beforeLeave: () => void // lets the unsaved-changes guard stand aside once the panel is gone
+  beforeLeave: () => void
 }) {
   const orgId = useOrgId()
   const session = useSession()
@@ -47,7 +46,6 @@ export function PanelSettings({ id, open, onOpenChange, name, icon, setMeta, bef
     }
     beforeLeave()
     try {
-      // Leave first: refetching the deleted panel would swap this page for "deleted" before the navigation.
       await nav({ to: '/devices' })
     } finally {
       void qc.invalidateQueries({ queryKey: panelsKey(orgId) })

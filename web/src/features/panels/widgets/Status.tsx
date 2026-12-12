@@ -9,7 +9,7 @@ import type { WidgetProps } from './types'
 
 function DeviceRow({ t }: { t: PanelTarget }) {
   const { device } = useTargetData(t)
-  useNow(30_000) // keeps "last seen … ago" current
+  useNow(30_000)
   if (!device) return <li className="text-muted-foreground">{t.device}: removed</li>
   return (
     <li className="flex items-center justify-between gap-2">

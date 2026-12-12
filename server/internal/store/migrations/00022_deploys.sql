@@ -1,13 +1,11 @@
 -- +goose Up
--- One build-and-flash of a device. loop_cpp and source_id are set for a loop
--- deploy. build_id is fwbuild's; firmware_id and rollout_id are ota's once they exist.
 CREATE TABLE deploys (
-    id          text PRIMARY KEY, -- ULID
+    id          text PRIMARY KEY,
     org_id      text NOT NULL REFERENCES orgs (id),
     device_id   text NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
     recipe      jsonb NOT NULL,
     loop_cpp    text,
-    source_id   text NOT NULL DEFAULT '', -- %08x of the generated source, as hello.loop.id
+    source_id   text NOT NULL DEFAULT '',
     version     text NOT NULL,
     stage       text NOT NULL DEFAULT 'queued'
                 CHECK (stage IN ('queued', 'building', 'signing', 'flashing', 'verifying', 'done', 'failed')),
@@ -20,7 +18,6 @@ CREATE TABLE deploys (
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
--- At most one deploy in progress per device.
 CREATE UNIQUE INDEX deploys_active ON deploys (device_id) WHERE stage NOT IN ('done', 'failed');
 CREATE INDEX deploys_device ON deploys (device_id, created_at DESC);
 

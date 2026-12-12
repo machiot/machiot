@@ -22,7 +22,6 @@ func TestTokenFailureLimit(t *testing.T) {
 			t.Fatalf("guess %d: %d %v, want %d", i, res.status, res.body, st)
 		}
 	}
-	// Cookie requests are not limited by token failures.
 	if res := bearerCall(t, srv, "GET", "/", ""); res.status != http.StatusUnauthorized {
 		t.Fatalf("no credentials: %d, want 401", res.status)
 	}
@@ -54,7 +53,6 @@ func TestAPILimit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// User A's cookie: two at once, then refused.
 	for i, want := range []int{http.StatusNoContent, http.StatusNoContent, http.StatusTooManyRequests} {
 		res := call(t, srv, "GET", "/", tokA, "", "")
 		if res.status != want {
@@ -64,7 +62,6 @@ func TestAPILimit(t *testing.T) {
 			t.Fatalf("refusal body %v, want code rate_limited", res.body)
 		}
 	}
-	// User B and A's API token have their own buckets.
 	if res := call(t, srv, "GET", "/", tokB, "", ""); res.status != http.StatusNoContent {
 		t.Fatalf("B cookie: %d, want 204", res.status)
 	}

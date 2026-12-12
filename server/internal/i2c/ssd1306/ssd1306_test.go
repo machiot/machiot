@@ -55,11 +55,11 @@ func TestRenderGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	var want [FrameSize]byte
-	copy(want[0:], []byte{0x7E, 0x11, 0x11, 0x11, 0x7E})   // A; column 5 stays blank
-	copy(want[6:], []byte{0x7F, 0x49, 0x49, 0x49, 0x36})   // B
-	copy(want[128:], []byte{0x00, 0x00, 0x5F, 0x00, 0x00}) // ! on page 1
+	copy(want[0:], []byte{0x7E, 0x11, 0x11, 0x11, 0x7E})
+	copy(want[6:], []byte{0x7F, 0x49, 0x49, 0x49, 0x36})
+	copy(want[128:], []byte{0x00, 0x00, 0x5F, 0x00, 0x00})
 	for i := range MaxChars {
-		copy(want[7*128+i*6:], []byte{0x08, 0x04, 0x08, 0x10, 0x08}) // ~ across page 7
+		copy(want[7*128+i*6:], []byte{0x08, 0x04, 0x08, 0x10, 0x08})
 	}
 	if got != want {
 		t.Fatalf("Render differs at byte %d", firstDiff(got[:], want[:]))
@@ -115,7 +115,7 @@ func TestFrame(t *testing.T) {
 	if err := (msg.I2CXfer{A: &a, Ops: ops}).Check(128); err != nil {
 		t.Fatalf("frame breaks the protocol rules: %v", err)
 	}
-	if small, err := Frame(nil, 32); err != nil || len(small) != 1+34 { // 1024 bytes in writes of 31
+	if small, err := Frame(nil, 32); err != nil || len(small) != 1+34 {
 		t.Fatalf("Frame at max_xfer 32 = %d ops, %v; want 35", len(small), err)
 	}
 	if _, err := Frame(nil, MinXfer-1); err == nil {
@@ -123,8 +123,6 @@ func TestFrame(t *testing.T) {
 	}
 }
 
-// split decodes Commands' output, checks every rule a command must meet,
-// and returns the data bytes in page order.
 func split(t *testing.T, init bool, maxXfer, maxEnvelope int) (int, []byte) {
 	t.Helper()
 	lines := make([]string, MaxLines)
@@ -138,7 +136,7 @@ func split(t *testing.T, init bool, maxXfer, maxEnvelope int) (int, []byte) {
 	var data []byte
 	next := 0
 	for i, raw := range out {
-		if n := envelopeSize(raw); n > maxEnvelope {
+		if n := msg.CmdEnvelopeSize("i2c.xfer", raw); n > maxEnvelope {
 			t.Fatalf("command %d: envelope %d bytes, over %d", i, n, maxEnvelope)
 		}
 		var x msg.I2CXfer
@@ -190,7 +188,7 @@ func TestCommandsFitTheBoard(t *testing.T) {
 		{"esp32", false, 128, 4096, 1},
 		{"esp8266 with init", true, 128, 2048, 2},
 		{"esp8266", false, 128, 2048, 2},
-		{"small writes", true, 32, 4096, 3}, // 3 pages = 13 writes + init + window = 15 ops; 4 pages = 19
+		{"small writes", true, 32, 4096, 3},
 	} {
 		n, data := split(t, c.init, c.xfer, c.env)
 		if n != c.ns {

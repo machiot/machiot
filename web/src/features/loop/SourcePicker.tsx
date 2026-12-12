@@ -5,14 +5,8 @@ import { graphOf, loopQuery } from '@/api/loop'
 import { useOrgId } from '@/app/session'
 import { NativeSelect } from '@/components/ui/native-select'
 
-/** Source is a REMOTE's source (docs/loop.md §Graph): {device, pin} or {device, emit: <graph id>}. */
 export type Source = { device?: string; pin?: number; emit?: string }
 
-/**
- * SourcePicker picks another device of the organisation, then one of its unreserved profile pins or
- * a labelled EMIT_EVT node of its stored loop. Choosing a device clears the signal; the compiler
- * reports a source left without one.
- */
 export function SourcePicker({ id, self, value, disabled, onSet }: {
   id: string; self: string; value: Source | undefined; disabled: boolean; onSet: (s: Source) => void
 }) {

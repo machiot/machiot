@@ -8,27 +8,34 @@ namespace iot {
 namespace esp8266 {
 
 namespace {
-constexpr int kKeepAliveSec = 30;  // protocol §7.1
+constexpr int kKeepAliveSec = 30;
 constexpr int kTimeoutMs = 2000;
 constexpr uint16_t kMfln = 1024;
-constexpr int kFullRecord = 16709;  // BR_SSL_BUFSIZE_INPUT: one 16 KB record plus overhead
-constexpr int kSmallSend = 512;     // BearSSL's minimum; larger uplinks span records
-constexpr uint32_t kStableMs = 60000U;  // a session this long is healthy: only then is the backoff reset
+// Without MFLN (Go's crypto/tls, so machiotd itself) BearSSL wants a 16709-byte receive buffer, which never fits next
+// to its 6.2 KB stack and 6.5 KB of contexts in the ESP8266 heap (-1000, out of memory). Go keeps records small
+// instead: one per handshake message (the chain is under 1 KB) and application records no larger than the write,
+// starting near one TCP segment. Every reply the caller takes is capped (maxMessage), so that plus headers and record
+// overhead fits.
+// ponytail: a record over this (a big write after the connection warms up, e.g. an OTA download from machiotd) drops
+// the connection; the upgrade is an MFLN-capable TLS terminator in front, which brings 1 KB buffers.
+constexpr size_t kGoOverhead = 512;
+constexpr int kSmallSend = 512;
+constexpr uint32_t kStableMs = 60000U;
 
 Mqtt& self(void* ctx) {
     IOT_ASSERT(ctx != nullptr);
     return *static_cast<Mqtt*>(ctx);
 }
-}  // namespace
+}
 
-void fitTlsBuffers(BearSSL::WiFiClientSecure& tls, const Url& u) {
+void fitTlsBuffers(BearSSL::WiFiClientSecure& tls, const Url& u, size_t maxMessage) {
     IOT_ASSERT(u.tls());
     IOT_ASSERT(u.host[0] != '\0');
     const bool mfln = BearSSL::WiFiClientSecure::probeMaxFragmentLength(u.host, u.port, kMfln);
     if (mfln) {
         tls.setBufferSizes(kMfln, kMfln);
     } else {
-        tls.setBufferSizes(kFullRecord, kSmallSend);
+        tls.setBufferSizes(static_cast<int>(maxMessage + kGoOverhead), kSmallSend);
     }
     if (kLog) {
         Serial.printf("tls: mfln=%d heap=%u\n", mfln ? 1 : 0, static_cast<unsigned>(ESP.getFreeHeap()));
@@ -38,10 +45,9 @@ void fitTlsBuffers(BearSSL::WiFiClientSecure& tls, const Url& u) {
 Mqtt::Mqtt() : client_(this) {}
 
 Result Mqtt::begin(const Credentials& c, const char* caPem, Deliver deliver, void* ctx) {
-    IOT_ASSERT(caPem != nullptr);
     IOT_ASSERT(deliver != nullptr);
-    creds_ = c;  // url_ points into creds_.url, so it is parsed from the copy
-    if (caPem == nullptr || deliver == nullptr || checkCredentials(creds_) != Result::Ok ||
+    creds_ = c;
+    if (deliver == nullptr || checkCredentials(creds_) != Result::Ok ||
         parseUrl(creds_.url, url_) != Result::Ok || downTopic(creds_.deviceId, down_) != Result::Ok ||
         upTopic(creds_.deviceId, "lwt", lwt_) != Result::Ok) {
         return Result::Invalid;
@@ -50,17 +56,16 @@ Result Mqtt::begin(const Credentials& c, const char* caPem, Deliver deliver, voi
     ctx_ = ctx;
     ::Client* net = &plain_;
     if (url_.tls()) {
-        if (!ca_.append(caPem)) {
+        if (!trustCa(ca_, caPem)) {
             return Result::Invalid;
         }
-        tls_.setTrustAnchors(&ca_);  // buffers are fitted on the first connect: the probe needs WiFi
+        tls_.setTrustAnchors(&ca_);
         net = &tls_;
     }
     client_.begin(url_.host, url_.port, *net);
     client_.setKeepAlive(kKeepAliveSec);
     client_.setCleanSession(true);
     client_.setTimeout(kTimeoutMs);
-    // Empty will payloads are refused by the broker (protocol 7.1), so the will carries "offline".
     client_.setWill(lwt_, "offline", false, 1);
     client_.onMessageAdvanced(&Mqtt::onMessage);
     return Result::Ok;
@@ -103,13 +108,12 @@ void Mqtt::poll(uint32_t nowMs, uint8_t jitter) {
             stable_ = true;
         }
     } else if (subscribed_) {
-        // The drop is visible to Runtime::loop (linkConnected is false) for at least one pass before any retry.
         subscribed_ = false;
         retryAtMs_ = nowMs + backoff_.next(jitter);
     } else if (static_cast<int32_t>(nowMs - retryAtMs_) >= 0) {
         if (netReady() && fit() && connectOnce()) {
             connectedAtMs_ = nowMs;
-            stable_ = false;  // a CONNACK alone does not reset the backoff; a refused session would retry at the minimum
+            stable_ = false;
         } else {
             retryAtMs_ = nowMs + backoff_.next(jitter);
         }
@@ -117,20 +121,18 @@ void Mqtt::poll(uint32_t nowMs, uint8_t jitter) {
     const char* data = nullptr;
     size_t len = 0;
     for (uint8_t i = 0; i < kInboxSlots && inbox_.peek(data, len); ++i) {
-        deliver_(ctx_, data, len);  // may publish, and so push more; those wait for the next pass
+        deliver_(ctx_, data, len);
         inbox_.pop();
     }
 }
 
-// Runs inside client_.loop() and inside publish() while it waits for the PUBACK, so it only copies.
 void Mqtt::onMessage(MQTTClient* client, char topic[], char bytes[], int length) {
     IOT_ASSERT(client != nullptr);
     Mqtt& m = *static_cast<OwnedClient*>(client)->owner;
-    // Network input is checked, never asserted on: a bad message is dropped, not a reboot.
     if (length <= 0 || bytes == nullptr || topic == nullptr || strcmp(topic, m.down_) != 0) {
         return;
     }
-    (void)m.inbox_.push(bytes, static_cast<size_t>(length));  // a full inbox counts a drop
+    (void)m.inbox_.push(bytes, static_cast<size_t>(length));
 }
 
 Link Mqtt::link() { return Link{this, &Mqtt::linkConnected, &Mqtt::linkSend}; }
@@ -149,10 +151,8 @@ bool Mqtt::linkSend(void* ctx, const char* data, size_t len) {
         upTopic(m.creds_.deviceId, type, topic) != Result::Ok) {
         return false;
     }
-    // QoS 0: QoS 1 blocks here until PUBACK, and on one scheduler that stalls input
-    // sampling and the loop. A lost uplink is a lost reading; acks and state are resent by the protocol.
     return m.client_.publish(topic, data, static_cast<int>(len), false, 0);
 }
 
-}  // namespace esp8266
-}  // namespace iot
+}
+}

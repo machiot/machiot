@@ -38,7 +38,6 @@ func TestLiveStreamsOwnOrganisation(t *testing.T) {
 	}
 	defer c.CloseNow()
 
-	// Subscribed before the upgrade finished, so nothing published now is lost.
 	f.deps.Hub.Publish("another-org", live.Event{Type: live.TypePins, DeviceID: "theirs"})
 	f.deps.Hub.Publish(f.org, live.Event{Type: live.TypePresence, DeviceID: "ours", Data: live.Presence{Online: true}})
 
@@ -126,7 +125,6 @@ func TestLiveFollowLimit(t *testing.T) {
 	}
 }
 
-// Empty device values follow nothing: they neither count toward the cap nor need telemetry:read.
 func TestLiveIgnoresEmptyDevice(t *testing.T) {
 	f := testAPI(t)
 	tok := f.token(t, users.Viewer, users.ScopeDevicesRead)
@@ -136,7 +134,6 @@ func TestLiveIgnoresEmptyDevice(t *testing.T) {
 	}
 }
 
-// Shutdown closes the stream with 1001 rather than cutting it.
 func TestLiveGoesAwayOnShutdown(t *testing.T) {
 	f := testAPI(t)
 	c, _, err := dialLive(t, f, f.token(t, users.Viewer, users.ScopeDevicesRead), "")

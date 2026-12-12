@@ -8,7 +8,6 @@ import { renderApp } from '@/test/render'
 
 registerSettingsPanels([{ id: 'sso', title: 'Single sign-on', minRole: 'admin', component: () => <p>SSO panel</p> }])
 
-// RFC 6238's well-known example key, not a real one.
 const key = 'JBSWY3DPEHPK3PXP'
 
 it('sends a session that must set up 2FA to settings, then turns 2FA on', async () => {

@@ -5,7 +5,6 @@ namespace iot {
 
 namespace {
 
-// An integer field of desired.i2c, or 0 (Go's zero value) when it is absent or not an integer.
 int64_t intOr0(ArduinoJson::JsonVariantConst v) {
     return v.is<int64_t>() ? v.as<int64_t>() : 0;
 }
@@ -13,7 +12,6 @@ int64_t intOr0(ArduinoJson::JsonVariantConst v) {
 constexpr Ack kInvalid = Ack::rejected(AckReason::Invalid);
 constexpr Ack kUnsupported = Ack::rejected(AckReason::Unsupported);
 
-// Bounded writer for the JSON text of an AckDetail. Starting one rewrites the detail (gen + 1).
 class DetailOut {
 public:
     explicit DetailOut(AckDetail& d) : d_(d) {
@@ -46,7 +44,7 @@ public:
 
 private:
     void put(char c) {
-        IOT_ASSERT(n_ + 1U < kAckDetailBytes);  // kAckDetailBytes is sized for the largest result
+        IOT_ASSERT(n_ + 1U < kAckDetailBytes);
         if (n_ + 1U < kAckDetailBytes) {
             d_.text[n_++] = c;
             d_.text[n_] = '\0';
@@ -63,8 +61,6 @@ int8_t nibble(char c) {
     return -1;
 }
 
-// The byte count of one op, or 0 when it breaks a protocol §4.2 rule. A null w or r counts as absent.
-// isRead tells which it is. A write is decoded into out unless out is nullptr.
 size_t opBytes(ArduinoJson::JsonVariantConst op, uint8_t maxXfer, bool& isRead, uint8_t* out) {
     const ArduinoJson::JsonVariantConst w = op["w"];
     const ArduinoJson::JsonVariantConst r = op["r"];
@@ -100,8 +96,6 @@ int64_t intOrNeg(ArduinoJson::JsonVariantConst v) {
     return v.is<int64_t>() ? v.as<int64_t>() : -1;
 }
 
-// One job, in protocol §3.2's order: j and a, every, op count, each op, total waits, total reads.
-// Writes are decoded into pool at used, which grows by their size.
 // NOLINTNEXTLINE(readability-function-size): one linear pass over the job's fields, in wire order
 AckReason parseJob(ArduinoJson::JsonVariantConst v, uint8_t maxXfer, I2cJob& job, uint8_t* pool, size_t& used) {
     const int64_t j = intOrNeg(v["j"]);
@@ -126,7 +120,7 @@ AckReason parseJob(ArduinoJson::JsonVariantConst v, uint8_t maxXfer, I2cJob& job
     job.every = static_cast<uint32_t>(every);
     uint32_t read = 0;
     uint32_t wait = 0;
-    for (const ArduinoJson::JsonVariantConst op : ops) {  // at most kI2cMaxOps, checked above
+    for (const ArduinoJson::JsonVariantConst op : ops) {
         const ArduinoJson::JsonVariantConst w = op["w"];
         const ArduinoJson::JsonVariantConst r = op["r"];
         const ArduinoJson::JsonVariantConst d = op["d"];
@@ -176,7 +170,7 @@ AckReason parseJob(ArduinoJson::JsonVariantConst v, uint8_t maxXfer, I2cJob& job
     return AckReason::None;
 }
 
-}  // namespace
+}
 
 void Device::takeBusPins() {
     const int16_t sda = profile_.pinIndex(bus_.sda);
@@ -194,7 +188,7 @@ AckReason Device::applyDesiredI2c(ArduinoJson::JsonVariantConst want) {
         i2c_.end(i2c_.ctx);
     }
     bus_ = I2cBus{};
-    jobCount_ = 0;  // bus off or refused: no jobs
+    jobCount_ = 0;
     if (want.isNull()) {
         return AckReason::None;
     }
@@ -232,9 +226,9 @@ AckReason Device::applyJobs(ArduinoJson::JsonVariantConst list) {
         return AckReason::TooManyJobs;
     }
     size_t used = 0;
-    uint32_t rate = 0;  // runs per 1000 s
+    uint32_t rate = 0;
     uint8_t n = 0;
-    for (const ArduinoJson::JsonVariantConst v : jobs) {  // at most kI2cMaxJobs, checked above
+    for (const ArduinoJson::JsonVariantConst v : jobs) {
         IOT_ASSERT(n < kI2cMaxJobs);
         const AckReason r = parseJob(v, profile_.i2cMaxXfer, jobs_[n], jobBytes_, used);
         if (r != AckReason::None) {
@@ -246,7 +240,7 @@ AckReason Device::applyJobs(ArduinoJson::JsonVariantConst list) {
     if (rate > kI2cMaxRunsPerSec * 1000U) {
         return AckReason::RateTooHigh;
     }
-    jobCount_ = n;  // every apply restarts the timers: parseJob cleared ran
+    jobCount_ = n;
     return AckReason::None;
 }
 
@@ -255,11 +249,11 @@ bool Device::runDueJob(uint32_t nowMs, int64_t unixMs, MicrosFn usNow, void* ctx
     IOT_ASSERT(jobCount_ <= kI2cMaxJobs);
     for (uint8_t i = 0; i < jobCount_ && i < kI2cMaxJobs; ++i) {
         I2cJob& job = jobs_[i];
-        if (job.ran && nowMs - job.lastMs < job.every) {  // unsigned: right across the millis() wrap
+        if (job.ran && nowMs - job.lastMs < job.every) {
             continue;
         }
         job.ran = true;
-        job.lastMs = nowMs;  // not lastMs + every: a late job runs once, not in a burst
+        job.lastMs = nowMs;
         out = I2cSample{};
         out.t = unixMs;
         out.j = job.j;
@@ -276,13 +270,11 @@ void Device::runJob(const I2cJob& job, MicrosFn usNow, void* ctx, I2cSample& out
             const uint32_t start = usNow(ctx);
             const uint32_t us = op.n * 1000U;
             while (usNow(ctx) - start < us) {
-                // busy-wait: at most kI2cMaxJobWait ms per run, checked when the job was applied
             }
             continue;
         }
         I2cResult r = I2cResult::Ok;
         if (op.kind == I2cOpKind::Write) {
-            // As i2c.xfer: a read next is a repeated start, anything else ends with a stop.
             const bool stop = i + 1 >= job.opCount || job.ops[i + 1].kind != I2cOpKind::Read;
             r = i2c_.write(i2c_.ctx, job.a, jobBytes_ + op.at, op.n, stop);
         } else {
@@ -343,7 +335,7 @@ Ack Device::i2cScan(ArduinoJson::JsonObjectConst) {
     for (uint8_t at = kI2cAddrMin; at <= kI2cAddrMax; ++at) {
         const I2cResult r = i2c_.probe(i2c_.ctx, at);
         if (r == I2cResult::BusError) {
-            return opError(r, 0);  // a stuck bus costs one timeout, not 112
+            return opError(r, 0);
         }
         if (r == I2cResult::Ok) {
             o.raw(first ? "" : ",");
@@ -365,11 +357,10 @@ Ack Device::i2cXfer(ArduinoJson::JsonObjectConst a) {
     if (addr < kI2cAddrMin || addr > kI2cAddrMax || ops.size() < 1U || ops.size() > kI2cMaxOps) {
         return kInvalid;
     }
-    // max_xfer is 1..255 by profile validation, so no check of it here.
     const uint8_t maxXfer = profile_.i2cMaxXfer;
     size_t reads = 0;
     bool isRead = false;
-    for (const ArduinoJson::JsonVariantConst op : ops) {  // at most kI2cMaxOps, checked above
+    for (const ArduinoJson::JsonVariantConst op : ops) {
         const size_t n = opBytes(op, maxXfer, isRead, nullptr);
         if (n == 0U) {
             return kInvalid;
@@ -388,10 +379,10 @@ Ack Device::i2cXfer(ArduinoJson::JsonObjectConst a) {
         const size_t n = opBytes(*it, maxXfer, isRead, xfer_);
         auto next = it;
         ++next;
-        const bool stop = next == ops.end() || (*next)["r"].isNull();  // a read next: repeated start
+        const bool stop = next == ops.end() || (*next)["r"].isNull();
         const I2cResult r = isRead ? i2c_.read(i2c_.ctx, chip, xfer_, n) : i2c_.write(i2c_.ctx, chip, xfer_, n, stop);
         if (r != I2cResult::Ok) {
-            return opError(r, i);  // earlier writes stay done (protocol §4.2)
+            return opError(r, i);
         }
         if (isRead) {
             o.raw(first ? "\"" : ",\"");
@@ -404,4 +395,4 @@ Ack Device::i2cXfer(ArduinoJson::JsonObjectConst a) {
     return Ack::okDetail(detail_);
 }
 
-}  // namespace iot
+}

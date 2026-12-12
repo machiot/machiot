@@ -1,5 +1,3 @@
-// Package progress tracks desktop mode's long steps (downloads, installs), so the setup page and the
-// dashboard can show progress bars. It is process-wide: one machiotd, one list.
 package progress
 
 import (
@@ -7,13 +5,12 @@ import (
 	"sync"
 )
 
-// Task is one step. Total 0 means its size is unknown: show it as indeterminate.
 type Task struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	Done  int64  `json:"done"`
 	Total int64  `json:"total"`
-	State string `json:"state"` // running, done, failed
+	State string `json:"state"`
 	Error string `json:"error,omitempty"`
 }
 
@@ -22,12 +19,10 @@ var (
 	tasks []Task
 )
 
-// Start adds or restarts the task id.
 func Start(id, label string, total int64) {
 	set(Task{ID: id, Label: label, Total: total, State: "running"})
 }
 
-// Update sets the task's label (when not empty) and progress.
 func Update(id, label string, done, total int64) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -39,7 +34,6 @@ func Update(id, label string, done, total int64) {
 	}
 }
 
-// Add adds n to the task's progress.
 func Add(id string, n int64) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -48,7 +42,6 @@ func Add(id string, n int64) {
 	}
 }
 
-// Finish ends the task: done, or failed with err.
 func Finish(id string, err error) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -60,7 +53,6 @@ func Finish(id string, err error) {
 	}
 }
 
-// Running reports whether the task id is running.
 func Running(id string) bool {
 	mu.Lock()
 	defer mu.Unlock()
@@ -68,14 +60,12 @@ func Running(id string) bool {
 	return t != nil && t.State == "running"
 }
 
-// Snapshot returns a copy of the tasks, oldest first.
 func Snapshot() []Task {
 	mu.Lock()
 	defer mu.Unlock()
 	return append([]Task{}, tasks...)
 }
 
-// Reader counts what is read from r into the task id.
 func Reader(id string, r io.Reader) io.Reader { return &reader{r, id} }
 
 type reader struct {

@@ -1,5 +1,3 @@
-// Package config loads machiotd configuration (docs/server/configuration.md).
-// Modules receive the typed Config through Fx and never read Viper directly.
 package config
 
 import (
@@ -7,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
@@ -19,7 +18,6 @@ import (
 	"github.com/spf13/viper"
 )
 
-// Config is the typed server configuration.
 type Config struct {
 	Server    Server    `mapstructure:"server"`
 	DB        DB        `mapstructure:"db"`
@@ -37,38 +35,51 @@ type Config struct {
 	Updates   Updates   `mapstructure:"updates"`
 	MCP       Toggle    `mapstructure:"mcp"`
 	Panels    Panels    `mapstructure:"panels"`
-	// Version is the machiotd build version. It is set by cli, not read from config.
-	Version string `mapstructure:"-"`
+	Version   string    `mapstructure:"-"`
 }
 
-// Server is the HTTPS listener.
 type Server struct {
 	Addr            string        `mapstructure:"addr"`
 	PublicURL       string        `mapstructure:"public_url"`
 	TLS             TLS           `mapstructure:"tls"`
 	DevMode         bool          `mapstructure:"dev_mode"`
 	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout"`
-	// LocalAddr is an extra plaintext listener for a browser on this machine, loopback only. Desktop mode
-	// uses it: Web Serial (USB flashing) needs a secure origin, and http://localhost is one.
-	LocalAddr string `mapstructure:"local_addr"`
+	LocalAddr       string        `mapstructure:"local_addr"`
+	TrustedProxies  []string      `mapstructure:"trusted_proxies"`
 }
 
-// Panels caps what panels may share publicly.
+func (s Server) Proxies() []netip.Prefix {
+	var out []netip.Prefix
+	for _, v := range s.TrustedProxies {
+		if p, ok := parseProxy(v); ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func parseProxy(v string) (netip.Prefix, bool) {
+	v = strings.TrimSpace(v)
+	if p, err := netip.ParsePrefix(v); err == nil {
+		return p.Masked(), true
+	}
+	if a, err := netip.ParseAddr(v); err == nil {
+		a = a.Unmap()
+		return netip.PrefixFrom(a, a.BitLen()), true
+	}
+	return netip.Prefix{}, false
+}
+
 type Panels struct {
-	// PublicSharing is off (no public links), view (control widgets only Hidden) or full.
 	PublicSharing string `mapstructure:"public_sharing"`
 }
 
-// TLS holds PEM file paths.
 type TLS struct {
-	CertFile string `mapstructure:"cert_file"`
-	KeyFile  string `mapstructure:"key_file"`
-	// DeviceCAFile is a private CA (PEM) that the dashboard's USB flasher gives a device in serial setup,
-	// for a certificate release firmware does not trust by default. Desktop mode sets it.
+	CertFile     string `mapstructure:"cert_file"`
+	KeyFile      string `mapstructure:"key_file"`
 	DeviceCAFile string `mapstructure:"device_ca_file"`
 }
 
-// DB is the PostgreSQL connection.
 type DB struct {
 	URL         string `mapstructure:"url"`
 	URLFile     string `mapstructure:"url_file"`
@@ -76,15 +87,12 @@ type DB struct {
 	AutoMigrate bool   `mapstructure:"auto_migrate"`
 }
 
-// Transport lists the device transports.
 type Transport struct {
 	MQTT     MQTT     `mapstructure:"mqtt"`
 	WS       Toggle   `mapstructure:"ws"`
 	HTTPPoll HTTPPoll `mapstructure:"httppoll"`
 }
 
-// MQTT is the embedded broker. It listens with TLS on Addr when server.tls is
-// configured, and in plaintext on PlainAddr (dev_mode only) when set.
 type MQTT struct {
 	Enabled      bool          `mapstructure:"enabled"`
 	Addr         string        `mapstructure:"addr"`
@@ -92,95 +100,72 @@ type MQTT struct {
 	KeepaliveMax time.Duration `mapstructure:"keepalive_max"`
 }
 
-// Toggle enables or disables a transport.
 type Toggle struct {
 	Enabled bool `mapstructure:"enabled"`
 }
 
-// HTTPPoll is the HTTP polling transport (protocol §7.3).
 type HTTPPoll struct {
 	Enabled  bool          `mapstructure:"enabled"`
-	MaxWait  time.Duration `mapstructure:"max_wait"`  // longest long-poll; devices ask for ≤ this
-	MaxBatch int           `mapstructure:"max_batch"` // envelopes per uplink request
+	MaxWait  time.Duration `mapstructure:"max_wait"`
+	MaxBatch int           `mapstructure:"max_batch"`
 }
 
-// Devices configures the device registry.
 type Devices struct {
 	ProvisioningTokenTTL time.Duration `mapstructure:"provisioning_token_ttl"`
-	OfflineAfter         time.Duration `mapstructure:"offline_after"` // presence timeout for transports without connection state
+	OfflineAfter         time.Duration `mapstructure:"offline_after"`
 }
 
-// Auth configures user sessions and sign-in.
 type Auth struct {
 	SessionTTL time.Duration `mapstructure:"session_ttl"`
 	Require2FA bool          `mapstructure:"require_2fa"`
 }
 
-// Commands configures command expiry.
 type Commands struct {
 	DefaultTTL time.Duration `mapstructure:"default_ttl"`
 	MaxTTL     time.Duration `mapstructure:"max_ttl"`
 }
 
-// Limits bounds what one device may send (protocol §2, §6.4).
 type Limits struct {
 	DeviceMsgsPerSec    int `mapstructure:"device_msgs_per_sec"`
 	DeviceBurst         int `mapstructure:"device_burst"`
 	MaxEnvelopeBytes    int `mapstructure:"max_envelope_bytes"`
-	LoginAttemptsPerMin int `mapstructure:"login_attempts_per_min"` // per IP: sign-in, provisioning, bad API tokens
-	APIRequestsPerMin   int `mapstructure:"api_requests_per_min"`   // per API token or signed-in user, on Allow routes
+	LoginAttemptsPerMin int `mapstructure:"login_attempts_per_min"`
+	APIRequestsPerMin   int `mapstructure:"api_requests_per_min"`
 }
 
-// Log configures structured logging.
 type Log struct {
 	Level  string `mapstructure:"level"`
 	Format string `mapstructure:"format"`
 }
 
-// Metrics is the Prometheus endpoint. It is never served on the public
-// listener: the numbers cover every organisation.
 type Metrics struct {
 	Enabled bool   `mapstructure:"enabled"`
 	Addr    string `mapstructure:"addr"`
 }
 
-// Telemetry is device telemetry storage.
 type Telemetry struct {
-	// Retention: partitions whose month ended longer ago than this are
-	// dropped, so data is kept for at least Retention and at most a month more.
 	Retention        time.Duration `mapstructure:"retention"`
 	MaxKeysPerDevice int           `mapstructure:"max_keys_per_device"`
 }
 
-// OTA is firmware updates.
 type OTA struct {
-	// PublicKeyFile is the PEM ECDSA P-256 public key that uploaded images
-	// must verify against. Empty: OTA is off and uploads are refused.
-	PublicKeyFile string `mapstructure:"public_key_file"`
-	// BuildKeyFile is machiotd's PKCS #8 ECDSA P-256 private key for images it builds (deploys). Empty: deploys are off.
+	PublicKeyFile  string        `mapstructure:"public_key_file"`
 	BuildKeyFile   string        `mapstructure:"build_key_file"`
 	RollbackWindow time.Duration `mapstructure:"rollback_window"`
 	StorageDir     string        `mapstructure:"storage_dir"`
 	MaxConcurrent  int           `mapstructure:"max_concurrent"`
 }
 
-// Grafana is the chart service machiotd proxies under /grafana/.
 type Grafana struct {
-	// URL is where machiotd reaches Grafana, e.g. http://grafana:3000.
-	// Empty: Grafana is off and /grafana/ answers 404.
 	URL string `mapstructure:"url"`
 }
 
-// FWBuild is the firmware build service.
 type FWBuild struct {
-	// URL is where machiotd reaches fwbuild, e.g. http://fwbuild:8080. Empty: loop deploys are off.
-	URL string `mapstructure:"url"`
-	// TokenFile holds the token fwbuild expects; Load reads it into Token.
+	URL       string `mapstructure:"url"`
 	TokenFile string `mapstructure:"token_file"`
 	Token     string `mapstructure:"-"`
 }
 
-// Updates configures release checking and installer downloads.
 type Updates struct {
 	Enabled      bool          `mapstructure:"enabled"`
 	AutoDownload bool          `mapstructure:"auto_download"`
@@ -188,8 +173,6 @@ type Updates struct {
 	Dir          string        `mapstructure:"dir"`
 }
 
-// defaults lists every key this version knows. Viper only maps environment
-// variables onto known keys, so every key must have an entry here.
 var defaults = map[string]any{
 	"server.addr":                    ":8443",
 	"server.public_url":              "",
@@ -197,6 +180,7 @@ var defaults = map[string]any{
 	"server.tls.key_file":            "",
 	"server.tls.device_ca_file":      "",
 	"server.local_addr":              "",
+	"server.trusted_proxies":         "",
 	"server.dev_mode":                false,
 	"server.shutdown_timeout":        "30s",
 	"db.url":                         "",
@@ -244,9 +228,6 @@ var defaults = map[string]any{
 	"panels.public_sharing":          "off",
 }
 
-// Load reads configuration into v and decodes it. Precedence, lowest first:
-// defaults, the config file, MACHIOT_* environment variables, flags bound to v.
-// An empty file means machiot.yaml is looked up in . and then /etc/machiotd.
 func Load(v *viper.Viper, file string) (Config, error) {
 	for k, val := range defaults {
 		v.SetDefault(k, val)
@@ -258,8 +239,6 @@ func Load(v *viper.Viper, file string) (Config, error) {
 		return Config{}, err
 	}
 	var c Config
-	// Passing a hook replaces Viper's default pair (string to duration, string
-	// to slice), so the slice hook is kept here.
 	hook := viper.DecodeHook(mapstructure.ComposeDecodeHookFunc(durationHook, mapstructure.StringToSliceHookFunc(",")))
 	if err := v.Unmarshal(&c, hook); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
@@ -300,7 +279,6 @@ func readFile(v *viper.Viper, file string) error {
 	return nil
 }
 
-// Validate reports every invalid key at once.
 func (c Config) Validate() error {
 	var errs []error
 	bad := func(key, why string) { errs = append(errs, fmt.Errorf("%s: %s", key, why)) }
@@ -317,6 +295,11 @@ func (c Config) Validate() error {
 		host, _, err := net.SplitHostPort(a)
 		if ip := net.ParseIP(host); err != nil || (host != "localhost" && (ip == nil || !ip.IsLoopback())) {
 			bad("server.local_addr", "must be a loopback host:port such as 127.0.0.1:8444")
+		}
+	}
+	for _, v := range c.Server.TrustedProxies {
+		if _, ok := parseProxy(v); !ok {
+			bad("server.trusted_proxies", "each entry must be an IP address or CIDR such as 10.0.0.0/8")
 		}
 	}
 	if c.DB.URL == "" {
@@ -434,11 +417,8 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-// maxDurationDays keeps days*24h inside time.Duration (about 292 years).
 const maxDurationDays = 36500
 
-// durationHook decodes a duration string. It accepts everything
-// time.ParseDuration does, plus a whole number of days such as "90d".
 func durationHook(from, to reflect.Type, data any) (any, error) {
 	if from.Kind() != reflect.String || to != reflect.TypeFor[time.Duration]() {
 		return data, nil
@@ -454,8 +434,6 @@ func durationHook(from, to reflect.Type, data any) (any, error) {
 	return time.ParseDuration(s)
 }
 
-// Print writes the merged configuration as sorted "key = value" lines with the
-// database password redacted.
 func Print(w io.Writer, v *viper.Viper, c Config) {
 	keys := v.AllKeys()
 	sort.Strings(keys)
@@ -468,8 +446,6 @@ func Print(w io.Writer, v *viper.Viper, c Config) {
 	}
 }
 
-// redactURL hides the password in a postgres:// URL. A keyword-style DSN that
-// mentions a password is hidden entirely.
 func redactURL(s string) string {
 	u, err := url.Parse(s)
 	if err != nil || u.User == nil {

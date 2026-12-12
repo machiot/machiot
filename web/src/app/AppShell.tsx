@@ -31,7 +31,6 @@ import { UpdateBanner } from '@/features/settings/UpdateBanner'
 
 type Item = NavItem & { icon: LucideIcon; public?: boolean; publicControls?: boolean }
 
-// Admin pages are added here; extensions add theirs with registerNavItems.
 const fleet: Item[] = [
   { to: '/devices', label: 'Devices', icon: Cpu },
   { to: '/ota', label: 'OTA', icon: UploadCloud },

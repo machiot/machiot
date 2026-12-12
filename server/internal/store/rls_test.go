@@ -15,9 +15,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store/storetest"
 )
 
-// TestTenantTablesHaveRLS fails for a tenant table that a migration added
-// without row security enabled, its org_isolation policy, or a SELECT grant
-// to iotd_rls.
 func TestTenantTablesHaveRLS(t *testing.T) {
 	pool := storetest.New(t)
 	tables := storetest.TenantTables(t, pool)
@@ -47,8 +44,6 @@ func TestTenantTablesHaveRLS(t *testing.T) {
 
 const orgA, orgB = "org-a", "org-b"
 
-// seeds holds one row of organisation a for every tenant table, inserted
-// without RLS. A new tenant table needs a row here, or TestRLSCrossOrg fails.
 var seeds = map[string]string{
 	"orgs":                `INSERT INTO orgs (id, name) VALUES ('org-a', 'A'), ('org-b', 'B')`,
 	"devices":             `INSERT INTO devices (id, org_id, name, board_profile, secret_hash) VALUES ('dev-a', 'org-a', 'a', 'esp32-devkit', '\x00'), ('dev-b', 'org-b', 'b', 'esp32-devkit', '\x00')`,
@@ -65,9 +60,6 @@ var seeds = map[string]string{
 	"sessions":            `INSERT INTO sessions (token_hash, user_id, org_id, csrf_token, expires_at) VALUES ('\x02', 'user-a', 'org-a', 'c', now() + interval '1 hour')`,
 	"api_tokens":          `INSERT INTO api_tokens (id, org_id, user_id, name, token_hash, scopes) VALUES ('tok-a', 'org-a', 'user-a', 't', '\x03', '{devices:read}')`,
 	"security_events":     `INSERT INTO security_events (id, org_id, kind) VALUES ('ev-a', 'org-a', 'login_succeeded')`,
-	// The partition is created here because the telemetry job does not run in
-	// this test. Exec with no arguments uses the simple protocol, so the two
-	// statements run as one.
 	"telemetry": `CREATE TABLE IF NOT EXISTS telemetry_seed PARTITION OF telemetry FOR VALUES FROM ('2000-01-01') TO ('2000-02-01');
 		INSERT INTO telemetry (org_id, device_id, ts, key, value) VALUES ('org-a', 'dev-a', '2000-01-15', 'adc.34', 1)`,
 	"telemetry_keys": `INSERT INTO telemetry_keys (org_id, device_id, key) VALUES ('org-a', 'dev-a', 'adc.34')`,
@@ -77,13 +69,8 @@ var seeds = map[string]string{
 	"ota_jobs":       `INSERT INTO ota_jobs (id, org_id, rollout_id, device_id, firmware_id) VALUES ('job-a', 'org-a', 'ro-a', 'dev-a', 'fw-a')`,
 }
 
-// seedOrder respects the foreign keys.
 var seedOrder = []string{"orgs", "devices", "provisioning_tokens", "pins", "device_i2c", "device_i2c_devices", "loops", "loop_links", "commands", "users", "sessions", "api_tokens", "security_events", "telemetry", "telemetry_keys", "alerts", "firmware", "ota_rollouts", "ota_jobs", "deploys", "panels"}
 
-// TestRLSCrossOrg proves Row-Level Security alone, without the org_id filter
-// the services add, keeps organisation b away from a's rows on every tenant
-// table: reads see nothing, UPDATE and DELETE touch nothing, and rows cannot
-// be written into a.
 func TestRLSCrossOrg(t *testing.T) {
 	pool := storetest.New(t)
 	ctx := context.Background()
@@ -111,7 +98,6 @@ func TestRLSCrossOrg(t *testing.T) {
 		}
 		name := pgx.Identifier{tbl}.Sanitize()
 
-		// Positive control: a sees its own row, so the queries below are right.
 		if n := countIn(t, pool, orgA, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = 'org-a'`, name, col)); n == 0 {
 			t.Errorf("%s: a cannot see its own row", tbl)
 		}
@@ -125,7 +111,6 @@ func TestRLSCrossOrg(t *testing.T) {
 			n, err := execIn(ctx, pool, orgB, q)
 			switch {
 			case tbl == "security_events":
-				// Append-only: the tenant role may not UPDATE or DELETE at all.
 				if !isCode(err, "42501") {
 					t.Errorf("%s: %q: %v, want permission denied (42501)", tbl, q, err)
 				}
@@ -135,7 +120,6 @@ func TestRLSCrossOrg(t *testing.T) {
 		}
 	}
 
-	// WITH CHECK: b can neither insert a row for a nor move its own row to a.
 	for _, q := range []string{
 		`INSERT INTO devices (id, org_id, name, board_profile, secret_hash) VALUES ('dev-x', 'org-a', 'x', 'esp32-devkit', '\x00')`,
 		`UPDATE devices SET org_id = 'org-a' WHERE id = 'dev-b'`,
@@ -179,9 +163,6 @@ func isCode(err error, code string) bool {
 	return errors.As(err, &pe) && pe.Code == code
 }
 
-// TestTelemetryPartitionsNotGranted: the tenant role reaches telemetry only
-// through the parent, where RLS applies. A partition carries no policy of
-// its own, so a grant on one would bypass isolation.
 func TestTelemetryPartitionsNotGranted(t *testing.T) {
 	pool := storetest.New(t)
 	ctx := context.Background()
@@ -195,7 +176,7 @@ func TestTelemetryPartitionsNotGranted(t *testing.T) {
 		t.Errorf("tenant read of a partition: %v, want permission denied (42501)", err)
 	}
 	if n := countIn(t, pool, orgA, `SELECT count(*) FROM telemetry`); n != 0 {
-		t.Errorf("parent: %d rows, want 0 (and no error)", n) // positive control: the parent is readable
+		t.Errorf("parent: %d rows, want 0 (and no error)", n)
 	}
 	for _, tbl := range storetest.TenantTables(t, pool) {
 		if tbl == "telemetry_y2000m01" {
@@ -204,20 +185,14 @@ func TestTelemetryPartitionsNotGranted(t *testing.T) {
 	}
 }
 
-// TestOwnerIsBoundByRLS shows that FORCE binds the role that owns the tables
-// once it is not a superuser: it sees no rows unless app.system is on, which
-// only store.System sets. The test database user is a superuser (superusers
-// ignore RLS), so a NOLOGIN role stands in for a managed-PostgreSQL owner.
 func TestOwnerIsBoundByRLS(t *testing.T) {
 	ctx := context.Background()
 	pool := storetest.New(t)
 	for _, q := range []string{
-		// Roles are cluster-wide and tests run in parallel: create it once.
 		`DO $$ BEGIN CREATE ROLE machiotd_owner_test NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
 		seeds["orgs"],
 		seeds["devices"],
 		`ALTER TABLE devices OWNER TO machiotd_owner_test`,
-		// As if machiotd_owner_test had run the migrations (TO CURRENT_USER).
 		`ALTER POLICY system_access ON devices TO machiotd_owner_test`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {

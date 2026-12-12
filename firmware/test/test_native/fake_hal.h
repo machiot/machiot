@@ -13,13 +13,11 @@
 
 namespace testsupport {
 
-// Records what the device asked of the hardware. read() returns level[], which
-// write() and pwm() also set; tests seed it to fake an input.
 struct FakePins {
     int32_t level[256] = {};
     uint32_t freq[256] = {};
     uint32_t calls = 0;
-    int32_t levelAtMode[256] = {};  // level a pin is driven to when setMode(Output) runs, as the esp32 HAL does
+    int32_t levelAtMode[256] = {};
 
     static FakePins& self(void* c) { return *static_cast<FakePins*>(c); }
     static void setMode(void* c, uint8_t p, iot::PinMode m) {
@@ -36,18 +34,17 @@ struct FakePins {
     iot::PinHal hal() { return iot::PinHal{this, setMode, write, read, pwm}; }
 };
 
-// Millisecond clock, watchdog/restart counters, task clock and heap figures for the runtime tests.
 struct FakeSys {
     uint32_t ms = 0;
     uint32_t us = 0;
-    uint32_t usStep = 0;  // each micros() call advances by this: simulates slow tasks, and a job's d op needs it above 0
+    uint32_t usStep = 0;
     uint32_t feeds = 0;
     uint32_t restarts = 0;
-    uint8_t nextByte = 0;  // randomBytes counts up, so every ULID differs
+    uint8_t nextByte = 0;
     iot::MemReport mem{40000, 30000, 20000, 0};
     int32_t rssi = -61;
-    uint32_t depth = 0;   // the runtime's lock: held when above 0
-    uint32_t nested = 0;  // a lock while held, or an unlock while free: both are bugs
+    uint32_t depth = 0;
+    uint32_t nested = 0;
     uint32_t locks = 0;
 
     iot::SysHal hal() {
@@ -63,7 +60,7 @@ struct FakeSys {
                            },
                            [](void* c) {
                                FakeSys* s = static_cast<FakeSys*>(c);
-                               s->us += s->usStep;  // each call advances: simulates slow tasks
+                               s->us += s->usStep;
                                return s->us;
                            },
                            [](void* c, iot::MemReport& out) { out = static_cast<FakeSys*>(c)->mem; },
@@ -86,12 +83,11 @@ struct FakeSys {
     }
 };
 
-// Records every envelope the runtime sends. fail makes send() refuse.
 struct FakeLink {
     bool up = false;
     bool fail = false;
     std::vector<std::string> sent;
-    const uint32_t* lockDepth = nullptr;  // FakeSys::depth: a send while it is above 0 counts in sentLocked
+    const uint32_t* lockDepth = nullptr;
     uint32_t sentLocked = 0;
 
     iot::Link hal() {
@@ -110,9 +106,6 @@ struct FakeLink {
     }
 };
 
-// A bus of chips. chips[addr] is what every read returns from its start, then zeros; writes do not change it.
-// An address not in chips answers Nack. busErrorAt is the probe/write/read call (counted from 0) that fails
-// with BusError; -1 means never. log records each write as "w<addr>:<HEX>" plus "+stop" and each read as "r<addr>:<len>".
 struct FakeI2c {
     std::map<uint8_t, std::vector<uint8_t>> chips;
     bool beginOk = true;
@@ -168,11 +161,10 @@ struct FakeI2c {
     iot::I2cHal hal() { return iot::I2cHal{this, begin, end, probe, write, read}; }
 };
 
-// LoopStore over a vector. fail makes save return false and keep the old record.
 struct FakeLoopStore {
     std::vector<uint8_t> data;
     bool fail = false;
-    bool failLoad = false;  // load returns false, as after a failed flash write
+    bool failLoad = false;
     uint32_t saves = 0;
 
     iot::LoopStore hal() {
@@ -198,4 +190,4 @@ struct FakeLoopStore {
     }
 };
 
-}  // namespace testsupport
+}

@@ -3,13 +3,10 @@ import { createRouter, type RouterHistory } from '@tanstack/react-router'
 import { ApiError } from '@/api/client'
 import { buildRouteTree } from './router'
 
-/** createApp builds one query client and one router that know each other. */
 export function createApp(history?: RouterHistory) {
-  // Any 401 means the session ended: go to login, then drop cached data.
   const on401 = (err: unknown) => {
     if (!(err instanceof ApiError) || err.status !== 401 || err.code === 'invalid_credentials') return
     const { pathname, href } = router.state.location
-    // Public panel pages have no session; a 401 there (wrong_password) is the page's own to show.
     if (pathname === '/login' || pathname.startsWith('/p/')) return
     void router.navigate({ to: '/login', search: { redirect: href } }).then(() => queryClient.clear())
   }

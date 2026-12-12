@@ -29,7 +29,6 @@ bool hostChar(char c) {
 
 bool digit(char c) { return c >= '0' && c <= '9'; }
 
-// Parses ":port" at p, if present. Advances p past it.
 bool parsePort(const char*& p, uint16_t& port) {
     IOT_ASSERT(p != nullptr);
     if (*p != ':') {
@@ -73,7 +72,7 @@ bool validType(const char* t) {
     return n > 0 && n <= kMaxTypeLen && t[n] == '\0';
 }
 
-}  // namespace
+}
 
 Result parseUrl(const char* url, Url& out) {
     IOT_ASSERT(url != nullptr);
@@ -169,7 +168,7 @@ Result downTopic(const char* deviceId, char (&out)[kMaxTopic + 1]) {
     }
     size_t n = 0;
     const bool ok = append(out, n, "d/") && append(out, n, deviceId) && append(out, n, "/down");
-    IOT_ASSERT(ok);  // 2 + 26 + 5 always fits
+    IOT_ASSERT(ok);
     return ok ? Result::Ok : Result::NoSpace;
 }
 
@@ -238,4 +237,4 @@ void Inbox::pop() {
     --count_;
 }
 
-}  // namespace iot
+}

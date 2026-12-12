@@ -121,7 +121,6 @@ func TestSaveKeepsDeletedDevices(t *testing.T) {
 	if err := e.devs.Revoke(ctx, e.org, e.dev); err != nil {
 		t.Fatal(err)
 	}
-	// The device is gone but was already on the panel: saving again must work.
 	if _, err := e.s.Save(ctx, e.org, "user:u1", p.ID, panels.Input{Name: "P2", Doc: switchOn(e.dev), Version: p.Version}); err != nil {
 		t.Fatalf("save after revoke = %v", err)
 	}
@@ -175,7 +174,6 @@ func TestSaveHidesPublicControlsWhenTheyChange(t *testing.T) {
 	if _, err := e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Everyone, Controls: panels.Everyone}); err != nil {
 		t.Fatal(err)
 	}
-	// Moving and retitling a control keeps the confirmed targets.
 	moved := switchOn(e.dev)
 	moved.Widgets[0].Title, moved.Widgets[0].Layout.X = "Main pump", 3
 	if p, err = e.s.Save(ctx, e.org, "user:u1", p.ID, panels.Input{Name: "Greenhouse", Doc: moved, Version: p.Version}); err != nil {
@@ -184,7 +182,6 @@ func TestSaveHidesPublicControlsWhenTheyChange(t *testing.T) {
 	if sh, _ := e.s.Sharing(ctx, e.org, p.ID); sh.Controls != panels.Everyone {
 		t.Fatalf("after a move, controls = %q, want everyone", sh.Controls)
 	}
-	// A new target was never confirmed: controls go hidden, display stays.
 	moved.Widgets[0].Targets[0].Pin = pin(5)
 	if _, err = e.s.Save(ctx, e.org, "user:u1", p.ID, panels.Input{Name: "Greenhouse", Doc: moved, Version: p.Version}); err != nil {
 		t.Fatal(err)
@@ -230,7 +227,6 @@ func TestSharing(t *testing.T) {
 		t.Fatalf("after password = %+v", got)
 	}
 
-	// Same token, password untouched: the epoch stays.
 	sh, _ = e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Link: true, Display: panels.Password, Controls: panels.Password})
 	if got, _ := e.s.ByToken(ctx, sh.Token); got.Epoch != 2 {
 		t.Fatalf("epoch after level change = %d", got.Epoch)
@@ -258,7 +254,6 @@ func TestSharing(t *testing.T) {
 		t.Fatalf("epoch after regenerate = %d", got.Epoch)
 	}
 
-	// The cap: view serves controls as Hidden; off serves nothing.
 	e.s.PublicSharing = panels.CapView
 	if got, _ := e.s.ByToken(ctx, sh.Token); got.Controls != panels.Hidden || got.Display != panels.Password {
 		t.Fatalf("view cap = %+v", got)
@@ -268,7 +263,6 @@ func TestSharing(t *testing.T) {
 		t.Fatalf("off cap = %v", err)
 	}
 
-	// Link off drops the token; regenerate then refuses.
 	e.s.PublicSharing = panels.CapFull
 	sh, err = e.s.SetSharing(ctx, e.org, p.ID, panels.SharingInput{Display: panels.Hidden, Controls: panels.Hidden})
 	if err != nil || sh.Link || sh.Token != "" {
@@ -303,7 +297,6 @@ func TestSharingAudited(t *testing.T) {
 	}
 }
 
-// Badges show what the cap lets through, not just what is stored.
 func TestBadgesFollowCap(t *testing.T) {
 	e := setup(t)
 	e.s.PublicSharing = panels.CapFull

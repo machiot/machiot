@@ -1,11 +1,4 @@
 #!/bin/sh
-# Builds Machiot-<version>.pkg: a universal machiotd and machiotsim in /usr/local/bin, and Machiot.app,
-# which opens Terminal running "machiotd --desktop serve" (the dashboard opens in the browser; closing the
-# window stops Machiot). Usage: build.sh <version> <amd64 dir> <arm64 dir> <out dir>
-# Optional signing, when the variables are set (installers.yml fills them from secrets):
-#   MAC_APP_IDENTITY        "Developer ID Application: …"  codesigns the binaries (hardened runtime)
-#   MAC_INSTALLER_IDENTITY  "Developer ID Installer: …"    signs the .pkg
-#   then notarize the .pkg with notarytool and staple it (see the workflow).
 set -eu
 version=$1 amd=$2 arm=$3 out=$4
 here=$(cd "$(dirname "$0")" && pwd)

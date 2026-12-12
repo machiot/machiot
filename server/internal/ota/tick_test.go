@@ -10,7 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// online provisions an esp32-devkit on 1.0.0 and marks it connected.
 func (f *rfix) online(t *testing.T) string {
 	t.Helper()
 	id := f.device(t, "esp32-devkit", "1.0.0")
@@ -45,8 +44,6 @@ func (f *rfix) helloUp(t *testing.T, dev, fw, reset string, up uint32) {
 	}
 }
 
-// A hello from a device that has not rebooted since the job was sent does not
-// settle the job, even though its reset says ota.
 func TestHelloNeedsBootAfterStart(t *testing.T) {
 	f := rolloutSetup(t, 50)
 	a := f.online(t)
@@ -58,7 +55,7 @@ func TestHelloNeedsBootAfterStart(t *testing.T) {
 	if _, err := f.cmds.Ack(ctx, f.org, a, msg.Ack{Ref: j.CommandID, S: msg.StatusOK}); err != nil {
 		t.Fatal(err)
 	}
-	f.helloUp(t, a, "1.0.0", "ota", 3600) // up an hour: booted before the job was sent
+	f.helloUp(t, a, "1.0.0", "ota", 3600)
 	if got := f.jobs(t, ro.ID)[a]; got.Status != "sent" {
 		t.Fatalf("hello from an old boot settled the job: %+v", got)
 	}
@@ -68,8 +65,6 @@ func TestHelloNeedsBootAfterStart(t *testing.T) {
 	}
 }
 
-// When the ok ack is lost, ota.start expires and the job fails. A later boot
-// onto the target version still counts as success.
 func TestHelloRecoversExpiredStart(t *testing.T) {
 	f := rolloutSetup(t, 50)
 	a := f.online(t)
@@ -87,7 +82,7 @@ func TestHelloRecoversExpiredStart(t *testing.T) {
 	if got := f.jobs(t, ro.ID)[a]; got.Status != "failed" || got.Reason != "expired" {
 		t.Fatalf("job %+v, want failed expired", got)
 	}
-	f.helloUp(t, a, "1.1.0", "power_on", 3600) // no reboot since the job was sent
+	f.helloUp(t, a, "1.1.0", "power_on", 3600)
 	if got := f.jobs(t, ro.ID)[a]; got.Status != "failed" {
 		t.Fatalf("hello without a reboot changed the expired job: %+v", got)
 	}
@@ -143,7 +138,7 @@ func TestRolloutRespectsLimitAndTracksResults(t *testing.T) {
 	if _, err := f.cmds.Ack(ctx, f.org, second, msg.Ack{Ref: j.CommandID, S: msg.StatusOK}); err != nil {
 		t.Fatal(err)
 	}
-	f.hello(t, second, "1.0.0", "power_on") // a reconnect, not a reboot into the image
+	f.hello(t, second, "1.0.0", "power_on")
 	if got := f.jobs(t, ro.ID)[second]; got.Status != "sent" {
 		t.Fatalf("plain reconnect changed the job: %+v", got)
 	}
@@ -168,7 +163,7 @@ func TestTickFailsRefusedAndLateJobs(t *testing.T) {
 	if _, err := f.cmds.Ack(ctx, f.org, a, msg.Ack{Ref: ja.CommandID, S: msg.StatusRejected, R: msg.ReasonBusy}); err != nil {
 		t.Fatal(err)
 	}
-	f.r.deadline = -time.Second // every sent job is late
+	f.r.deadline = -time.Second
 	if err := f.r.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -188,10 +183,9 @@ func TestTickFailsRefusedAndLateJobs(t *testing.T) {
 	}
 }
 
-// A cancelled job must not start when Tick runs after the cancel.
 func TestCancelThenTickKeepsJobCancelled(t *testing.T) {
 	f := rolloutSetup(t, 50)
-	a := f.device(t, "esp32-devkit", "1.0.0") // offline: the job stays queued
+	a := f.device(t, "esp32-devkit", "1.0.0")
 	ro, err := f.r.Create(ctx, f.org, f.fw.ID, nil, "test")
 	if err != nil || ro.Jobs["queued"] != 1 {
 		t.Fatalf("rollout %+v, %v", ro, err)

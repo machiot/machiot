@@ -3,7 +3,7 @@
 The built-in `sample_inputs` task (period `task.sample_inputs.period`, default 10 ms, budget 500 µs) reads
 every configured input pin through `Device`, with the same `PinHal.read` as `pin.read`.
 
-The sampler tracks up to `IOT_SAMPLER_PINS` pins (build flag, default 48; the ESP8266 envs build with 18 to
+The sampler tracks up to `IOT_SAMPLER_PINS` pins (build flag, default `IOT_MAX_PINS`, 48; the ESP8266 envs build with `IOT_MAX_PINS=18` to
 fit RAM). `Runtime::begin` fails if the board profile has more pins than that.
 
 - **Digital pins** (`input`, `input_pullup`, `input_pulldown`): any non-zero reading is 1. A new level must

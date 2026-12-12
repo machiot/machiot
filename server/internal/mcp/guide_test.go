@@ -18,7 +18,6 @@ func TestLoopGuide(t *testing.T) {
 	}
 }
 
-// The worked example in the preface must compile.
 func TestLoopGuideExampleCompiles(t *testing.T) {
 	f := newFixture(t)
 	id := f.device(t, "plant")

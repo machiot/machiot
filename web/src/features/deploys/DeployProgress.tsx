@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils'
 
 const steps: Stage[] = ['queued', 'building', 'signing', 'flashing', 'verifying', 'done']
 const title = (s: string) => s[0].toUpperCase() + s.slice(1)
-// What the running stage is doing; none of them reports a size, so the bars are indeterminate.
 const doing: Partial<Record<Stage, string>> = {
   queued: 'Waiting for the firmware builder',
   building: 'Building the firmware (about a minute; the first build takes longer)',
@@ -17,12 +16,10 @@ const doing: Partial<Record<Stage, string>> = {
   verifying: 'Waiting for the device to restart on the new image',
 }
 
-/** DeployProgress is one deploy: its stages, the version it builds, its error, and the tail of the build log. */
 export function DeployProgress({ deploy }: { deploy: Deploy }) {
   const failed = deploy.stage === 'failed'
   const at = steps.indexOf(deploy.stage)
   const now = doing[deploy.stage]
-  // Desktop mode: the builder may still be installing (Python, PlatformIO, toolchains) while queued.
   const tasks = useQuery({ ...desktopTasksQuery(1000), enabled: deploy.stage === 'queued' || deploy.stage === 'building' })
   const installing = (tasks.data ?? []).filter((t) => t.state === 'running' && t.id === 'builder')
   return (

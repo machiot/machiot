@@ -25,7 +25,6 @@ function Field({ id, label, ...props }: ComponentProps<'input'> & { id: string; 
   )
 }
 
-/** LoginPage asks for email and password, then a TOTP code if 2FA is on. */
 export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   const login = useLogin()
   const [needCode, setNeedCode] = useState(false)
@@ -75,10 +74,6 @@ export function LoginPage({ onSignedIn }: { onSignedIn: () => void }) {
   )
 }
 
-/**
- * CreateOwnerPage is the first start: no account exists yet, so whoever sits at this computer creates the
- * owner and is signed in. The server offers it only on the computer's own dashboard address.
- */
 export function CreateOwnerPage({ onSignedIn }: { onSignedIn: () => void }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)

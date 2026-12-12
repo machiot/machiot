@@ -45,5 +45,5 @@ bool pinModeOf(const Node& nd, PinMode& out) {
     return false;
 }
 
-}  // namespace loop
-}  // namespace iot
+}
+}

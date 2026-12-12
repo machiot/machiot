@@ -8,21 +8,17 @@ import (
 	"unicode/utf8"
 )
 
-// MaxWidgets caps a panel; the 256 KiB body limit is the other bound.
 const MaxWidgets = 100
 
-// MaxFollow caps the distinct devices one panel streams telemetry from; the live socket refuses more.
 const MaxFollow = 32
 
 var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
-// Error is one problem in a doc, naming the widget it is on.
 type Error struct {
 	Widget  string `json:"widget,omitempty"`
 	Message string `json:"message"`
 }
 
-// Errors are every problem Validate found.
 type Errors []Error
 
 func (e Errors) Error() string {
@@ -33,14 +29,13 @@ func (e Errors) Error() string {
 	return "invalid panel: " + strings.Join(s, "; ")
 }
 
-// Validate checks d against the widget registry. Device ownership is the service's job.
 func Validate(d Doc) Errors {
 	var errs Errors
 	if len(d.Widgets) > MaxWidgets {
 		return Errors{{Message: fmt.Sprintf("a panel holds at most %d widgets", MaxWidgets)}}
 	}
 	seen := map[string]bool{}
-	follow := map[string]bool{} // devices with a telemetry target
+	follow := map[string]bool{}
 	for _, w := range d.Widgets {
 		bad := func(format string, a ...any) {
 			errs = append(errs, Error{Widget: w.ID, Message: fmt.Sprintf(format, a...)})
@@ -60,7 +55,6 @@ func Validate(d Doc) Errors {
 			bad("title is longer than 64 characters")
 		}
 		l := w.Layout
-		// Compare without adding: x+w overflows for huge ints.
 		if l.X < 0 || l.Y < 0 || l.W > Cols || l.X > Cols-l.W {
 			bad("layout must stay within %d columns", Cols)
 		}
@@ -94,7 +88,6 @@ func Validate(d Doc) Errors {
 				bad("target %d: pwm needs a pin source", i+1)
 			case w.Type == "button" && t.Value == nil:
 				bad("target %d needs a value to send", i+1)
-			// pin.write takes 0 or 1 and pwm.set a duty of 0..1000; a param keeps its own range.
 			case w.Type == "button" && src[0] == "pin" && !t.PWM && *t.Value != 0 && *t.Value != 1:
 				bad("target %d: a pin button sends 0 or 1", i+1)
 			case w.Type == "button" && src[0] == "pin" && t.PWM && (*t.Value < 0 || *t.Value > 1000):

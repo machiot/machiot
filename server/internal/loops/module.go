@@ -8,7 +8,6 @@ import (
 	"github.com/machiot/machiot/server/internal/commands"
 )
 
-// Module provides the loop service.
 var Module = fx.Module("loops", fx.Provide(newService))
 
 func newService(pool *pgxpool.Pool, cmds *commands.Service, events *audit.Log) *Service {

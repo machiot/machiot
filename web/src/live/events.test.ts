@@ -49,7 +49,6 @@ it('ota patches the job row, refetches its rollout and the list, and the device 
   applyEvent(qc, 'o1', { type: 'ota', device_id: 'd1', data: { ...sent, status: 'succeeded' } })
   expect(qc.getQueryState(deviceKey('o1', 'd1'))?.isInvalidated).toBe(true)
 
-  // A job the cached list does not have yet: refetch the list.
   applyEvent(qc, 'o1', { type: 'ota', device_id: 'd2', data: { ...sent, id: 'j2', device_id: 'd2' } })
   expect(qc.getQueryState(jobsKey('o1', 'r1'))?.isInvalidated).toBe(true)
 })
@@ -73,7 +72,6 @@ it('telemetry and stats append to the device series, trim to the range and spot 
   qc.setQueryData(other, before)
   qc.setQueryData(telemetryKeysKey('o1', 'd1'), ['sim.temp'])
 
-  // 2026-01-01T12:00:00Z; the 11:40 point is older than 15 minutes.
   applyEvent(qc, 'o1', { type: 'telemetry', device_id: 'd1', data: { ts: 1767268800, values: { 'sim.temp': 3 } } })
   expect(qc.getQueryData(key)).toEqual([
     { key: 'sim.temp', points: [{ ts: '2026-01-01T11:50:00Z', v: 2 }, { ts: '2026-01-01T12:00:00.000Z', v: 3 }] },
@@ -97,13 +95,11 @@ it('alert invalidates that device’s alerts', () => {
 it('live points inside one 6-minute bucket replace the last point; a later one appends', () => {
   const qc = new QueryClient()
   const key = telemetryKey('o1', 'd1', ['sim.temp'], 86400)
-  // 2026-01-01T12:00:00Z is the event; the seeded point is 60 s before it, inside the 360 s bucket.
   qc.setQueryData(key, [{ key: 'sim.temp', points: [{ ts: '2026-01-01T11:59:00Z', v: 1 }] }])
 
   applyEvent(qc, 'o1', { type: 'telemetry', device_id: 'd1', data: { ts: 1767268800, values: { 'sim.temp': 3 } } })
   expect(qc.getQueryData(key)).toEqual([{ key: 'sim.temp', points: [{ ts: '2026-01-01T11:59:00Z', v: 3 }] }])
 
-  // 400 s after the event: outside the bucket, so it appends.
   applyEvent(qc, 'o1', { type: 'telemetry', device_id: 'd1', data: { ts: 1767269200, values: { 'sim.temp': 4 } } })
   expect(qc.getQueryData(key)).toEqual([
     { key: 'sim.temp', points: [{ ts: '2026-01-01T11:59:00Z', v: 3 }, { ts: '2026-01-01T12:06:40.000Z', v: 4 }] },
@@ -124,10 +120,9 @@ it('loop patches the reported state of a cached loop and leaves an uncached one 
 
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd1', data: { id: '0a1b2c3d', state: 'fault', r: 'watchdog' } })
   expect(qc.getQueryData<Loop>(loopKey('o1', 'd1'))).toMatchObject({ reported_id: '0a1b2c3d', reported_state: 'fault', reported_r: 'watchdog' })
-  expect(qc.getQueryState(loopKey('o1', 'd1'))?.isInvalidated).toBe(true) // the desired run is refetched
+  expect(qc.getQueryState(loopKey('o1', 'd1'))?.isInvalidated).toBe(true)
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd1', data: { id: '0a1b2c3d', state: 'run' } })
   expect(qc.getQueryData<Loop>(loopKey('o1', 'd1'))).toMatchObject({ reported_state: 'run', reported_r: undefined })
-  // A param change carries no state: the reported state stays, and the loop is refetched.
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd1', data: null })
   expect(qc.getQueryData<Loop>(loopKey('o1', 'd1'))).toMatchObject({ reported_state: 'run' })
   applyEvent(qc, 'o1', { type: 'loop', device_id: 'd2', data: { state: 'run' } })

@@ -1,5 +1,3 @@
-// Package deploys builds a recipe (and a device's stored loop) into a signed image and flashes it
-// with a single-device rollout.
 package deploys
 
 import (
@@ -15,8 +13,6 @@ import (
 	"github.com/machiot/machiot/server/internal/loops"
 )
 
-// Recipe is what to build. Its JSON is the canonical form the version hash covers:
-// struct field order, features sorted by Check.
 type Recipe struct {
 	Board          string   `json:"board"`
 	Transport      string   `json:"transport"`
@@ -26,24 +22,20 @@ type Recipe struct {
 }
 
 var (
-	transports = []string{"mqtt", "ws", "http"}
-	features   = []string{"pins", "telem", "taskman", "i2c"}
-	// ErrDevVersion: a dev machiotd (version "dev") has no release base to hash against.
+	transports    = []string{"mqtt", "ws", "http"}
+	features      = []string{"pins", "telem", "taskman", "i2c"}
 	ErrDevVersion = errors.New("deploys: this machiotd is a dev build; deploys need a release version")
 	semverRE      = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
 )
 
-// MaxVersion is kMaxVer in firmware/lib/IotCore/include/iot_config.h.
 const MaxVersion = 31
 
-// InvalidError is a recipe the server will not build; the API answers 400 invalid_recipe.
 type InvalidError struct{ Msg string }
 
 func (e *InvalidError) Error() string { return "invalid recipe: " + e.Msg }
 
 func invalid(format string, a ...any) error { return &InvalidError{fmt.Sprintf(format, a...)} }
 
-// Check validates r and sorts its features. loop is whether the build carries a loop.
 func (r *Recipe) Check(loop bool) error {
 	if p, err := profiles.Load(r.Board); err != nil || !p.HasCap("ota") {
 		return invalid("board %q is unknown or has no ota", r.Board)
@@ -74,8 +66,6 @@ func (r *Recipe) Check(loop bool) error {
 	return nil
 }
 
-// checkEmits refuses a loop that emits telemetry into a build with telem off. It reads the loop
-// graph's EMIT_TELEM nodes (Compiled.Emits), not the generated C++.
 func checkEmits(r Recipe, c loops.Compiled) error {
 	if slices.Contains(r.Features, "telem") {
 		return nil
@@ -88,9 +78,6 @@ func checkEmits(r Recipe, c loops.Compiled) error {
 	return nil
 }
 
-// Version is <base>+<first 8 hex of SHA-256(recipe JSON, loop_cpp, base, build key)>.
-// The build key is always hashed, even when the recipe rejects it: a rotated key rebuilds every
-// cached image, and no key configured hashes as an empty part.
 func Version(base string, r Recipe, loopCPP string, buildPub []byte) (string, error) {
 	if !semverRE.MatchString(base) {
 		return "", ErrDevVersion

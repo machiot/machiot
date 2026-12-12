@@ -29,8 +29,6 @@ func toBus(b pins.Bus) busJSON {
 	return out
 }
 
-// findDevice answers 404 (or 500) and false unless {id} is a device of the
-// caller's organisation.
 func findDevice(w http.ResponseWriter, r *http.Request, d Deps) (devices.Device, bool) {
 	dev, err := d.Devices.Get(r.Context(), session(r).User.OrgID, chi.URLParam(r, "id"))
 	if errors.Is(err, devices.ErrNotFound) {
@@ -44,13 +42,11 @@ func findDevice(w http.ResponseWriter, r *http.Request, d Deps) (devices.Device,
 	return dev, true
 }
 
-// busError writes the reply for a PutBus or DeleteBus error.
 func busError(w http.ResponseWriter, d Deps, err error) {
 	switch {
 	case errors.Is(err, pins.ErrNotFound):
 		httpserver.WriteError(w, http.StatusNotFound, "not_found", "no such device")
 	case errors.Is(err, pins.ErrBusInvalid):
-		// The text names the pins, the speed or the pin in the way.
 		httpserver.WriteError(w, http.StatusUnprocessableEntity, "invalid_bus", err.Error())
 	default:
 		internal(w, d.Log, "i2c bus", err)

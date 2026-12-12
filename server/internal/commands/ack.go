@@ -18,15 +18,12 @@ import (
 
 var ErrDuplicate = errors.New("command already acked")
 
-// rejectReasons are the rejection reasons of protocol v1 (§3.8). Any status
-// may carry one.
 var rejectReasons = map[msg.Reason]bool{
 	msg.ReasonUnsupported: true, msg.ReasonReservedPin: true, msg.ReasonInputOnly: true,
 	msg.ReasonOutOfRange: true, msg.ReasonInvalid: true, msg.ReasonBusy: true,
 	msg.ReasonUnsupportedVersion: true,
 }
 
-// errorReasons are the I²C failures (protocol §3.8). They come only with s:"error".
 var errorReasons = map[msg.Reason]bool{msg.ReasonNack: true, msg.ReasonBusError: true, msg.ReasonStorage: true}
 
 func checkAck(a msg.Ack) error {
@@ -48,8 +45,6 @@ func checkAck(a msg.Ack) error {
 	return nil
 }
 
-// Ack records the device's first ack of one of its commands. A later ack of
-// the same command returns the stored command and ErrDuplicate.
 func (s *Service) Ack(ctx context.Context, orgID, deviceID string, a msg.Ack) (Command, error) {
 	if err := checkAck(a); err != nil {
 		return Command{}, fmt.Errorf("commands: ack: %w", err)
@@ -100,29 +95,25 @@ func (s *Service) Ack(ctx context.Context, orgID, deviceID string, a msg.Ack) (C
 	return c, nil
 }
 
-// report records the pin state an ok ack confirms: the value the device
-// returned in d.v, or else the value the command asked for.
 func report(ctx context.Context, tx pgx.Tx, c Command) error {
-	if _, ok := serviceOnly[c.Name]; ok { // the sending service checked it; validate refuses these
+	if _, ok := serviceOnly[c.Name]; ok {
 		return nil
 	}
 	switch c.Status {
 	case msg.StatusOK:
 	case msg.StatusRejected, msg.StatusError:
 		return rollBack(ctx, tx, c)
-	default: // expired keeps the desired state
+	default:
 		return nil
 	}
 	a, _, err := validate(c.Name, c.Args)
 	if err != nil {
-		return err // cannot happen: Create stored only valid arguments
+		return err
 	}
 	var d struct {
 		V json.RawMessage `json:"v"`
 	}
-	_ = json.Unmarshal(c.Result, &d) // a result that is not an object has no v
-	// d.v is untrusted: a value outside the command's range is ignored, never
-	// an error, or the ack would roll back and the command stay pending.
+	_ = json.Unmarshal(c.Result, &d)
 	v, ok := number(d.V)
 	switch c.Name {
 	case "pin.write":
@@ -143,7 +134,6 @@ func report(ctx context.Context, tx pgx.Tx, c Command) error {
 	case "pin.mode":
 		return pins.SetReported(ctx, tx, c.OrgID, c.DeviceID, a.P, a.M, nil)
 	case "i2c.xfer":
-		// The display is inited once its power-on sequence acks ok.
 		switch {
 		case len(a.Ops) == 0:
 		case ssd1306.IsInit(a.Ops[0]):
@@ -155,12 +145,10 @@ func report(ctx context.Context, tx pgx.Tx, c Command) error {
 	return nil
 }
 
-// rollBack undoes the desired pin state a refused command asked for. Kept, it would go out with the full desired state on every hello and
-// be refused again.
 func rollBack(ctx context.Context, tx pgx.Tx, c Command) error {
 	a, _, err := validate(c.Name, c.Args)
 	if err != nil {
-		return err // cannot happen: Create stored only valid arguments
+		return err
 	}
 	switch c.Name {
 	case "pin.write":
@@ -174,7 +162,6 @@ func rollBack(ctx context.Context, tx pgx.Tx, c Command) error {
 	return nil
 }
 
-// number reads an integer. Absent, null and any other type are not numbers.
 func number(raw json.RawMessage) (int, bool) {
 	if len(raw) == 0 || string(raw) == "null" {
 		return 0, false

@@ -9,16 +9,12 @@
 
 namespace iot {
 
-// Bump allocator for ArduinoJson over a fixed member buffer (coding standard
-// rule 3). Each block has an 8-byte header holding its size. Space returns
-// only when every block is freed, so one document's peak must fit in N.
 // ponytail: freed inner blocks are not reused before the reset; fine for one
-// decode or encode at a time.
 template <size_t N>
 class FixedPool final : public ArduinoJson::Allocator {
 public:
     void* allocate(size_t size) override {
-        if (size > N) {  // checked first: kHeader + roundUp(size) would wrap
+        if (size > N) {
             ++failures_;
             return nullptr;
         }
@@ -50,7 +46,7 @@ public:
         if (ptr == nullptr) {
             return allocate(size);
         }
-        if (size > N) {  // checked first: kHeader + roundUp(size) would wrap
+        if (size > N) {
             ++failures_;
             return nullptr;
         }
@@ -58,7 +54,7 @@ public:
         IOT_ASSERT(block >= &buf_[0] && block < &buf_[0] + used_);
         const size_t old = readSize(block);
         const size_t start = static_cast<size_t>(block - &buf_[0]);
-        if (start + kHeader + roundUp(old) == used_) {  // last block: resize in place
+        if (start + kHeader + roundUp(old) == used_) {
             if (kHeader + roundUp(size) > N - start) {
                 ++failures_;
                 return nullptr;
@@ -68,7 +64,7 @@ public:
             return ptr;
         }
         if (size <= old) {
-            return ptr;  // inner block shrinks in place; its header keeps the capacity
+            return ptr;
         }
         void* fresh = allocate(size);
         if (fresh != nullptr) {
@@ -100,4 +96,4 @@ private:
     uint32_t failures_ = 0;
 };
 
-}  // namespace iot
+}

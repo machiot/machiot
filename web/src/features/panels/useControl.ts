@@ -10,13 +10,11 @@ import { sourceOf } from './doc'
 import { useTargetStatus, type TargetFacts } from './useTargetStatus'
 import { opt } from './widgets/types'
 
-/** useControl sends a control widget's values, one request per target, and tracks each target's outcome. */
 export function useControl(widget: PanelWidget, editing: boolean) {
   const qc = useQueryClient()
   const orgId = useOrgId()
   const session = useSession()
   const confirm = useConfirm()
-  // Per target: the last send's error or command id. A target stays failed until its next send succeeds.
   const [sent, setSent] = useState<{ id?: string; error?: string }[]>([])
   const cmds = useQueries({ queries: widget.targets.map((t, i) => ({ ...commandQuery(orgId, t.device, sent[i]?.id ?? ''), enabled: !!sent[i]?.id })) })
   const facts = widget.targets.map((_, i): TargetFacts => {
@@ -28,7 +26,6 @@ export function useControl(widget: PanelWidget, editing: boolean) {
   const canOperate = hasRole(session, 'operator')
   const blocked = !canOperate ? 'operator role needed' : editing ? 'not in edit mode' : undefined
 
-  /** send sends one value per target (undefined skips). A release must reach the device, so it skips the lock and the confirm. */
   async function send(values: (number | undefined)[], release = false): Promise<boolean> {
     if (!release) {
       if (blocked) return false
@@ -47,7 +44,6 @@ export function useControl(widget: PanelWidget, editing: boolean) {
             return
           }
           if (status.loopInput[i]) {
-            // A press of the loop's input (loop.force); a momentary release hands the pin back to the hardware.
             await putLoopInput(t.device, t.pin!, release ? null : v)
             mark(i, {})
             return

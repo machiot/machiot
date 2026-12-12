@@ -14,8 +14,8 @@ constexpr uint8_t kBootPin = 0;
 constexpr uint32_t kPortalSec = 600;
 constexpr uint32_t kHttpTimeoutMs = 10000;
 constexpr uint16_t kPollMs = 10;
-constexpr uint16_t kWindowPolls = 100;  // 1 s to press BOOT after boot
-constexpr uint16_t kHoldPolls = 300;    // then hold it for 3 s
+constexpr uint16_t kWindowPolls = 100;
+constexpr uint16_t kHoldPolls = 300;
 
 // ponytail: costs 1 s on every boot. A "reset" command or a long-press during operation removes it.
 bool factoryResetHeld() {
@@ -37,7 +37,7 @@ bool factoryResetHeld() {
     return held == kHoldPolls;
 }
 
-constexpr uint32_t kSerialWindowMs = 5000;  // only on an unprovisioned board
+constexpr uint32_t kSerialWindowMs = 5000;
 constexpr uint32_t kLineMs = 120000;
 constexpr uint32_t kJoinMs = 20000;
 constexpr size_t kMaxSsid = 32;
@@ -50,7 +50,7 @@ bool serialChosen() {
         if (Serial.available() > 0 && Serial.read() == 's') {
             vTaskDelay(pdMS_TO_TICKS(100));
             while (Serial.available() > 0) {
-                (void)Serial.read();  // the rest of the "s" line
+                (void)Serial.read();
             }
             return true;
         }
@@ -59,7 +59,6 @@ bool serialChosen() {
     return false;
 }
 
-// One line, up to 3 tries. Values are never echoed: the password and token pass through here.
 template <size_t N>
 bool ask(const char* prompt, char (&out)[N], bool allowEmpty) {
     for (uint8_t tries = 0; tries < 3; ++tries) {
@@ -81,9 +80,6 @@ bool ask(const char* prompt, char (&out)[N], bool allowEmpty) {
     return false;
 }
 
-// Serial setup: asks for Wi-Fi, server URL, token and an optional server CA (into ca, PEM, empty for the
-// built-in one), then joins the Wi-Fi (the core stores it, so autoConnect finds it on later boots).
-// False when not chosen or it fails: the portal runs then.
 bool serialSetup(char (&server)[kMaxUrl + 1], char (&token)[kMaxSecret + 1], char (&ca)[kMaxCaPem]) {
     if (!serialChosen()) {
         return false;
@@ -106,7 +102,7 @@ bool serialSetup(char (&server)[kMaxUrl + 1], char (&token)[kMaxSecret + 1], cha
         Serial.println("Wi-Fi password must be empty or 8-63 characters");
         ok = false;
     }
-    Serial.setTimeout(1000);  // the Stream default
+    Serial.setTimeout(1000);
     if (ok) {
         WiFi.mode(WIFI_STA);
         WiFi.begin(ssid, passLen > 0 ? pass : nullptr);
@@ -119,7 +115,7 @@ bool serialSetup(char (&server)[kMaxUrl + 1], char (&token)[kMaxSecret + 1], cha
     }
     memset(pass, 0, sizeof pass);
     if (!ok) {
-        ca[0] = '\0';  // the portal uses the built-in CA
+        ca[0] = '\0';
         Serial.println("serial setup failed: starting the Wi-Fi portal");
     }
     return ok;
@@ -132,7 +128,7 @@ void apName(char (&out)[21]) {
 }
 
 Result readResponse(HTTPClient& http, Credentials& out) {
-    const int size = http.getSize();  // Content-Length; the server always sends it
+    const int size = http.getSize();
     WiFiClient* s = http.getStreamPtr();
     if (size <= 0 || static_cast<size_t>(size) > kMaxProvisionResponse || s == nullptr) {
         return Result::Invalid;
@@ -179,13 +175,13 @@ Result requestCredentials(const char* server, const char* token, const char* boa
     const int code = http.POST(reinterpret_cast<uint8_t*>(body), len);
     const Result r = code == 200 ? readResponse(http, out) : Result::Invalid;
     if (kLog && r != Result::Ok) {
-        Serial.printf("provision: http %d\n", code);  // never the token or the body
+        Serial.printf("provision: http %d\n", code);
     }
     http.end();
     return r;
 }
 
-}  // namespace
+}
 
 Result ensureProvisioned(Credentials& out, const char* board, const char* fw, const char*& caPem, bool background) {
     IOT_ASSERT(board != nullptr && fw != nullptr);
@@ -198,7 +194,7 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
     }
     char ap[21];
     apName(ap);
-    static char ca[kMaxCaPem];  // the server's own CA, kept for the transport and OTA
+    static char ca[kMaxCaPem];
     if (loadCredentials(out) == Result::Ok) {
         if (loadCa(ca) == Result::Ok) {
             caPem = ca;
@@ -206,7 +202,7 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
         if (background) {
             // ponytail: no portal on a failed join in loop mode; a factory reset reaches it (and drops the loop)
             WiFi.mode(WIFI_STA);
-            WiFi.begin();  // the network WiFiManager saved
+            WiFi.begin();
             return Result::Ok;
         }
         return wm.autoConnect(ap) ? Result::Ok : Result::Invalid;
@@ -218,7 +214,6 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
         r = requestCredentials(server, token, board, fw, ca[0] != '\0' ? ca : caPem, out);
     } else {
         // ponytail: open AP. The token is single-use and expires in 15 min, so sniffing it gains little;
-        // add a per-device AP password printed on a label if that changes.
         WiFiManagerParameter s("server", "Server URL (https://...)", "", static_cast<int>(kMaxUrl));
         WiFiManagerParameter t("token", "Device token", "", static_cast<int>(kMaxSecret));
         wm.addParameter(&s);
@@ -228,7 +223,6 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
         }
     }
     memset(token, 0, sizeof token);
-    // The CA first: credentials without their CA would fail every TLS connect until a factory reset.
     if (r != Result::Ok || saveCa(ca) != Result::Ok || saveCredentials(out) != Result::Ok) {
         if (kLog) {
             Serial.println("provisioning failed, restarting");
@@ -238,9 +232,9 @@ Result ensureProvisioned(Credentials& out, const char* board, const char* fw, co
     if (kLog) {
         Serial.printf("provisioned as %s, restarting\n", out.deviceId);
     }
-    esp_restart();  // D-002: start the runtime from a clean heap
+    esp_restart();
     return Result::Ok;
 }
 
-}  // namespace esp32
-}  // namespace iot
+}
+}

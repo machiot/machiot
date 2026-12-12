@@ -18,7 +18,6 @@ import (
 
 var ctx = context.Background()
 
-// newService returns a registry on a fresh database and the default org's ID.
 func newService(t *testing.T) (*Service, string) {
 	t.Helper()
 	pool := storetest.New(t)
@@ -308,7 +307,6 @@ func TestRename(t *testing.T) {
 		t.Fatalf("events: %+v", evs)
 	}
 
-	// The same name again changes nothing: no audit event, no live event.
 	if _, err := s.Rename(ctx, org, p.DeviceID, "Porch lamp"); err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +350,6 @@ func TestDeviceEvents(t *testing.T) {
 	if evs[0].SubjectID != p.DeviceID || evs[0].ActorID != "u1" || evs[1].SubjectID != p.DeviceID || evs[1].ActorID != "" {
 		t.Fatalf("event fields: %+v", evs)
 	}
-	// A failed revoke records nothing.
 	if err := s.Revoke(ctx, org, p.DeviceID+"x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("revoke unknown: %v", err)
 	}
@@ -361,7 +358,6 @@ func TestDeviceEvents(t *testing.T) {
 	}
 }
 
-// Revoking a revoked device succeeds quietly: one event, one notification.
 func TestRevokeTwice(t *testing.T) {
 	s, org := newService(t)
 	s.Events = audit.New(s.pool, slog.New(slog.DiscardHandler))

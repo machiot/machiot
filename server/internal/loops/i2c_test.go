@@ -10,7 +10,6 @@ import (
 	"github.com/machiot/machiot/server/internal/pins"
 )
 
-// i2cLoop switches DOUT 4 on an ADS1115 reading (address 0x48, conversion register 0).
 const i2cLoop = `{"nodes":[
 	{"id":"adc","type":"I2C_RD","params":{"addr":72,"format":"s16be"}},
 	{"id":"hot","type":"HYST","params":{"lo":100,"hi":200}},
@@ -57,7 +56,7 @@ func TestBusStaysOnUnderAnI2cLoop(t *testing.T) {
 	if _, err := bus.DeleteBus(ctx, r.org, r.dev); !errors.Is(err, pins.ErrBusInvalid) {
 		t.Fatalf("bus off under an I2C loop: %v, want ErrBusInvalid", err)
 	}
-	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, golden), "user:u"); err != nil { // the upsert clears the flag
+	if _, err := r.svc.Save(ctx, r.org, r.dev, graph(t, golden), "user:u"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := bus.DeleteBus(ctx, r.org, r.dev); err != nil {

@@ -1,4 +1,3 @@
-# The machiotd database as iotd_reader, bound to one organisation.
 apiVersion: 1
 datasources:
   - name: machiotd

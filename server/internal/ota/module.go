@@ -17,9 +17,6 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// Module provides *Service, *Rollouts and the device download route, and
-// runs the rollout loop. A set but unreadable or invalid
-// ota.public_key_file stops the server at start-up.
 var Module = fx.Module("ota",
 	fx.Provide(fromConfig, newRollouts, httpserver.AsRoute(downloadRoute)),
 	fx.Invoke(runRollouts),

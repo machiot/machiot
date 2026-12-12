@@ -9,7 +9,7 @@ import (
 	"github.com/machiot/machiot/server/internal/app"
 )
 
-func newServeCmd() *cobra.Command {
+func newServeCmd(d *Desktop) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the server",
@@ -19,7 +19,7 @@ func newServeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c.Version = Version // the fwbuild handshake compares against it
+			c.Version = Version
 			a := fx.New(app.Options(c))
 			if err := a.Err(); err != nil {
 				return err
@@ -27,16 +27,16 @@ func newServeCmd() *cobra.Command {
 			start, cancel := context.WithTimeout(context.Background(), a.StartTimeout())
 			defer cancel()
 			if err := a.Start(start); err != nil {
-				return err // Fx has already stopped whatever had started
+				return err
 			}
 			if desktop, _ := cmd.Root().PersistentFlags().GetBool("desktop"); desktop {
-				if noBrowser, _ := cmd.Flags().GetBool("no-browser"); !noBrowser && !browserOpened {
+				if noBrowser, _ := cmd.Flags().GetBool("no-browser"); !noBrowser && !d.browserOpened {
 					openBrowser(c.Server.LocalAddr)
 				}
 			}
 			select {
-			case <-cmd.Context().Done(): // SIGINT/SIGTERM, from main's signal context
-			case <-a.Done(): // fx.Shutdowner (e.g. desktop updater)
+			case <-cmd.Context().Done():
+			case <-a.Done():
 			}
 			stop, cancelStop := context.WithTimeout(context.Background(), a.StopTimeout())
 			defer cancelStop()

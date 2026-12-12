@@ -13,8 +13,6 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// Shared is a panel as its public link serves it. Display and Controls are the levels
-// actually served: Hidden where the cap forbids the stored level or a password level has no password.
 type Shared struct {
 	ID, OrgID, Name   string
 	Display, Controls string
@@ -23,8 +21,6 @@ type Shared struct {
 	Doc               Doc
 }
 
-// ByToken finds the panel behind a public link. It returns ErrNotFound when there is none
-// or nothing on it is served. The org lookup is the one query on panels outside an org context.
 func (s *Service) ByToken(ctx context.Context, token string) (Shared, error) {
 	var sh Shared
 	if token == "" {
@@ -46,7 +42,7 @@ func (s *Service) ByToken(ctx context.Context, token string) (Shared, error) {
 			Scan(&sh.ID, &sh.Name, &sh.Display, &sh.Controls, &sh.PwHash, &sh.Epoch, &doc)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Shared{}, ErrNotFound // regenerated between the two queries
+		return Shared{}, ErrNotFound
 	}
 	if err != nil {
 		return Shared{}, fmt.Errorf("panels: by token: %w", err)
@@ -62,7 +58,6 @@ func (s *Service) ByToken(ctx context.Context, token string) (Shared, error) {
 	return sh, nil
 }
 
-// effective is the level served: Hidden when the cap forbids it, or when it needs a password that is not set.
 func effective(cap, level string, hasPw, controls bool) string {
 	if !allowed(cap, level, controls) || (level == Password && !hasPw) {
 		return Hidden
@@ -70,8 +65,6 @@ func effective(cap, level string, hasPw, controls bool) string {
 	return level
 }
 
-// level is w's sharing level: Controls for control widgets, Display for the rest (text included).
-// A type this server does not know stays hidden.
 func (sh Shared) level(w Widget) string {
 	spec, ok := Registry[w.Type]
 	switch {
@@ -87,7 +80,6 @@ func visible(level string, unlocked bool) bool {
 	return level == Everyone || (level == Password && unlocked)
 }
 
-// Locked reports whether a visitor who has not unlocked is missing widgets behind the password.
 func (sh Shared) Locked(unlocked bool) bool {
 	if unlocked {
 		return false
@@ -95,7 +87,6 @@ func (sh Shared) Locked(unlocked bool) bool {
 	return slices.ContainsFunc(sh.Doc.Widgets, func(w Widget) bool { return sh.level(w) == Password })
 }
 
-// Widgets is what the visitor may see, packed up with no holes.
 func (sh Shared) Widgets(unlocked bool) []Widget {
 	out := []Widget{}
 	for _, w := range sh.Doc.Widgets {
@@ -106,7 +97,6 @@ func (sh Shared) Widgets(unlocked bool) []Widget {
 	return Pack(out)
 }
 
-// Widget is one widget the visitor may see, by id.
 func (sh Shared) Widget(unlocked bool, id string) (Widget, bool) {
 	ws := sh.Widgets(unlocked)
 	i := slices.IndexFunc(ws, func(w Widget) bool { return w.ID == id })
@@ -116,7 +106,6 @@ func (sh Shared) Widget(unlocked bool, id string) (Widget, bool) {
 	return ws[i], true
 }
 
-// Pack moves each widget up, in row order, until it would overlap one placed before it.
 func Pack(ws []Widget) []Widget {
 	ws = slices.Clone(ws)
 	slices.SortStableFunc(ws, func(a, b Widget) int {
@@ -139,17 +128,14 @@ func collides(a, b Layout) bool {
 	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
 }
 
-// Ref is the opaque name of w's i-th target on the public page and its live socket.
 func Ref(w Widget, i int) string { return fmt.Sprintf("%s.%d", w.ID, i) }
 
-// PublicTarget is a target as a visitor sees it: no device.
 type PublicTarget struct {
 	Ref   string `json:"ref"`
 	Label string `json:"label"`
-	Kind  string `json:"kind"` // pin, telemetry, presence, loop or param
+	Kind  string `json:"kind"`
 }
 
-// PublicWidget is a widget as a visitor sees it. Min and Max are a slider's or number input's range.
 type PublicWidget struct {
 	ID      string          `json:"id"`
 	Type    string          `json:"type"`
@@ -161,8 +147,6 @@ type PublicWidget struct {
 	Max     *int64          `json:"max,omitempty"`
 }
 
-// Public is ws with targets replaced by refs and labels. A widget over several devices
-// names them Device 1, Device 2 in order of first use, so labels stay apart without names.
 func Public(ws []Widget) []PublicWidget {
 	out := make([]PublicWidget, 0, len(ws))
 	for _, w := range ws {

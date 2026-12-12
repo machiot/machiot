@@ -10,12 +10,8 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// SetChip puts a simulated chip at addr. Every read returns data from its
-// start, then zeros; writes are accepted and change nothing.
 func (d *Device) SetChip(addr int, data []byte) { d.chips[addr] = data }
 
-// I2C returns the reported bus (protocol §3.3): nil when off, Err set when the
-// device refused the desired setting.
 func (d *Device) I2C() *msg.I2CBus {
 	if d.i2c == nil {
 		return nil
@@ -26,21 +22,14 @@ func (d *Device) I2C() *msg.I2CBus {
 
 func (d *Device) busUp() bool { return d.prof.I2C != nil && d.i2c != nil && d.i2c.Err == "" }
 
-// onBus reports whether pin p belongs to the running bus.
 func (d *Device) onBus(p int) bool { return d.busUp() && (p == d.i2c.SDA || p == d.i2c.SCL) }
 
-// job is an accepted I²C job and when it last ran (device ms clock).
 type job struct {
 	msg.I2CJob
 	last int64
 	ran  bool
 }
 
-// applyI2C sets the bus from desired state (protocol §3.2). A running bus takes
-// both pins and drops their pin state. A refused setting is kept with Err so
-// state reports why. Off frees the pins, which then have no state. Jobs are
-// checked only on a running bus: a refused list sets JobsErr and none runs.
-// Every apply replaces the job table, so each job's timer restarts.
 func (d *Device) applyI2C(want *msg.I2CBus) {
 	d.jobs = nil
 	if want == nil {
@@ -98,8 +87,6 @@ func cmdI2CXfer(d *Device, raw json.RawMessage) (json.RawMessage, msg.Reason) {
 	return mustJSON(map[string][]string{"r": r}), ""
 }
 
-// reads runs ops against the chip at a: one uppercase hex string per r op,
-// ok false when no chip is there (nack). Writes and waits change nothing.
 func (d *Device) reads(a int, ops []msg.I2COp) ([]string, bool) {
 	chip, ok := d.chips[a]
 	if !ok {
@@ -117,13 +104,7 @@ func (d *Device) reads(a int, ops []msg.I2COp) ([]string, bool) {
 	return r, true
 }
 
-// Tick runs every job due at now (device clock, Unix ms) in table order and
-// returns the i2c bodies to send now, oldest first (protocol §3.9). A job is
-// due on the first tick after it was applied, then every Every ms after its
-// last run. After the jobs, the buffer goes out if its oldest sample is at
-// least I2CBatchAgeMs old. While not connected, jobs keep their schedule but
 // their samples are dropped. ponytail: d ops take no time here; the firmware
-// busy-waits them.
 func (d *Device) Tick(now int64, connected bool) []msg.I2CSamples {
 	var out []msg.I2CSamples
 	for i := range d.jobs {
@@ -152,8 +133,6 @@ func (d *Device) runJob(j msg.I2CJob, now int64) msg.I2CSample {
 	return msg.I2CSample{J: j.J, T: now, R: r}
 }
 
-// push buffers s. It first sends the buffer if s would push the envelope past
-// max_envelope, and sends it after if it now holds I2CMaxSamples.
 func (d *Device) push(s msg.I2CSample, out []msg.I2CSamples) []msg.I2CSamples {
 	if len(d.buf) > 0 && d.batchBytes(append(slices.Clone(d.buf), s)) > d.maxEnvelope() {
 		out = d.flush(out)
@@ -171,7 +150,6 @@ func (d *Device) flush(out []msg.I2CSamples) []msg.I2CSamples {
 	return out
 }
 
-// batchBytes is the encoded size of an i2c envelope carrying s.
 func (d *Device) batchBytes(s []msg.I2CSample) int {
 	return len(mustJSON(msg.I2CSamples{S: s})) + msg.I2CEnvelopeOverhead
 }

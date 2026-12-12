@@ -4,7 +4,6 @@ import { expect, it } from 'vitest'
 import { groups, opByName, ops, pinMode } from './ops'
 
 type SpecOp = { name: string; in: number; opt: number; pin: string }
-// import.meta.url is not a file: URL under the jsdom test environment, so resolve from the web/ cwd (npm test runs there).
 const spec = JSON.parse(readFileSync(resolve(process.cwd(), '..', 'spec/loop/opcodes.json'), 'utf8')) as { ops: SpecOp[] }
 
 it('has one entry per opcode of spec/loop/opcodes.json, with its inputs and pin', () => {

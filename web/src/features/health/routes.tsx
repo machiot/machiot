@@ -14,7 +14,6 @@ export const healthRoute = createRoute({
   },
 })
 
-// Health replaced the Events and Task Manager tabs; old links land on it.
 const moved = (path: string) =>
   createRoute({
     getParentRoute: () => deviceRoute,

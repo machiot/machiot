@@ -18,8 +18,6 @@ import (
 	"github.com/machiot/machiot/server/internal/sim"
 )
 
-// TestSimulatedPinToggle is a demo: a simulated device on MQTT and the
-// CLI toggling its pin, with the ack and the reported state printed.
 func TestSimulatedPinToggle(t *testing.T) {
 	broker := serveEnv(t)
 	cfg, err := config.Load(viper.New(), "")

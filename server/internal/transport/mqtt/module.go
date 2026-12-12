@@ -12,7 +12,6 @@ import (
 	"github.com/machiot/machiot/server/internal/transport"
 )
 
-// Module starts the broker with the application when transport.mqtt.enabled.
 var Module = fx.Module("mqtt", fx.Invoke(register))
 
 func register(lc fx.Lifecycle, cfg config.Config, devs *devices.Service, gw transport.Gateway, log *slog.Logger) {
@@ -36,7 +35,6 @@ func register(lc fx.Lifecycle, cfg config.Config, devs *devices.Service, gw tran
 			log.Info("mqtt listening", "tls", b.TLSAddr(), "plain", b.PlainAddr())
 			return nil
 		},
-		// Every live session's Disconnect reaches the gateway before Close returns.
 		OnStop: func(context.Context) error { return b.Close() },
 	})
 }

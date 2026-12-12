@@ -5,10 +5,8 @@ import { specs } from './widgets/registry'
 
 type Draft = { name: string; icon: string; doc: { widgets: PanelWidget[] } }
 const of = (p: Panel): Draft => ({ name: p.name, icon: p.icon, doc: structuredClone(p.doc) })
-// version is the one the editor loaded, for the conflict check; a background refetch must not move it.
 const presets = { S: [3, 2], M: [4, 3], L: [6, 4], Wide: [12, 3] } as const
 
-/** useDraft holds a panel's unsaved edits; the server copy refetching underneath never touches it. */
 export function useDraft(panel: Panel) {
   const [base, setBase] = useState(() => JSON.stringify(of(panel)))
   const [draft, setDraft] = useState<Draft>(() => of(panel))
@@ -46,7 +44,6 @@ export function useDraft(panel: Panel) {
       widgets((ws) => ws.map((w) => {
         const l = items.find((i) => i.i === w.id)
         const c = w.layout
-        // RGL reports the layout it was given on mount; that must not touch the draft.
         return !l || (l.x === c.x && l.y === c.y && l.w === c.w && l.h === c.h) ? w : { ...w, layout: { x: l.x, y: l.y, w: l.w, h: l.h } }
       })),
     setMeta: (m: { name?: string; icon?: string }) => setDraft((d) => ({ ...d, ...m })),

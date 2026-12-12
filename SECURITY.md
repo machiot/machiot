@@ -1,4 +1,4 @@
-# Security Policy
+# Security policy
 
 ## Reporting a vulnerability
 
@@ -32,4 +32,4 @@ In scope: the server, dashboard, firmware, protocol and official Docker images.
 
 Of particular interest: cross-tenant access, device impersonation, command injection or replay, bypass of pin-safety checks, and OTA signature bypass.
 
-The security design is described in [docs/security.md](docs/security.md).
+For the threat model and controls, see [docs/security.md](docs/security.md).

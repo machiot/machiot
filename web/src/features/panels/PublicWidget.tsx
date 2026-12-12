@@ -32,7 +32,6 @@ function Value({ widget, values }: Props) {
   )
 }
 
-/** Lamp is led and status: on is 1 (pin high, online, loop running). */
 function Lamp({ widget, values }: Props) {
   const words = widget.type === 'status' ? ['Online', 'Offline'] : ['on', 'off']
   return (
@@ -95,7 +94,6 @@ function Text({ widget }: Props) {
   )
 }
 
-/** useAct sends through the act endpoint, honouring the widget's confirm option; failures show per target label. */
 function useAct(token: string, widget: PublicWidget) {
   const confirm = useConfirm()
   const qc = useQueryClient()
@@ -110,7 +108,6 @@ function useAct(token: string, widget: PublicWidget) {
       if (res.failed.length) setError(res.failed.map((f) => `${widget.targets.find((t) => t.ref === f.ref)?.label ?? f.ref}: ${f.message}`).join('; '))
       return true
     } catch (e) {
-      // 404: the link or this control is gone; refetch so the page says so.
       if (e instanceof ApiError && e.status === 404) void qc.invalidateQueries({ queryKey: publicPanelKey(token) })
       setError(e instanceof ApiError ? e.message : 'Could not send')
       return false
@@ -127,7 +124,6 @@ function useAct(token: string, widget: PublicWidget) {
   return { act, footer, busy }
 }
 
-/** same is the one value every target reports, or undefined when they differ or none has reported. */
 function same(widget: PublicWidget, values: LiveValues): number | undefined {
   const vs = widget.targets.map((t) => values[t.ref]?.v)
   return vs[0] != null && vs.every((v) => v === vs[0]) ? vs[0] : undefined
@@ -154,7 +150,6 @@ function ButtonView({ token, widget }: Props) {
     held.current = undefined
     if (p) void p.then((sent) => sent && a.act({ release: true }))
   }
-  // As in widgets/Button: release however the press ends, also when the pointer leaves or the widget unmounts mid-hold.
   const latest = useRef(release)
   latest.current = release
   useEffect(() => () => latest.current(), [])
@@ -217,7 +212,6 @@ const views: Record<PublicWidget['type'], (p: Props) => React.ReactElement> = {
   switch: SwitchView, button: ButtonView, slider: SliderView, number: NumberView,
 }
 
-/** PublicWidgetView draws one widget from refs and live values; controls go through the act endpoint only. */
 export function PublicWidgetView(p: Props) {
   const C = views[p.widget.type]
   return <C {...p} />

@@ -7,15 +7,13 @@ import { seriesQuery } from '@/api/telemetry'
 import { useOrgId } from '@/app/session'
 import { sourceOf, targetLabel } from './doc'
 
-const LATEST_RANGE = 15 * 60 // seconds of history to find a telemetry key's latest value
+const LATEST_RANGE = 15 * 60
 
-/** useLabels names each target with its device's name, for headers and the status popover. */
 export function useLabels(targets: PanelTarget[]): string[] {
   const devices = useQuery(devicesQuery(useOrgId())).data
   return targets.map((t) => targetLabel(t, devices?.find((d) => d.id === t.device)?.name ?? t.device))
 }
 
-/** useTargetData reads one target from the queries the live socket keeps fresh. */
 export function useTargetData(t: PanelTarget) {
   const orgId = useOrgId()
   const kind = sourceOf(t)
@@ -36,7 +34,6 @@ export function useTargetData(t: PanelTarget) {
   return { device, gone, pin, param, loop: loop.data, latest, value, label: targetLabel(t, device?.name ?? t.device) }
 }
 
-/** useReported is each target's reported value (index-aligned, null when unknown): the one rule behind useTargetData and the controls. */
 export function useReported(targets: PanelTarget[]): (number | null)[] {
   const orgId = useOrgId()
   const devices = useQuery(devicesQuery(orgId)).data
@@ -58,7 +55,6 @@ export function useReported(targets: PanelTarget[]): (number | null)[] {
   })
 }
 
-/** useBounds is the range every target accepts: a pin takes duty 0..1000, a param its own min..max; the overlap. */
 export function useBounds(targets: PanelTarget[]): [number, number] {
   const orgId = useOrgId()
   const loops = useQueries({ queries: targets.map((t) => ({ ...loopQuery(orgId, t.device), enabled: sourceOf(t) === 'param' })) })

@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -17,14 +19,13 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/machiot/machiot/server/internal/deploys"
 	"github.com/machiot/machiot/server/internal/httpserver"
 	"github.com/machiot/machiot/server/internal/progress"
 )
 
-// deviceSetup tells the dashboard's USB flasher what to give a device in
-// serial setup: the server URL and, for a private CA, the CA (base64 DER,
-// the firmware's "CA certificate" prompt). An empty ca keeps the built-in one.
 func deviceSetup(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ca := ""
@@ -42,12 +43,7 @@ func deviceSetup(d Deps) http.Handler {
 	})
 }
 
-// wifiNetworks lists the Wi-Fi networks this computer sees, for the USB
-// flasher's Wi-Fi name field. Only in desktop mode (server.local_addr set): a
-// remote server's neighbours mean nothing to the browser. A failed scan (no
-// adapter, Wi-Fi off) is an empty list; the field stays free text.
 // ponytail: Windows (netsh) and Linux (nmcli) only, and 5 GHz-only networks
-// are listed too; system_profiler on macOS and a band filter if users ask.
 func wifiNetworks(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		names := []string{}
@@ -77,8 +73,6 @@ func scanWifi(ctx context.Context) []string {
 	return parseSSIDs(string(out), runtime.GOOS == "windows")
 }
 
-// parseSSIDs reads netsh's "SSID 1 : name" lines, or nmcli's one name per line,
-// dropping hidden (empty) and repeated names.
 func parseSSIDs(out string, netsh bool) []string {
 	names, seen := []string{}, map[string]bool{}
 	for _, line := range strings.Split(out, "\n") {
@@ -99,20 +93,17 @@ func parseSSIDs(out string, netsh bool) []string {
 	return names
 }
 
-// factoryEnvs maps a board to the firmware env whose full flash image the dashboard flashes.
 var factoryEnvs = map[string]string{"esp32-devkit": "esp32-standard", "esp8266-nodemcu": "esp8266-standard"}
 
-// releasesURL lists the GitHub releases; a variable so tests can point it at a fake.
-var releasesURL = "https://api.github.com/repos/machiot/machiot/releases?per_page=30"
+const releasesURL = "https://api.github.com/repos/machiot/machiot/releases?per_page=30"
 
 const maxFactoryImage = 8 << 20
 
-// factoryImage serves the board's full flash image (offset 0) from the latest
-// firmware release, downloaded once into ota.storage_dir/factory. Offline,
-// it serves the newest cached one. X-Firmware-Version names the version.
+var releaseClient = &http.Client{Timeout: 5 * time.Minute}
+
 // ponytail: the image is trusted as GitHub serves it over HTTPS; the release
-// signs only the app images, sign factory images too if that matters.
 func factoryImage(d Deps) http.Handler {
+	var builds singleflight.Group
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		env, ok := factoryEnvs[r.PathValue("board")]
 		if !ok {
@@ -125,16 +116,27 @@ func factoryImage(d Deps) http.Handler {
 			return
 		}
 		dir := filepath.Join(d.Cfg.OTA.StorageDir, "factory")
-		// A built image accepts the build key, so the device takes deploys; a release image from GitHub
-		// trusts only the release key and would refuse them.
 		path, ver, err := "", "", error(deploys.ErrOff)
 		if d.Deploys != nil {
-			progress.Start("firmware", "Building the firmware (about a minute)", 0)
-			path, ver, err = d.Deploys.Factory(r.Context(), r.PathValue("board"), dir)
-			progress.Finish("firmware", nil) // a failure is reported in the response
+			board := r.PathValue("board")
+			ch := builds.DoChan(board, func() (any, error) {
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 20*time.Minute)
+				defer cancel()
+				progress.Start("firmware", "Building the firmware (about a minute)", 0)
+				p, v, err := d.Deploys.Factory(ctx, board, dir)
+				progress.Finish("firmware", nil)
+				return [2]string{p, v}, err
+			})
+			select {
+			case res := <-ch:
+				pv, _ := res.Val.([2]string)
+				path, ver, err = pv[0], pv[1], res.Err
+			case <-r.Context().Done():
+				return
+			}
 		}
 		if errors.Is(err, deploys.ErrOff) || errors.Is(err, deploys.ErrNoBuildKey) || errors.Is(err, deploys.ErrDevVersion) {
-			path, ver, err = fetchFactory(r.Context(), dir, env)
+			path, ver, err = fetchFactory(r.Context(), releasesURL, dir, env)
 		} else if err != nil {
 			d.Log.Warn("factory build", "board", r.PathValue("board"), "err", err)
 			httpserver.WriteError(w, http.StatusBadGateway, "firmware_unavailable",
@@ -159,8 +161,6 @@ func factoryImage(d Deps) http.Handler {
 	})
 }
 
-// desktopStatus serves GET /api/v1/desktop/status, without sign-in but only on the loopback
-// listener: desktop mode's downloads and installs, for progress bars. Elsewhere it is 404.
 func desktopStatus(d Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !httpserver.Local(r, d.Cfg.Server.LocalAddr) {
@@ -171,21 +171,21 @@ func desktopStatus(d Deps) http.Handler {
 	})
 }
 
-// fetchFactory returns the cached path and version of env's factory image,
-// downloading the latest release's when it is not cached yet.
-func fetchFactory(ctx context.Context, dir, env string) (path, ver string, err error) {
+func fetchFactory(ctx context.Context, releases, dir, env string) (path, ver string, err error) {
 	suffix := "-" + env + ".factory.bin"
-	ver, url, err := latestFactory(ctx, suffix)
+	ver, url, sumsURL, err := latestFactory(ctx, releases, suffix)
 	if err == nil {
 		path = filepath.Join(dir, "iot-firmware-"+ver+suffix)
 		if _, statErr := os.Stat(path); statErr == nil {
 			return path, ver, nil
 		}
-		if err = download(ctx, url, dir, path); err == nil {
-			return path, ver, nil
+		var sum [sha256.Size]byte
+		if sum, err = releaseSum(ctx, sumsURL, filepath.Base(path)); err == nil {
+			if err = download(ctx, url, dir, path, sum); err == nil {
+				return path, ver, nil
+			}
 		}
 	}
-	// Offline (or GitHub down): the newest image already here.
 	cached, _ := filepath.Glob(filepath.Join(dir, "iot-firmware-*"+suffix))
 	if len(cached) == 0 {
 		return "", "", err
@@ -195,19 +195,18 @@ func fetchFactory(ctx context.Context, dir, env string) (path, ver string, err e
 	return cached[0], strings.TrimSuffix(strings.TrimPrefix(name, "iot-firmware-"), suffix), nil
 }
 
-// latestFactory finds the newest published firmware release with an asset ending in suffix.
-func latestFactory(ctx context.Context, suffix string) (ver, url string, err error) {
+func latestFactory(ctx context.Context, listURL, suffix string) (ver, url, sumsURL string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, releasesURL, nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, listURL, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	res, err := http.DefaultClient.Do(req)
+	res, err := releaseClient.Do(req)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("releases: http %d", res.StatusCode)
+		return "", "", "", fmt.Errorf("releases: http %d", res.StatusCode)
 	}
 	var releases []struct {
 		Tag        string `json:"tag_name"`
@@ -219,27 +218,64 @@ func latestFactory(ctx context.Context, suffix string) (ver, url string, err err
 		} `json:"assets"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&releases); err != nil {
-		return "", "", fmt.Errorf("releases: %w", err)
+		return "", "", "", fmt.Errorf("releases: %w", err)
 	}
-	for _, rel := range releases { // GitHub lists the newest first
+	for _, rel := range releases {
 		v, ok := strings.CutPrefix(rel.Tag, "firmware/v")
 		if !ok || rel.Draft || rel.Prerelease {
 			continue
 		}
+		url, sumsURL = "", ""
 		for _, a := range rel.Assets {
-			if a.Name == "iot-firmware-"+v+suffix {
-				return v, a.URL, nil
+			switch a.Name {
+			case "iot-firmware-" + v + suffix:
+				url = a.URL
+			case "checksums.txt":
+				sumsURL = a.URL
 			}
 		}
+		if url != "" && sumsURL != "" {
+			return v, url, sumsURL, nil
+		}
 	}
-	return "", "", errors.New("no firmware release has a " + suffix + " image")
+	return "", "", "", errors.New("no firmware release has a " + suffix + " image with checksums")
 }
 
-func download(ctx context.Context, url, dir, path string) error {
+// ponytail: the checksums come from the same release over HTTPS, so they catch
+func releaseSum(ctx context.Context, url, name string) (sum [sha256.Size]byte, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	res, err := releaseClient.Do(req)
+	if err != nil {
+		return sum, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return sum, fmt.Errorf("checksums: http %d", res.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return sum, fmt.Errorf("checksums: %w", err)
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
+			h, err := hex.DecodeString(f[0])
+			if err != nil || len(h) != sha256.Size {
+				return sum, fmt.Errorf("checksums: bad entry for %s", name)
+			}
+			return [sha256.Size]byte(h), nil
+		}
+	}
+	return sum, fmt.Errorf("checksums: no entry for %s", name)
+}
+
+func download(ctx context.Context, url, dir, path string, want [sha256.Size]byte) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	res, err := http.DefaultClient.Do(req)
+	res, err := releaseClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -254,15 +290,19 @@ func download(ctx context.Context, url, dir, path string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name()) // no-op after the rename
+	defer os.Remove(tmp.Name())
 	progress.Start("firmware", "Downloading the firmware", res.ContentLength)
-	n, err := io.Copy(tmp, io.LimitReader(progress.Reader("firmware", res.Body), maxFactoryImage+1))
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(progress.Reader("firmware", res.Body), maxFactoryImage+1))
 	progress.Finish("firmware", err)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil && n > maxFactoryImage {
 		err = errors.New("download: image larger than 8 MiB")
+	}
+	if err == nil && [sha256.Size]byte(h.Sum(nil)) != want {
+		err = errors.New("download: image does not match the release's checksums.txt")
 	}
 	if err != nil {
 		return err

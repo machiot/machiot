@@ -9,43 +9,36 @@ import (
 	"github.com/machiot/machiot/server/internal/msg"
 )
 
-// Compiled is a graph lowered to nodes for one board.
 type Compiled struct {
-	Nodes    []loopfmt.Node // in slot order; the bus check and pins column read them
-	Source   []byte         // the loop as C++ over iot_loop_lib.h, built into firmware by fwbuild
-	SourceID uint32         // hello.loop.id of a device running Source, or Source with other Tune
-	Tune     []loopfmt.Tune // the tunable params: loop.tune sets them without a build
-	Slots    map[string]int // graph id → slot: event n, which the relay routes by
-	Params   []Param        // in PARAM order: the loop.param index
-	Remotes  []Remote       // in REMOTE order: the loop.in index
+	Nodes    []loopfmt.Node
+	Source   []byte
+	SourceID uint32
+	Tune     []loopfmt.Tune
+	Slots    map[string]int
+	Params   []Param
+	Remotes  []Remote
 	Emits    []Emit
-	Warnings Errors // set by the service: cross-device cycles
+	Warnings Errors
 }
 
-// Param is one PARAM node; REST addresses it by Name.
 type Param struct {
 	Name, Node        string
 	Default, Min, Max int32
 }
 
-// Remote is one REMOTE node and the value relayed into it (loop_links).
 type Remote struct {
 	Index  int
 	Node   string
 	Source Source
 }
 
-// Emit is one EMIT_EVT or EMIT_TELEM node.
 type Emit struct {
 	Node  string
 	Slot  int
-	Name  string // the telemetry key the device sends it under
+	Name  string
 	Telem bool
 }
 
-// Compile turns a graph into nodes for prof: shape checks, topological
-// order, params, then loopfmt.Validate. A bad graph returns Errors
-// naming graph node ids; it stops at the first phase that fails.
 func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 	if !prof.HasCap("loop") {
 		return Compiled{}, Errors{{Reason: string(msg.ReasonUnsupported), Msg: fmt.Sprintf("board %s has no loop capability", prof.ID)}}
@@ -58,7 +51,7 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 	if len(errs) > 0 {
 		return Compiled{}, errs
 	}
-	slot := make([]int, len(g.Nodes)) // graph index → slot
+	slot := make([]int, len(g.Nodes))
 	for s, i := range seq {
 		slot[i] = s
 	}
@@ -67,8 +60,8 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 	labels := make([]string, len(seq))
 	prefixes := make([]string, len(seq))
 	emitNames := make([]string, len(seq))
-	names := map[string]string{}     // PARAM name → graph id
-	emitted := map[string]string{} // emit name → graph id
+	names := map[string]string{}
+	emitted := map[string]string{}
 	for s, i := range seq {
 		gn := g.Nodes[i]
 		info := byName[gn.Type]
@@ -113,7 +106,6 @@ func Compile(g Graph, prof profiles.Profile) (Compiled, error) {
 			return Compiled{}, err
 		}
 		// ponytail: Msg can name another node by slot ("(node 2)"); the
-		// editor highlights by Node, which is mapped. Rewrite Msg if users trip on it.
 		for _, e := range ves {
 			id := ""
 			if e.Node >= 0 {

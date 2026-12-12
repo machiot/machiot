@@ -25,8 +25,6 @@ type fleetArgs struct {
 	metrics, report                    string
 }
 
-// runFleet is machiotsim with --count > 1 or --api-token: many devices from one
-// process, kept in one credentials file.
 func runFleet(ctx context.Context, a fleetArgs) error {
 	if a.load > 0 && a.apiToken == "" {
 		return fmt.Errorf("--load sends commands over REST; pass --api-token")
@@ -64,14 +62,20 @@ func runFleet(ctx context.Context, a fleetArgs) error {
 	for i, c := range cs {
 		ids[i] = c.DeviceID
 	}
-	r, err := loadtest.Run(ctx, loadtest.Options{Server: a.server, Bearer: "Bearer " + a.apiToken, Devices: ids,
-		Duration: a.load, Rate: a.rate, MetricsURL: a.metrics, Log: slog.Default()})
+	return loadReport(ctx, loadtest.Options{Server: a.server, Bearer: "Bearer " + a.apiToken, Devices: ids,
+		Duration: a.load, Rate: a.rate, MetricsURL: a.metrics, Log: slog.Default()}, a.report)
+}
+
+// loadReport sends ping commands to o.Devices, simulated or real boards, and
+// writes the Markdown report to path (stdout when empty).
+func loadReport(ctx context.Context, o loadtest.Options, path string) error {
+	r, err := loadtest.Run(ctx, o)
 	if err != nil {
 		return err
 	}
-	if a.report == "" {
+	if path == "" {
 		_, err = fmt.Print(r.Markdown())
 		return err
 	}
-	return os.WriteFile(a.report, []byte(r.Markdown()), 0o644)
+	return os.WriteFile(path, []byte(r.Markdown()), 0o644)
 }

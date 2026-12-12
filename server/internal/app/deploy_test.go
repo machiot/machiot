@@ -22,7 +22,6 @@ import (
 	"github.com/machiot/machiot/server/internal/sim"
 )
 
-// fakeFWBuild answers every build with "done" and a canned image, and counts builds.
 type fakeFWBuild struct {
 	mu     sync.Mutex
 	builds int

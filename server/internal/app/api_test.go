@@ -18,8 +18,6 @@ import (
 	"github.com/machiot/machiot/server/internal/users"
 )
 
-// TestDeviceAPI reads the device list through the real router with a
-// browser session, and checks that cookie writes still need the CSRF header.
 func TestDeviceAPI(t *testing.T) {
 	cfg := serveConfig(t)
 	cfg.Auth.SessionTTL = time.Hour
@@ -75,7 +73,6 @@ func TestDeviceAPI(t *testing.T) {
 	if st != http.StatusOK || len(list) != 1 || list[0].(map[string]any)["id"] != p.DeviceID {
 		t.Fatalf("list: %d %v", st, m)
 	}
-	// A cookie write without X-CSRF-Token is refused before the handler runs.
 	if st, _ := do("POST", "/api/v1/provisioning-tokens", `{"board":"esp32-devkit"}`); st != http.StatusForbidden {
 		t.Fatalf("POST without CSRF: %d, want 403", st)
 	}

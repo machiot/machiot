@@ -28,7 +28,6 @@ export function I2cPage({ id }: { id: string }) {
   const i2c = boardOf(device.board)?.i2c
   if (!i2c) return <p className="text-muted-foreground text-sm">This board has no I2C bus.</p>
   const on = !!bus.desired
-  // Set up the bus, find and try chips, then use the attached ones.
   return (
     <div className="space-y-6">
       <BusCard deviceId={id} i2c={i2c} bus={bus} canWrite={canWrite} />
@@ -78,7 +77,6 @@ export function I2cPage({ id }: { id: string }) {
 const pair = (p: { sda: number; scl: number }) => `SDA ${p.sda} / SCL ${p.scl}`
 const khz = (hz: number) => `${hz / 1000} kHz`
 
-/** BusCard turns the bus on with one of the profile's pin pairs and speeds, or off. */
 export function BusCard({ deviceId, i2c, bus, canWrite }: { deviceId: string; i2c: BoardI2c; bus: Bus; canWrite: boolean }) {
   const put = usePutBus(deviceId)
   const del = useDeleteBus(deviceId)

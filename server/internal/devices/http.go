@@ -12,15 +12,8 @@ import (
 	"github.com/machiot/machiot/server/internal/httpserver"
 )
 
-// maxProvisionBody bounds the provisioning request body.
 const maxProvisionBody = 4096
 
-// Endpoints lists the device transports a newly provisioned device can use,
-// matching the listeners the server starts: plaintext MQTT on
-// transport.mqtt.plain_addr (dev_mode only) when set, otherwise MQTTS on
-// transport.mqtt.addr when server.tls is configured. The ws and http
-// transports share the public HTTP listener, so their URLs come from
-// server.public_url.
 func Endpoints(cfg config.Config) (map[string]string, error) {
 	pub, err := url.Parse(cfg.Server.PublicURL)
 	if err != nil {
@@ -44,7 +37,6 @@ func Endpoints(cfg config.Config) (map[string]string, error) {
 		}
 	}
 	if cfg.Transport.WS.Enabled {
-		// The ws endpoint shares the public listener, so its scheme follows public_url.
 		if scheme, ok := map[string]string{"https": "wss", "http": "ws"}[pub.Scheme]; ok {
 			w := *pub
 			w.Scheme = scheme
@@ -72,7 +64,6 @@ type provisionResponse struct {
 	Endpoints map[string]string `json:"endpoints"`
 }
 
-// ProvisionHandler serves POST /v1/device/provision (protocol §8).
 func ProvisionHandler(svc *Service, endpoints map[string]string, log *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req provisionRequest

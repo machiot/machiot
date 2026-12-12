@@ -15,24 +15,22 @@ import (
 	"github.com/machiot/machiot/server/internal/store"
 )
 
-// ErrNoSession means the token matches no unexpired session.
 var ErrNoSession = errors.New("no valid session")
 
-// Session is a signed-in user.
 type Session struct {
 	User          User      `json:"user"`
 	CSRF          string    `json:"csrf_token"`
 	ExpiresAt     time.Time `json:"expires_at"`
-	SetupRequired bool      `json:"totp_setup_required"` // auth.require_2fa is on and the user has no 2FA yet
-	Grafana       bool      `json:"grafana"`             // /grafana/ is served (grafana.url is set)
-	TokenID       string    `json:"-"`                   // set when the request came with an API token
-	Scopes        []Scope   `json:"-"`                   // that token's scopes; empty for cookie sessions
+	SetupRequired bool      `json:"totp_setup_required"`
+	Grafana       bool      `json:"grafana"`
+	TokenID       string    `json:"-"`
+	Scopes        []Scope   `json:"-"`
 	hash          []byte
 }
 
 func newToken() string {
 	b := make([]byte, 32)
-	_, _ = rand.Read(b) // never fails (crypto/rand)
+	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
@@ -41,10 +39,6 @@ func tokenHash(token string) []byte {
 	return h[:]
 }
 
-// Login authenticates the user, checks the TOTP code when 2FA is on, and
-// starts a session. code is ignored while 2FA is off. It returns the cookie
-// token, which is stored only as its hash. Expired sessions of the same user
-// are deleted on the way.
 func (s *Service) Login(ctx context.Context, email, password, code string) (string, Session, error) {
 	u, err := s.Authenticate(ctx, email, password)
 	if err != nil {
@@ -58,7 +52,7 @@ func (s *Service) Login(ctx context.Context, email, password, code string) (stri
 			s.record(ctx, u, audit.LoginFailed, "", "totp")
 			s.spendTOTPFail(u.ID)
 		}
-		return "", Session{}, err // ErrTOTPRequired is a prompt, not a failure
+		return "", Session{}, err
 	}
 	token := newToken()
 	sess := Session{User: u, CSRF: newToken(), ExpiresAt: time.Now().Add(s.ttl).UTC(), hash: tokenHash(token),
@@ -79,8 +73,6 @@ func (s *Service) Login(ctx context.Context, email, password, code string) (stri
 	return token, sess, nil
 }
 
-// Lookup returns the unexpired session for a cookie token. It runs in
-// store.System: the organisation is not known before the session is found.
 func (s *Service) Lookup(ctx context.Context, token string) (Session, error) {
 	sess := Session{hash: tokenHash(token)}
 	u := &sess.User
@@ -101,7 +93,6 @@ func (s *Service) Lookup(ctx context.Context, token string) (Session, error) {
 	return sess, nil
 }
 
-// Logout ends sess. Other sessions of the same user stay.
 func (s *Service) Logout(ctx context.Context, sess Session) error {
 	return store.InOrg(ctx, s.pool, sess.User.OrgID, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `DELETE FROM sessions WHERE org_id = $1 AND token_hash = $2`, sess.User.OrgID, sess.hash)

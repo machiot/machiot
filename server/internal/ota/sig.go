@@ -1,4 +1,3 @@
-// Package ota stores signed firmware images and serves them to devices
 package ota
 
 import (
@@ -26,7 +25,6 @@ func ParsePublicKey(pemBytes []byte) (*ecdsa.PublicKey, error) {
 	return pub, nil
 }
 
-// ParsePrivateKey reads the build key: PKCS #8 PEM "PRIVATE KEY", ECDSA P-256 (machiotsign keygen's format).
 func ParsePrivateKey(pemBytes []byte) (*ecdsa.PrivateKey, error) {
 	b, _ := pem.Decode(pemBytes)
 	if b == nil || b.Type != "PRIVATE KEY" {
