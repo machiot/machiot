@@ -93,24 +93,27 @@ There are ten envs in all; [`firmware/platformio.ini`](firmware/platformio.ini) 
 
 ## Benchmarks
 
-Measured on a real ESP32 DevKit over 2.4 GHz home Wi-Fi against `machiotd --desktop`. The test sent a `ping` command twice a second for 10 minutes per transport and timed each one from the REST call to the board's ack. ESP8266 numbers are still to come.
+Measured on a real ESP32 DevKit and ESP8266 NodeMCU over 2.4 GHz home Wi-Fi against `machiotd --desktop`. The test sent a `ping` command twice a second for 10 minutes per transport and timed each one from the REST call to the board's ack.
 
-| Transport | p50 | p95 | p99 | Lost |
-|---|---|---|---|---|
-| MQTT | 48 ms | 481 ms | 1.016 s | 0 of 1200 |
-| WebSocket | 28 ms | 286 ms | 624 ms | 0 of 1200 |
-| HTTP polling (2 s poll) | 1.261 s | 4.244 s | 8.295 s | 0 of 1200 |
+| Board | Transport | p50 | p95 | p99 | Lost |
+|---|---|---|---|---|---|
+| ESP32 | MQTT | 48 ms | 481 ms | 1.016 s | 0 of 1200 |
+| ESP32 | WebSocket | 28 ms | 286 ms | 624 ms | 0 of 1200 |
+| ESP32 | HTTP polling (2 s poll) | 1.261 s | 4.244 s | 8.295 s | 0 of 1200 |
+| ESP8266 | MQTT | 115 ms | 133 ms | 158 ms | 0 of 1200 |
+| ESP8266 | WebSocket | 12 ms | 24 ms | 51 ms | 0 of 1200 |
+| ESP8266 | HTTP polling (2 s poll) | 1.047 s | 1.686 s | 2.774 s | 0 of 1200 |
 
-The ESP32 boots and reaches the server in 10.7 s (median of 3), and is back online 6.2 s after the server restarts. Setup, board CPU and memory, and the raw reports are in [Benchmarks](docs/benchmarks.md).
+The ESP32 boots and reaches the server in 10.7 s (median of 3), and is back online 6.2 s after the server restarts. The ESP8266 takes 5.8 s (median of 3) and 1.1 s. Setup, board CPU and memory, and the raw reports are in [Benchmarks](docs/benchmarks.md).
 
-With the server stopped for 5 minutes, a loop on the ESP32 kept running. Its seconds counter missed none of 326 counts, and every 50 ms scan finished on time. The board was back online 3.4 s after the server returned. A button wired to an output on the board reacts within about 80 ms (10 ms sampling, 20 ms debounce and a 50 ms scan; calculated, not timed on the board), with or without the network. Events raised during an outage are not kept: the board holds the first 8 and drops the rest.
+With the server stopped for 5 minutes, a loop on the ESP32 kept running. Its seconds counter missed none of 326 counts, and every 50 ms scan finished on time. The board was back online 3.4 s after the server returned. A button wired to an output on the board reacts within about 80 ms (10 ms sampling, 20 ms debounce and a 50 ms scan; calculated, not timed on the board), with or without the network. Events raised during an outage are not kept: the board holds the first 8 and drops the rest. On the ESP8266 the same loop missed none of 373 counts through a 5 minute outage: its scheduler runs at every yield, including inside blocking TLS calls. Reconnecting there took 2.9 s and 41 s in two runs, because reconnects back off up to 60 s.
 
 Firmware size and memory, for the standard MQTT build and the range across all five builds per board:
 
 | Board | Flash used | Static RAM | Image | Free heap when connected |
 |---|---|---|---|---|
 | ESP32 DevKit | 56.3% (54.5 to 56.6%) | 34.2% (33.5 to 35.5%) | 1.11 MB (1.08 to 1.12 MB) | 118 KB (117 to 127 KB over the four builds run) |
-| ESP8266 NodeMCU | 52.7% (51.3 to 53.5%) | 80.4% (79.0 to 83.2%) | 554 KB (540 to 563 KB) | not yet measured |
+| ESP8266 NodeMCU | 52.7% (51.3 to 53.5%) | 80.4% (79.0 to 83.2%) | 554 KB (540 to 563 KB) | 13.8 KB (MQTT, with a TLS session) |
 
 Per-build sizes and heap figures are in [Benchmarks](docs/benchmarks.md#firmware-size).
 

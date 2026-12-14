@@ -357,6 +357,43 @@ func TestLongPollReturnsWhenSent(t *testing.T) {
 	}
 }
 
+func TestMaxLeavesTheRestQueued(t *testing.T) {
+	_, srv, gw := start(t, Options{})
+	post(t, srv, envelope(msg.TypeHello, 1))
+	s := take(t, gw.sessions, "Connect")
+	for seq := uint64(11); seq <= 13; seq++ {
+		cmd := envelope(msg.TypeCmd, seq)
+		cmd.Exp = time.Now().Add(time.Hour).Unix()
+		if err := s.Send(context.Background(), cmd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seqs := func(es []msg.Envelope) []uint64 {
+		out := []uint64{}
+		for _, e := range es {
+			out = append(out, e.Seq)
+		}
+		return out
+	}
+	if st, down, b := do(t, srv, "GET", "/v1/device/commands?wait=0&max=1", ""); st != 200 || fmt.Sprint(seqs(down)) != "[11]" {
+		t.Fatalf("GET max=1 = %d %s", st, b)
+	}
+	if st, down, b := do(t, srv, "POST", "/v1/device/messages?max=1", body(t, envelope(msg.TypeState, 2))); st != 200 || fmt.Sprint(seqs(down)) != "[12]" {
+		t.Fatalf("POST max=1 = %d %s", st, b)
+	}
+	if st, down, b := do(t, srv, "GET", "/v1/device/commands?wait=0&max=2", ""); st != 200 || fmt.Sprint(seqs(down)) != "[13]" {
+		t.Fatalf("GET max=2 = %d %s", st, b)
+	}
+	for _, m := range []string{"0", "-1", "x", "65"} {
+		if st, _, b := do(t, srv, "GET", "/v1/device/commands?wait=0&max="+m, ""); st != 400 || !strings.Contains(b, "invalid_max") {
+			t.Errorf("GET max=%s: %d %s", m, st, b)
+		}
+		if st, _, b := do(t, srv, "POST", "/v1/device/messages?max="+m, body(t, envelope(msg.TypeState, 3))); st != 400 || !strings.Contains(b, "invalid_max") {
+			t.Errorf("POST max=%s: %d %s", m, st, b)
+		}
+	}
+}
+
 func TestLongPollTimesOut(t *testing.T) {
 	_, srv, _ := start(t, Options{})
 	post(t, srv, envelope(msg.TypeHello, 1))

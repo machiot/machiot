@@ -2,6 +2,7 @@
 #include <iot_board_profiles.h>
 #include <iot_ota_key.h>
 #include <iot_hal_esp8266.h>
+#include <Schedule.h>
 #include <type_traits>
 #include <umm_malloc/umm_heap_select.h>
 
@@ -24,7 +25,8 @@ struct Board {
     iot::esp8266::I2c i2c;
     iot::esp8266::Sys sys;
     Transport net;
-    iot::Device device{iot::kEsp8266Nodemcu, pins.hal(), i2c.hal()};
+    iot::Scheduler rt{iot::kEsp8266Nodemcu};
+    iot::Device device{iot::kEsp8266Nodemcu, pins.hal(), i2c.hal(), &rt};
 };
 
 // ponytail: Board and Runtime (18.6 KB) live on the heap, created on first use after provisioning, so that the
@@ -93,6 +95,12 @@ void setup() {
     check(b.device.scheduler().addTask("transport", 0, 0, &pollNet, &b.net), __LINE__);
     check(b.device.scheduler().addTask("ota", 0, 0, &otaStep, &ota()), __LINE__);
     check(runtime().begin(), __LINE__);
+    // The core runs recurrent functions after loop() and at every yield, including those inside blocking TLS
+    // connects and writes, so the loop and input sampling keep their period while the transport blocks.
+    // ponytail: ESP8266 has no rt lock (SysHal.lock is null); rt tasks only queue events, sending stays in loop().
+    if (!schedule_recurrent_function_us([] { runtime().rtTick(); return true; }, 1000)) {
+        iot::assertFailed(__FILE__, __LINE__);
+    }
     creds = iot::Credentials{};
 }
 

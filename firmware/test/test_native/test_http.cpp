@@ -16,6 +16,8 @@ void testEndpointUrl() {
     TEST_ASSERT_EQUAL_STRING("https://iot.example.com/v1/device/messages", out);
     TEST_ASSERT_TRUE(iot::endpointUrl("http://10.0.0.5:8080/v1/device/", "/commands?wait=0", out) == Result::Ok);
     TEST_ASSERT_EQUAL_STRING("http://10.0.0.5:8080/v1/device/commands?wait=0", out);
+    TEST_ASSERT_EQUAL_STRING("/commands?wait=0&max=" IOT_HTTP_STR(IOT_INBOX_SLOTS), iot::kCommandsPath);
+    TEST_ASSERT_EQUAL_STRING("/messages?max=" IOT_HTTP_STR(IOT_INBOX_SLOTS), iot::kMessagesPath);
 
     const std::string fits = std::string(iot::kMaxUrl - 9, 'a');
     TEST_ASSERT_TRUE(iot::endpointUrl(fits.c_str(), "/messages", out) == Result::Ok);

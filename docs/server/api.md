@@ -27,6 +27,7 @@ Every error is `{"code": "...", "message": "...", "details": null}`.
 | 400 | `invalid_totp` | The two-factor code is wrong |
 | 400 | `too_many_envelopes` | An HTTP poll sent more than `max_batch` envelopes |
 | 400 | `invalid_wait` | An HTTP poll `wait` that is not whole seconds in range |
+| 400 | `invalid_max` | An HTTP poll `max` that is not a whole number from 1 to 64 |
 | 401 | `unauthenticated` | No or expired session or token |
 | 401 | `invalid_token` | A device presented a provisioning token that is unknown, used or expired |
 | 401 | `unauthorized` | A device's credentials are invalid (HTTP transport) |

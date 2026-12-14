@@ -57,7 +57,7 @@ void Ws::poll(uint32_t nowMs, uint8_t jitter) {
     IOT_ASSERT(deliver_ != nullptr);
     jitter_ = jitter;
     if (up_ || WiFi.status() == WL_CONNECTED) {
-        // ponytail: the library builds its own WiFiClientSecure per connect and has no handshake timeout;
+        // ponytail: no handshake timeout in the library; a stalled handshake blocks until the TCP timeout.
         client_.loop();
     }
     if (up_ && !stable_ && nowMs - upAtMs_ >= kStableMs) {
@@ -69,6 +69,56 @@ void Ws::poll(uint32_t nowMs, uint8_t jitter) {
     for (uint8_t i = 0; i < kInboxSlots && inbox_.peek(data, len); ++i) {
         deliver_(ctx_, data, len);
         inbox_.pop();
+    }
+}
+
+// The library's own wss connect allocates a WiFiClientSecure with 16 KB buffers on every attempt, which the ESP8266
+// heap cannot hold during the handshake. The client owns one TLS object instead, connects it with fitTlsBuffers and
+// leaves the rest to the library; clientDisconnect and the destructor keep the library from deleting it.
+// ponytail: mirrors WebSocketsClient::loop's connect branch and clientDisconnect of links2004/WebSockets 2.6.1;
+// recheck on upgrade.
+void Ws::OwnedClient::loop() {
+    if (_port == 0 || !_client.isSSL || clientIsConnected(&_client)) {
+        WebSocketsClient::loop();
+        return;
+    }
+    if (millis() - _lastConnectionFail < _reconnectInterval) {
+        return;
+    }
+    tls.stop();
+    _client.ssl = &tls;
+    _client.tcp = &tls;
+    tls.setTrustAnchors(_CA_cert);
+    fitTlsBuffers(tls, owner->url_);
+    if (tls.connect(_host.c_str(), _port)) {
+        connectedCb();
+        _lastConnectionFail = 0;
+    } else {
+        connectFailedCb();
+        _lastConnectionFail = millis();
+    }
+}
+
+void Ws::OwnedClient::clientDisconnect(WSclient_t* client) {
+    const bool owned = client->ssl == &tls;
+    if (owned) {
+        if (tls.connected()) {
+            tls.flush();
+            tls.stop();
+        }
+        client->ssl = nullptr;
+        client->tcp = nullptr;
+    }
+    WebSocketsClient::clientDisconnect(client);
+    if (owned) {
+        runCbEvent(WStype_DISCONNECTED, nullptr, 0);
+    }
+}
+
+Ws::OwnedClient::~OwnedClient() {
+    if (_client.ssl == &tls) {
+        _client.ssl = nullptr;
+        _client.tcp = nullptr;
     }
 }
 

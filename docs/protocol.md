@@ -366,12 +366,12 @@ A device may publish only to `d/{its_id}/up/{t}`, where `{t}` is one topic level
 | Item | Value |
 |---|---|
 | Authentication | `Authorization: Device {device_id}:{secret}` on every request |
-| Uplink | `POST /v1/device/messages` with a JSON array of envelopes (max 16 per request). Response `200` with a JSON array of zero or more downlink envelopes. |
-| Downlink | `GET /v1/device/commands?wait=30`: long-poll. Returns as soon as envelopes are available (JSON array) or after `wait` seconds with `[]`. `wait` MUST be ≤ 60. |
+| Uplink | `POST /v1/device/messages` with a JSON array of envelopes (max 16 per request). Response `200` with a JSON array of zero or more downlink envelopes. An optional `?max=N` (1 to 64) caps how many it returns; the rest stay queued for the next response. |
+| Downlink | `GET /v1/device/commands?wait=30`: long-poll. Returns as soon as envelopes are available (JSON array) or after `wait` seconds with `[]`. `wait` MUST be ≤ 60. `max=N` (1 to 64) caps the envelopes returned, as for the uplink. |
 | Handshake | The first `POST` of a session MUST contain the device `hello`; its response contains the server `hello`. |
 | Offline detection | A device is offline after the server's `devices.offline_after` (default 90 s) with no request. |
 
-> The reference firmware polls `GET /v1/device/commands?wait=0` every `IOT_HTTP_POLL_MS` (2 s by default) on one keep-alive connection and sends one envelope per `POST`. A long-poll would block its only connection. Both forms are valid; servers MUST accept `wait=0`.
+> The reference firmware polls `GET /v1/device/commands?wait=0` every `IOT_HTTP_POLL_MS` (2 s by default) on one keep-alive connection and sends one envelope per `POST`, both with `max` set to the number of messages it can hold (one on the ESP8266). Every `cmd` is acked in a `POST`, whose response brings the next queued one, so a queue drains without waiting for the next poll. A long-poll would block its only connection. Both forms are valid; servers MUST accept `wait=0`.
 
 Errors use the standard `{code, message, details}` body. A device acts on the status and code:
 
@@ -383,6 +383,7 @@ Errors use the standard `{code, message, details}` body. A device acts on the st
 | 400 | `invalid_request` | The body is not a JSON array of envelopes. |
 | 400 | `too_many_envelopes` | More than `max_batch` envelopes in one `POST`. |
 | 400 | `invalid_wait` | `wait` is not whole seconds from 0 to `max_wait`. |
+| 400 | `invalid_max` | `max` is not a whole number from 1 to 64. |
 | 413 | `body_too_large` | The body exceeds the batch size limit. |
 | 429 | `rate_limited` | Too many failed authentications from this IP, or more than two polls open at once for one device. Back off. |
 | 503 | `unavailable` | The server is shutting down or cannot check credentials. Retry later. |

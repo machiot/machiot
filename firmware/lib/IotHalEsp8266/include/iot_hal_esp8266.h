@@ -130,7 +130,11 @@ public:
 private:
     struct OwnedClient : WebSocketsClient {
         explicit OwnedClient(Ws* o) : owner(o) {}
+        ~OwnedClient() override;
+        void loop();
+        void clientDisconnect(WSclient_t* client) override;
         void runCbEvent(WStype_t type, uint8_t* payload, size_t length) override;
+        BearSSL::WiFiClientSecure tls;
         Ws* owner;
     };
     static bool linkConnected(void* ctx);
